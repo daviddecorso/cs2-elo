@@ -1595,6 +1595,10 @@
     "slug": "team-leva2k",
     "hasDark": false
   },
+  "LFO 7": {
+    "slug": "snitko-esports",
+    "hasDark": false
+  },
   "Life's A Game": {
     "slug": "life-s-a-game",
     "hasDark": true
@@ -2499,8 +2503,16 @@
     "slug": "skinfolio",
     "hasDark": true
   },
+  "Slovenia": {
+    "slug": "team-slovenia",
+    "hasDark": false
+  },
   "SNAILKICK Club": {
     "slug": "snailkick-club",
+    "hasDark": false
+  },
+  "SNITKO Esports": {
+    "slug": "snitko-esports",
     "hasDark": false
   },
   "South Korea": {
@@ -4215,6 +4227,10 @@
     "slug": "team-leva2k",
     "hasDark": false
   },
+  "Team LFO 7": {
+    "slug": "snitko-esports",
+    "hasDark": false
+  },
   "Team Life's A Game": {
     "slug": "life-s-a-game",
     "hasDark": true
@@ -5131,8 +5147,16 @@
     "slug": "skinfolio",
     "hasDark": true
   },
+  "Team Slovenia": {
+    "slug": "team-slovenia",
+    "hasDark": false
+  },
   "Team SNAILKICK Club": {
     "slug": "snailkick-club",
+    "hasDark": false
+  },
+  "Team SNITKO Esports": {
+    "slug": "snitko-esports",
     "hasDark": false
   },
   "Team South Korea": {
@@ -5305,6 +5329,10 @@
   },
   "Team TEAM XDM": {
     "slug": "team-xdm",
+    "hasDark": true
+  },
+  "Team The Audacity": {
+    "slug": "the-audacity",
     "hasDark": true
   },
   "Team The Chosen Few": {
@@ -5741,6 +5769,10 @@
   },
   "Team Zylic Gaming": {
     "slug": "zylic-gaming",
+    "hasDark": true
+  },
+  "The Audacity": {
+    "slug": "the-audacity",
     "hasDark": true
   },
   "The Chosen Few": {

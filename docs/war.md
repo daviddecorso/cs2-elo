@@ -189,7 +189,7 @@ The credits are from a dry-run model (the Phase 5 gate hasn't run), so rerun `cs
 
 ```
 cd wp
-uv run cs2wp duels [--ablations]   # data/war/duels.parquet, data/war/duel-sides.parquet, data/war/reports/duels.md
+uv run cs2wp duels [--ablations] [--aim] [--online]   # data/war/duels.parquet, data/war/duel-sides.parquet, data/war/reports/duels.md
 ```
 
 It reads only the demo tables plus `role-rounds.parquet` for roles, so it doesn't wait on the Phase 5 gate. The build takes about 1.5 min, or 4 min with ablations.
@@ -249,6 +249,23 @@ An AWP is only an edge when it's held still, and the edge grows with range. Movi
 - **Month to month** (1,778 player-month pairs, 40+ duels each): win rate 0.45, expected rate 0.62, kills above expected per duel 0.31. Situations are a stable trait of a player's role, so raw win rate looks more stable than the skill left after removing them. On a month of duels alone, kills above expected sits under the 0.40 the WAR gate asks for, so WAR needs more than duels.
 - **Smoke support (experiment): reject.** A teammate's smoke within 800 units of either player, popped in the 5 s before the duel, appears on 7.4% of winners' and 7.6% of losers' sides. Adding `x_smoke`/`y_smoke` gives a per-duel log-loss gain of +0.00003 (90% CI −0.00001, +0.00008, resampling whole events), so smoke support stays out of `FEATURES`.
 - **Teammates' flashes on the opponent:** present on 6.5% of winners' and 5.6% of losers' sides; worth 4,504 kills over all duels (0.67 per 100 player-rounds), stored per player-map-side as `flash_gift` (the summed rise in `P(win)` from the opponent being blind from a teammate's flash).
+
+**Speed fallback and aim (experiment, `cs2wp duels --aim [--online]`).** These write extra columns. `p` and every published stat stay as they are.
+- **`p_spd`.** `velocity` is 0 on every map before August 2025 and on the 2024 backfill. On those maps, speed is rebuilt from consecutive 4 Hz positions (`speed_pos`, the horizontal distance over the tick gap where it is 16, with the same 1-second max), and each player gets a source flag. Derived speed matches `velocity` on 2026 maps (r 0.93 to 0.96, and 98% agreement on holder vs peeker).
+- **`p_aim`** adds each player's `aim_off`, the angle between their view and the line to the opponent's head (z + 64, or + 46 crouched). It also adds `dz` (height over the opponent) and whether they're scoped. All three are read at the 4 Hz tick at least 0.5 s before the duel starts, to keep the eventual killer's flick onto target out of the input. A facing-away victim is just a large `aim_off`.
+- **`p_aim0`** is the same fit at the last tick before the start, kept only as a leak diagnostic.
+- All three are cross-fit on the same event folds as `p`.
+- **Gates.** Each must beat the step before it per duel, with an event-resampled CI above 0 (`data/war/duel-aim.json`, `speed_keep`/`aim_keep`). A 60-map CPU trial gained +0.011 from the speed fix on duels without velocity, +0.056 from aim at the 0.5 s lag, and +0.142 at the 0 lag. That last gap is the leak the lag avoids.
+
+**Damage exchanges** (`data/war/exchanges.parquet`, with `--aim`). Gun damage between two opponents is clustered while gaps stay under 3 s. A cluster is dropped if either player kills the other during it or within 3 s after it. Each exchange gets:
+- the duel model's out-of-fold `p` at its first hit;
+- `share`, the lower steamid's share of the damage;
+- `s_hat = sigmoid(b · logit p)`, fit out of fold and symmetric between the two players;
+- `weight`, total damage / 100.
+
+They feed `dmg_luck` in [Luck-adjusted Elo](#luck-form-phase-2).
+
+**Online check (`--online`).** This is a calibration check of the LAN-fit `p` and `p_spd` on the wide catalog's other maps, split by holder (under 20 u/s) vs peeker. It's written to `data/war/duels-wide.parquet` and `reports/duels.md`. Online latency should favour the peeker, so if online holders beat `p` by less than LAN holders do, an `online` input becomes a candidate. The Mac mirror has no wide demos, so it needs the PC.
 
 `duels.parquet` has one row per duel with every input, support flags, `p` (attacker win probability), the nested baselines `p_base`, `p_pos` and `p_flash` (next section), `opening` (the round's first duel by start tick) and `fold`. `duel-sides.parquet` has one row per player-map-side from `role-rounds.parquet`, with `duels`, `wins`, `expected`, `kills_above`, and `flash_gift`.
 
@@ -801,6 +818,30 @@ Two follow-ups to the value variant, both exploratory.
 **Reading.** Prior skill on its own adds little to Elo, which already tracks team strength from results. It helps once luck is taken out of the updates: the two are separate effects, and the combined form is the best scored so far. Neither passes the gate, so both weights stay 0. Unknown players first counted as θ = 0 (the tier-1 LAN average), which cost a little outside the treated set; the teammate-mean rule removed that on 2025. Wider demo coverage in 2025–26 wouldn't add enough treated series, so the combined form gets one registered test on backfilled 2023-10 to 2024 demos, judged by an encompassing λ gate ([roadmap.md](roadmap.md), [elo-experiments.md](elo-experiments.md)).
 
 **Registered 2024 test (2026-11-27): pass.** Encompassing λ 1.126 (CI 0.088 to 2.386), treated-series gain +0.0020 on 833 series, so `skillWeight` 8,458 and `luckWeight` 0.6 with the `value` variant are live ([elo-model.md](elo-model.md)). `cs2wp luck` also writes `data/elo/luck-live.jsonl`, the `value` columns only. Commit it and `player-skill.json` after each rerun; the nightly build reads them and doesn't run the chain. `luck-maps.jsonl` keeps every variant for backtest experiments and stays local. That includes `reliability`, the decayed-θ columns `xMarginValueH*`, and the opponent-adjusted `xMarginValueAdj` with its gitignored `player-skill-adj.json`, all read by `backtest-elo --luck-form`. All runs are logged in [elo-experiments.md](elo-experiments.md).
+
+### Luck form, phase 2
+
+Luck is only as clean as the duel expectation it's measured against, so phase 2 rebuilds `p` and adds two terms that aren't duels. It's exploratory: none of it reaches `luck-live.jsonl` or `player-skill.json`. Declared readings and results are in [elo-experiments.md](elo-experiments.md).
+
+When `duels.parquet` has `p_spd`/`p_aim` (from `cs2wp duels --aim`, see [Expected duels](#expected-duels)), `cs2wp luck` reruns the `value` variant on each one:
+- θ is recomputed from that variant's own residuals, with the same k.
+- The results are written as `exec_luck_value_spd` and `exec_luck_value_aim`.
+
+It adds two terms, each a team-map column (team minus opponent):
+- **`adv_luck`**: summed man-advantage conversion, from `clutch-entries.parquet` (`cs2wp clutch`). Only the `adv` class is used, since `disadv` and `clutch` persist and so are skill.
+- **`dmg_luck`**: damage-exchange luck from `exchanges.parquet`. Each exchange is viewed from both players, with damage share minus its expectation as `exec` and total damage / 100 as the stake. It then goes through `player_priors` and `with_skill` like a duel, with k from its own player split-half (100+ exchanges).
+
+Variants are cross-fit jointly and written to `luck-maps.jsonl` as `xMargin`/`yHat` plus the suffix:
+- `ValueSpd` and `ValueAim`.
+- `{base}Adv`, `{base}Dmg` and `{base}All`, on the aim base if its gate passed, otherwise the speed base, otherwise `Value`.
+
+`backtest-elo --luck-form` scores each variant on its own `luckWeight` × `skillWeight` grid, with today's `Value` on the same grid as a control. `--luck-variant` accepts the lowercased suffixes. `reports/luck.md` gains a phase-2 section with:
+- per-variant β, margin variance explained and flips;
+- the player split-half of `spd_part`/`aim_part` (what each fix moved out of the residual) and of `dmg`;
+- carryover of every new term;
+- the hot-hand check on the aim residual.
+
+Because nearly every round passes through a man-advantage state, summed `adv` conversion comes close to the post-opening round outcome. In a 60-map trial it explained about 69% of margin variance on its own, so read its β alongside duel luck's.
 
 ## Veto value lost
 

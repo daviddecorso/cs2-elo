@@ -33,6 +33,9 @@ import { findVrsRoster, makeNickLookup, readGlobalSnapshots, snapshotBefore, vrs
 import type { Overrides } from "./lib/vrs/buildMatchdata.ts";
 import { saveJson } from "./lib/writeJson.ts";
 
+// luck-maps.jsonl suffixes `cs2wp luck` writes after `cs2wp duels --aim`; which ones exist depends on the aim gate.
+const PHASE2_SUFFIXES = ["ValueSpd", "ValueAim", ...["Value", "ValueSpd", "ValueAim"].flatMap((b) => ["Adv", "Dmg", "All"].map((t) => b + t))];
+
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
 const option = (name: string, fallback: string) => {
@@ -850,6 +853,18 @@ function luckFormExperiment(): void {
         ]);
     } else console.log("Opponent-adjusted θ: skipped, no `xMarginValueAdj` or player-skill-adj.json (rerun `cs2wp luck`)");
 
+    // Phase 2: luck on a cleaner duel expectation plus new terms. θ for the skill term stays on production `p`, so
+    // its weight scales the live one directly. Today's value luck on the same grid is the control for tuning gain.
+    const phase2 = PHASE2_SUFFIXES.filter((s) => columns.has(`xMargin${s}`));
+    if (phase2.length) {
+        const grid = (suffix: string) =>
+            Array.from({ length: 10 }, (_, i) => (i + 1) / 10).flatMap((w) =>
+                [0.75, 1, 1.25].map((x) => ({ label: `luckWeight ${w.toFixed(1)}, skill ${x}× live`, adjust: { luckWeight: w, skillWeight: params.skillWeight * x }, suffix })),
+            );
+        console.log("\nLuck form, phase 2 (each variant tuned on 2024–25, checked on 2026, against live)");
+        for (const s of ["Value", ...phase2]) family(`  ${s}${s === "Value" ? " (control: today's luck on the same grid)" : ""}`, grid(s));
+    } else console.log("Luck form, phase 2: skipped, luck-maps.jsonl has no phase-2 columns (rerun `cs2wp duels --aim`, then `cs2wp luck`)");
+
     // Power for the tier-2 holdout: treated series outside tier-1 LAN if every tier 1–2 map since 2023-10 had a luck row.
     const lookup = lookupFor("Value");
     const inScope = (p: SeriesPrediction) => p.tier <= 2 && dayOf(p.t) >= "2023-10-01";
@@ -869,7 +884,15 @@ function adjustmentExperiment(key: "luckWeight" | "skillWeight"): void {
     const LUCK_PATH = path.resolve("data/elo/luck-maps.jsonl");
     const SKILL_PATH = path.resolve("data/elo/player-skill.json");
     const MIN_TREATED_MAPS = 5;
-    const SUFFIX: Record<string, string> = { raw: "", skill: "Skill", value: "Value", valueadj: "ValueAdj", full: "Full", skillonly: "SkillOnly" };
+    const SUFFIX: Record<string, string> = {
+        raw: "",
+        skill: "Skill",
+        value: "Value",
+        valueadj: "ValueAdj",
+        full: "Full",
+        skillonly: "SkillOnly",
+        ...Object.fromEntries(PHASE2_SUFFIXES.map((s) => [s.toLowerCase(), s])),
+    };
     const variant = option("luck-variant", "skill");
     if (!(variant in SUFFIX)) throw new Error(`Bad --luck-variant ${variant}`);
     const rows = new Map<string, LuckRow>();

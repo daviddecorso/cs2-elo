@@ -118,7 +118,7 @@ def cmd_baselines(args) -> int:
 def cmd_duels(args) -> int:
     from .duels import build
 
-    return build(args.ablations, device=args.device)
+    return build(args.ablations, device=args.device, aim=args.aim, online=args.online)
 
 
 def cmd_usage(args) -> int:
@@ -316,6 +316,10 @@ def main() -> None:
     p = sub.add_parser("duels", help="Expected duel wins from weapons, peeker vs holder, flashes, HP and distance")
     p.add_argument("--ablations", action="store_true", help="Also cross-fit the model without each input group")
     p.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto", help="XGBoost device")
+    p.add_argument("--aim", action="store_true", help="Experiments: speed from positions and aim (p_spd, p_aim), "
+                   "plus damage exchanges for the luck-form variants")
+    p.add_argument("--online", action="store_true", help="Calibration check on the wide catalog's tier-1 online "
+                   "and tier-2 maps, holders vs peekers")
     p = sub.add_parser("usage", help="Split credit above the role baseline into team context, resource usage and "
                        "conversion")
     p.add_argument("--map", help="Only print this manifest key's resource rows, e.g. 2399384/m1")

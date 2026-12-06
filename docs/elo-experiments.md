@@ -35,6 +35,46 @@ An entry is kept only if it lowers gate log loss. Tuning moves of under 0.0005 c
 - A temperature scoped to online tier-1 qualifiers (tournament `publishertier` "Tier 1 Qualifier" / `liquipediatiertype` Qualifier or Online Stage) rather than all of tier 2. It's where the 2026 tier-2 overconfidence sits (see the tier-2 entry below), but it can't clear the gate on its own either. It only matters for the simulator's qualifier odds.
 - A `skillWeight` that grows for new lineups. The live term's gain is largest when the newer side has under 30 maps since its core changed (luck-form entry below). Every tier-1 LAN year has now been seen, so this would have to wait for the tier-2 holdout or 2027.
 
+## 2026-12-05: Luck form, phase 2: a cleaner duel expectation and two new luck terms — declared, not yet run
+
+Assumption: luck (`win − p − (θ_self − θ_opp)`) is only as clean as the duel expectation `p`. Two gaps in `p` turned up:
+- `velocity` is 0 on every map before August 2025, so peeker vs holder is missing there.
+- `p` reads no aim or facing input, so a kill on someone facing away counts as about +0.5 luck.
+
+Phase 1 (below) changed how θ is formed and kept nothing. This phase changes `p`, and adds two terms that aren't duels. Production `p`, `player-skill.json` and `luck-live.jsonl` don't move. The new expectations are extra columns in `duels.parquet` (`p_spd`, `p_aim`, `p_aim0`) that only `cs2wp luck` reads. The tier-2 primary above stays unread while this runs, and still runs on today's live form and code.
+
+**Duel model** (`cs2wp duels --aim`, per-duel log loss, event-resampled 90% CI, gates in `data/war/duel-aim.json`):
+- `p_spd`: speed rebuilt from 4 Hz positions on maps without `velocity`. Kept if its gain over `p` on those duels has a CI above 0. As an equivalence check, on maps that have `velocity`, the derived speed must score within 0.001 of the real one.
+- `p_aim`: `p_spd` plus each player's aim offset from the opponent's head, height difference and scope, measured at the 4 Hz tick at least 0.5 s before the duel starts. Kept if its gain over `p_spd` has a CI above 0. `p_aim0` is the same fit at the last tick before the start. It's a leak diagnostic only: a much larger gain there means the eventual killer is often already on target.
+- A 60-map CPU build on the Mac (code check, not the reading) gave: speed gain +0.011 on duels without velocity; equivalence −0.0008 (−0.003, +0.0015); aim +0.056 (+0.050, +0.062); and the leak check +0.142.
+
+**New terms** (`luck.py`):
+- `adv`: the team's summed man-advantage conversion (`conv` over `cls == "adv"` in `clutch-entries.parquet`) minus the opponent's.
+- `dmg`: gun-damage exchanges with no kill between the two players, from `data/war/exchanges.parquet`. The luck is damage share minus its expectation from the duel model at the first hit, with the same prior-θ split as duel luck. k comes from the term's own player split-half, and each exchange is weighted by total damage / 100.
+
+**Variants** in `luck-maps.jsonl`, θ recomputed from each variant's own residuals:
+- `ValueSpd` and `ValueAim`.
+- `{base}Adv`, `{base}Dmg` and `{base}All`, where base is `ValueAim` if the aim gate passes, otherwise `ValueSpd` if the speed gate passes, otherwise `Value`.
+- β is fit jointly over a variant's columns and cross-fit out of fold, as in `full`.
+
+**Engine protocol** (`npm run backtest-elo -- --luck-form`, phase-2 block): the same tune and check sets as phase 1. Each variant gets its own grid: `luckWeight` 0.1 to 1.0 in steps of 0.1, times `skillWeight` at 0.75, 1 and 1.25× live. The grid picks on tune, then the pick is compared against live on tune and on check. The skill θ is production's, so its weight scales live directly. Today's `Value` luck on the same grid runs as the control for the extra tuning freedom.
+
+**Reading, declared now:**
+- A variant is kept only if it gains over live on both tune and check, **and** beats the control's tune pick on tune. If several are kept, the best on tune becomes the single declared tier-2 secondary. It's added to the registration above before the primary is read, and it doesn't ship on this entry.
+- If none is kept, nothing is declared, and the tier-2 primary runs as registered.
+- **Step-3 diagnostics** (`war/luck.md`, phase-2 section), for interpretation, not the decision:
+  - `spd_part` is `p_spd − p` and `aim_part` is `p_aim − p_spd`, summed over a team's duel views.
+  - A part whose player split-half r has its lower bound above 0 is skill, and belongs in `p`.
+  - A part that doesn't persist, but whose carryover coefficient beyond Elo has a CI below 0, is luck, and stays in the residual.
+- **New terms:** each needs a carryover coefficient with a CI below 0 as well as the engine gain.
+- **`adv`, flagged before the run:** nearly every round passes through a man-advantage state after the opening kill, so the summed `conv` comes close to the round outcome after the opening duel, and it overlaps duel luck. In the 60-map run, `adv` alone explained about 69% of margin variance. If its β wipes out most of the margin, the engine will treat results as mostly luck, and the tune loss will show that. It isn't read as evidence for the man-advantage idea either way unless `ValueAimAdv` keeps its β on duel luck near the single-term value.
+
+**Online peeker's-advantage check** (logged first under the tier-2 registration's allowance for calibration checks of expected duels; reads no luck or Elo row). `cs2wp duels --online` scores the wide catalog's maps outside the duel fit. It reports actual minus predicted win rate for `p` and `p_spd`, split by holder (speed under 20 u/s) vs peeker, with event-resampled CIs, in `data/war/duels-wide.parquet` and `war/duels.md`. Tier-1 online against tier-1 LAN is the contrast; tier-2 online mixes in tier and is reported but not read.
+- **Reading:** if online holders beat `p` by less than LAN holders do, with the CI on the difference excluding 0, then an `online` duel-model input becomes a candidate with its own entry.
+- Otherwise, `war.md` notes that the sample can't separate it yet.
+
+**Results:** pending the PC run (`cs2wp duels --aim --online`, then `duel-stats`, `team-stats`, `clutch` and `luck`).
+
 ## 2026-11-27: Registered tier-2 holdout: live term on tier-1 online and tier-2 series — declared, not yet run
 
 **Question:** does the live skill + `value` luck term carry over to tier-1 online and tier-2 series once those maps have demos? Phase 1 of the luck-form work (below) kept nothing, so the live form is the primary. No tier-1 online or tier-2 demo had been downloaded when this was written.

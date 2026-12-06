@@ -2,7 +2,8 @@ import numpy as np
 import polars as pl
 import pytest
 
-from cs2wp.luck import (adjusted_priors, consecutive_pairs, cross_fit, kill_stakes, map_reliability, other_event_residuals, player_priors,
+from cs2wp.luck import (adjusted_priors, adv_luck, consecutive_pairs, cross_fit, exchange_values, kill_stakes, luck_of,
+                        map_reliability, other_event_residuals, part_values, phase2_variants, player_priors,
                         player_skill, trailing_rows, with_skill)
 
 
@@ -162,3 +163,50 @@ def test_residuals_use_other_events_only(monkeypatch):
     pairs = consecutive_pairs(r, "steamid")
     assert pairs.height == 2
     assert pairs["same_series"].all()
+
+
+def _two_teams() -> tuple[pl.DataFrame, pl.DataFrame]:
+    teams = pl.DataFrame({"key": ["10/m1", "10/m1", "20/m1", "20/m1"], "steamid": [1, 2, 1, 2],
+                          "lp_team": ["X", "Y", "X", "Y"]})
+    team_maps = pl.DataFrame({"key": ["10/m1", "10/m1", "20/m1", "20/m1"], "lp_team": ["X", "Y", "X", "Y"],
+                              "opponent": ["Y", "X", "Y", "X"], "exec": [50.0, -50.0, 5.0, -5.0]})
+    return teams, team_maps
+
+
+def test_variant_luck_matches_value_luck_on_the_same_views():
+    values = _duel_views().with_columns(pl.lit(0.7).alias("stake"))
+    teams, team_maps = _two_teams()
+    want = with_skill(team_maps, values, teams, player_priors(values, k=100.0)).sort("key", "lp_team")
+    got = luck_of(team_maps, values, teams, 100.0, "v").sort("key", "lp_team")
+    assert got["v"].to_list() == pytest.approx(want["exec_luck_value"].to_list())
+    assert got.group_by("key").agg(pl.col("v").sum())["v"].to_list() == pytest.approx([0.0, 0.0])
+
+
+def test_without_aim_columns_the_new_terms_sit_on_value_luck():
+    cols = ["exec_luck_value", "adv_luck", "dmg_luck"]
+    assert phase2_variants({"aim_keep": True}, cols) == {
+        "ValueAdv": ["exec_luck_value", "adv_luck"], "ValueDmg": ["exec_luck_value", "dmg_luck"],
+        "ValueAll": ["exec_luck_value", "adv_luck", "dmg_luck"]}
+    both = phase2_variants({"aim_keep": False, "speed_keep": True}, [*cols, "exec_luck_value_spd", "exec_luck_value_aim"])
+    assert both["ValueSpdAdv"] == ["exec_luck_value_spd", "adv_luck"] and "ValueAim" in both
+
+
+def test_adv_luck_is_team_minus_opponent_advantage_conversion():
+    _, team_maps = _two_teams()
+    entries = pl.DataFrame({"key": ["10/m1"] * 3, "team": ["X", "X", "Y"], "cls": ["adv", "clutch", "adv"],
+                            "conv": [0.3, 0.9, -0.1]})
+    out = {(k, t): v for k, t, v in adv_luck(team_maps, entries).iter_rows()}
+    assert out[("10/m1", "X")] == pytest.approx(0.4) and out[("10/m1", "Y")] == pytest.approx(-0.4)
+    assert out[("20/m1", "X")] == 0.0
+
+
+def test_exchange_and_part_views_are_antisymmetric():
+    ex = pl.DataFrame({"key": ["10/m1"], "event": ["a"], "date": ["2025-01-01"], "attacker": [1], "victim": [2],
+                       "share": [0.8], "s_hat": [0.6], "weight": [1.5]})
+    v = exchange_values(ex)
+    assert v["exec"].to_list() == pytest.approx([0.2, -0.2]) and v["stake"].to_list() == [1.5, 1.5]
+    duels = ex.select("key", "event", "date", "attacker", "victim").with_columns(
+        pl.lit(0.5).alias("p"), pl.lit(0.6).alias("p_spd"), pl.lit(0.75).alias("p_aim"))
+    parts = part_values(duels)
+    assert parts["spd_part"].to_list() == pytest.approx([0.1, -0.1])
+    assert parts["aim_part"].to_list() == pytest.approx([0.15, -0.15])

@@ -346,7 +346,7 @@ def build(only: str | None = None, device: str = "cpu") -> int:
     side_totals(df).write_parquet(USAGE)
     lines = report(df, drops, use_drops, trees, worth, smokes)
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
-    (WAR_REPORTS / "usage.md").write_text("\n".join(lines) + "\n")
+    (WAR_REPORTS / "usage.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print(f"\nwrote {USAGE_ROUNDS} ({df.height} player-rounds) and {USAGE}")
     return 0

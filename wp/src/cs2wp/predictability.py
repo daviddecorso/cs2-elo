@@ -311,7 +311,7 @@ def export_public(est: pl.DataFrame, rel: dict, tests: dict, out_dir: Path = PUB
                           "per100": round(100 * x["mean"], 2), "p5": round(100 * x["p5"], 2),
                           "p95": round(100 * x["p95"], 2)} for x in q.iter_rows(named=True)]}
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "predictability.json").write_text(json.dumps(payload, indent=1) + "\n")
+    (out_dir / "predictability.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {out_dir / 'predictability.json'}")
 
 
@@ -362,7 +362,7 @@ def build(resamples: int = 1000, publish: bool = False) -> int:
     g["published"] = g["split"] and g["rematch"]
     lines = report_lines(r, sens, rel, maps, tests, est, g)
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
-    (WAR_REPORTS / "predictability.md").write_text("\n".join(lines) + "\n")
+    (WAR_REPORTS / "predictability.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print(f"\nwrote {PREDICT_ROUNDS}, {PREDICT_MAPS}, {PREDICT_TEAMS}")
     if publish:

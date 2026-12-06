@@ -681,7 +681,7 @@ def export_public(est: pl.DataFrame, side_est: pl.DataFrame, zs: dict, side: dic
     payload = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "min_rounds": min_rounds,
                "stats": meta, "source": SOURCE, "teams": sorted(records.values(), key=lambda x: -x["maps"])}
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "tactics.json").write_text(json.dumps(payload, indent=1) + "\n")
+    (out_dir / "tactics.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {len(records)} stints to {out_dir / 'tactics.json'}")
     return 0
 
@@ -712,7 +712,7 @@ def build(min_rounds: int = ds.MIN_TEAM_ROUNDS, resamples: int = tf.DEFAULT_RESA
     side_est.write_parquet(TACTICS_SIDE_RATINGS)
     lines = report_lines(r, info, maps, zs, side, contact_test, est, side_est, g, min_rounds)
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
-    (WAR_REPORTS / "tactics.md").write_text("\n".join(lines) + "\n")
+    (WAR_REPORTS / "tactics.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print(f"\nwrote {TACTICS_ROUNDS}, {TACTICS_MAPS}, {TACTICS_TEAMS}, {TACTICS_SIDE_RATINGS}")
     return export_public(est, side_est, zs, side, g, min_rounds) if publish else 0

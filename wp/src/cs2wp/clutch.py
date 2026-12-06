@@ -164,7 +164,7 @@ def _labels(rows: pl.DataFrame) -> dict[str, str]:
     out = {s: lab for s, lab in rows.select("stint", "stint_label").unique("stint").drop_nulls().iter_rows()}
     path = PUBLIC_WAR / "players.json"
     if path.exists():
-        for p in json.loads(path.read_text()).get("players", []):
+        for p in json.loads(path.read_text(encoding="utf-8")).get("players", []):
             out[str(p["steamid"])] = p.get("name") or str(p["steamid"])
     return out
 
@@ -257,7 +257,7 @@ def export_public(est: pl.DataFrame, res: dict, labels: dict[str, str], residual
                "player_stats": {"clutch": _meta("clutch", res["clutch"]["player"])} if players_pass else {},
                "source": SOURCE, "teams": sorted(records.values(), key=lambda x: -x["maps"]), "players": players}
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "clutch.json").write_text(json.dumps(payload, indent=1) + "\n")
+    (out_dir / "clutch.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {out_dir / 'clutch.json'}")
     return 0
 
@@ -274,7 +274,7 @@ def build(model: str, resamples: int = 1000, publish: bool = False) -> int:
     labels = _labels(rows)
     lines = report_lines(rows, res, est, labels)
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
-    (WAR_REPORTS / "clutch.md").write_text("\n".join(lines) + "\n")
+    (WAR_REPORTS / "clutch.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print(f"\nwrote {CLUTCH_ENTRIES}, {CLUTCH_UNITS}")
     return export_public(est, res, labels, residuals) if publish else 0

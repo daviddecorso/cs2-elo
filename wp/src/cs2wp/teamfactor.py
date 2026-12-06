@@ -1270,7 +1270,7 @@ def export_teams_public(tf_stint: pl.DataFrame, min_rounds: int, res_stats: dict
         "teams": records,
     }
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "teams.json").write_text(json.dumps(payload, indent=1) + "\n")
+    (out_dir / "teams.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {len(records)} team stints to {out_dir / 'teams.json'}")
     return 0
 
@@ -1340,7 +1340,7 @@ def build(min_rounds: int = 300, resamples: int = DEFAULT_RESAMPLES, publish: bo
         apm_df, min_rounds, r_win,
     )
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
-    (WAR_REPORTS / "team-factor.md").write_text("\n".join(lines) + "\n")
+    (WAR_REPORTS / "team-factor.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print(f"\nwrote {TEAM_MAP_RESIDUALS}, {TEAM_FACTORS}, {PLAYER_APM}")
 

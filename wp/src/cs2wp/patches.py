@@ -66,10 +66,10 @@ def _mechanics(use_candidates: bool) -> list[dict]:
     from .paths import PATCHES
 
     if use_candidates:
-        rows = json.loads(PATCH_CANDIDATES.read_text())["candidates"]
+        rows = json.loads(PATCH_CANDIDATES.read_text(encoding="utf-8"))["candidates"]
         rows = [{"date": c["date"], "name": c["title"]} for c in rows if "mechanics" in c["types"]]
     else:
-        rows = json.loads(PATCHES.read_text())["patches"] if PATCHES.exists() else []
+        rows = json.loads(PATCHES.read_text(encoding="utf-8"))["patches"] if PATCHES.exists() else []
         rows = [p for p in rows if p.get("type") == "mechanics"]
     return list({r["date"]: r for r in rows}.values())
 
@@ -122,7 +122,7 @@ def postplant_report(model: str, use_candidates: bool = False) -> int:
                          f"{s['all']['rounds']} rounds)"))
         print(f"{patch['date']} {patch['name'][:40]:<40} " + " | ".join(parts))
     REPORTS.mkdir(parents=True, exist_ok=True)
-    (REPORTS / "patch_postplant.json").write_text(json.dumps(rows, indent=2))
+    (REPORTS / "patch_postplant.json").write_text(json.dumps(rows, indent=2), encoding="utf-8")
     return 0
 
 
@@ -140,7 +140,7 @@ def candidates(since: str = "2025-01-01") -> int:
                     "evidence": sorted(evidence, key=lambda e: types.index(e["type"]))})
     out.sort(key=lambda c: c["date"])
     PATCH_CANDIDATES.write_text(json.dumps({"fetched": date.today().isoformat(), "since": since, "candidates": out},
-                                           indent=2, ensure_ascii=False) + "\n")
+                                           indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     counts = {k: sum(c["type"] == k for c in out) for k in [*PRIORITY, "cosmetic"]}
     print(f"{len(out)} candidates since {since} in {PATCH_CANDIDATES}: {counts}")
     for c in out:

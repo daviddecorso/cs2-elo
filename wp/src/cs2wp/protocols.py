@@ -347,7 +347,7 @@ def load_overrides(path: Path = PROTOCOL_ZONES) -> dict[str, list[dict]]:
     """Load `data/war/protocol-zones.json` keyed by map slug, or an empty dict if absent."""
     if not path.exists():
         return {}
-    raw = json.loads(path.read_text())
+    raw = json.loads(path.read_text(encoding="utf-8"))
     return {map_slug(m): entries for m, entries in (raw.get("maps") or {}).items()}
 
 
@@ -867,7 +867,7 @@ def build(months: int = 6, rebuild: bool = False, resamples: int = 1000, publish
 
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
     report = WAR_REPORTS / "protocols.md"
-    report.write_text("\n".join(report_lines(gate, zones, league, rel, rounds, scoped, attr, window)) + "\n")
+    report.write_text("\n".join(report_lines(gate, zones, league, rel, rounds, scoped, attr, window)) + "\n", encoding="utf-8")
     print(f"protocols ({start} → {window_to}): {zones.height} zones, {scoped['lp_team'].n_unique()} teams; "
           f"split-half r {_f(gate['r'])} ({_f(gate['r_ci'][0])}, {_f(gate['r_ci'][1])}) "
           f"{'passes' if gate['passed'] else 'FAILS'}; wrote {report}")

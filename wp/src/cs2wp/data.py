@@ -48,7 +48,7 @@ def sync(force: bool = False) -> tuple[int, int]:
     r2 = R2()
     manifest = Manifest(r2)
     MANIFEST.parent.mkdir(parents=True, exist_ok=True)
-    MANIFEST.write_text(json.dumps({"maps": dict(sorted(manifest.maps.items()))}, indent=2) + "\n")
+    MANIFEST.write_text(json.dumps({"maps": dict(sorted(manifest.maps.items()))}, indent=2) + "\n", encoding="utf-8")
     got = have = 0
     for entry in manifest.maps.values():
         if entry["status"] != "parsed" or entry["parser_version"] != PARSER_VERSION:
@@ -68,7 +68,7 @@ def sync(force: bool = False) -> tuple[int, int]:
 def elo_index(path: Path = ELO_MAPS) -> dict[str, list[dict]]:
     """match2id -> its scored maps in play order, each with date, teams and pre-map ratings."""
     out: dict[str, list[dict]] = {}
-    with path.open() as f:
+    with path.open(encoding="utf-8") as f:
         for line in f:
             row = json.loads(line)
             out.setdefault(row["match2id"], []).append(row)

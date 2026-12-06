@@ -676,7 +676,7 @@ def build(resamples: int = RESAMPLES) -> int:
     for suffix in [*(f"h{h}" for h in HALF_LIVES), "adj"]:
         _, x_v, y_v = cross_fit(rows, folds, f"exec_luck_value_{suffix}")
         rows = rows.with_columns(pl.Series(f"x_margin_value_{suffix}", x_v), pl.Series(f"y_hat_value_{suffix}", y_v))
-    gate = json.loads(DUEL_AIM.read_text()) if DUEL_AIM.exists() else {}
+    gate = json.loads(DUEL_AIM.read_text(encoding="utf-8")) if DUEL_AIM.exists() else {}
     rows, p2 = phase2_fit(rows, team_maps, folds, gate, resamples)
     p2 |= p2_info
     p2_names = list(p2.get("variants", {}))
@@ -735,7 +735,7 @@ def build(resamples: int = RESAMPLES) -> int:
     LUCK_MAPS.parent.mkdir(parents=True, exist_ok=True)
     rows.write_parquet(LUCK_MAPS)
     ELO_LUCK.parent.mkdir(parents=True, exist_ok=True)
-    with ELO_LUCK.open("w") as f:
+    with ELO_LUCK.open("w", encoding="utf-8") as f:
         for r in rows.iter_rows(named=True):
             f.write(json.dumps({"match2id": r["match2id"], "index": r["index"], "xMargin": round(r["x_margin"], 3),
                                 "yHat": round(r["y_hat"], 4), "xMarginSkill": round(r["x_margin_skill"], 3),
@@ -754,12 +754,12 @@ def build(resamples: int = RESAMPLES) -> int:
         for r in rows.iter_rows(named=True):
             f.write(json.dumps({"match2id": r["match2id"], "index": r["index"], "xMargin": round(r["x_margin_value"], 3),
                                 "yHat": round(r["y_hat_value"], 4)}) + "\n")
-    PLAYER_SKILL.write_text(json.dumps({"k": k, "players": timeline}, separators=(",", ":")))
-    PLAYER_SKILL_ADJ.write_text(json.dumps({"k": k, "players": timeline_adj}, separators=(",", ":")))
+    PLAYER_SKILL.write_text(json.dumps({"k": k, "players": timeline}, separators=(",", ":")), encoding="utf-8")
+    PLAYER_SKILL_ADJ.write_text(json.dumps({"k": k, "players": timeline_adj}, separators=(",", ":")), encoding="utf-8")
 
     lines = report_lines(rows, beta_full, r2, ll, hh, verdict, skill, carry, value, full, carry_2025) + phase2_lines(p2)
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
-    (WAR_REPORTS / "luck.md").write_text("\n".join(lines) + "\n")
+    (WAR_REPORTS / "luck.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print(f"\nPlayer skill: {len(timeline):,} players; {100 * dropped['unmapped']:.1f}% of duel views have no Liquipedia "
           f"page (θ = 0 in Elo), {100 * dropped['untimed']:.1f}% of the rest have no Elo row.")

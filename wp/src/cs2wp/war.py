@@ -928,7 +928,7 @@ def export_public(
         if not rpath.exists():
             print(f"Model report {rpath} is missing; not publishing.")
             return 1
-        gate = json.loads(rpath.read_text()).get("gate", {})
+        gate = json.loads(rpath.read_text(encoding="utf-8")).get("gate", {})
         provisional = not bool(gate.get("passed"))
     if provisional and not allow_ungated:
         print(f"Model {model or '(unspecified)'} hasn't passed the Phase 5 gate; pass --allow-ungated to publish provisional WAA.")
@@ -1035,7 +1035,7 @@ def export_public(
         "players": records,
     }
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "players.json").write_text(json.dumps(payload, indent=1) + "\n")
+    (out_dir / "players.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {len(records)} players to {out_dir / 'players.json'}")
     return 0
 
@@ -1136,8 +1136,8 @@ def build(
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
     resid_name = "side-residuals.json" if role_rounds == ROLE_ROUNDS else "side-residuals.sub.json"
     war_name = "war.md" if role_rounds == ROLE_ROUNDS else "war.sub.md"
-    (WAR_REPORTS / resid_name).write_text(json.dumps(resid, indent=2, default=float))
-    (WAR_REPORTS / war_name).write_text("\n".join(lines) + "\n")
+    (WAR_REPORTS / resid_name).write_text(json.dumps(resid, indent=2, default=float), encoding="utf-8")
+    (WAR_REPORTS / war_name).write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print(f"\nwrote {out_war} ({players.height} players)")
 

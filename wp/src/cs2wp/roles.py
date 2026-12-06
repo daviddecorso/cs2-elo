@@ -165,7 +165,7 @@ def build(only: str | None = None) -> int:
     df.write_parquet(T_ROLES)
     report = _diagnostics(df)
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
-    (WAR_REPORTS / "t-roles.md").write_text("\n".join(report) + "\n")
+    (WAR_REPORTS / "t-roles.md").write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report))
     print(f"\nwrote {T_ROLES} ({df.height} player-maps)")
     return 0

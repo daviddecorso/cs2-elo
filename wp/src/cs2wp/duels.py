@@ -662,7 +662,7 @@ def build(ablations: bool = False, device: str = "auto", aim: bool = False, onli
         resid = (ex["share"] - ex["s_hat"]) * ex["weight"]
         aim_lines.append(f"- Damage exchanges without a kill: {ex.height:,}, {ex['weight'].sum() * 100:,.0f} damage. "
                          f"Weighted mean damage share minus expected {resid.sum() / ex['weight'].sum():+.4f}.")
-        DUEL_AIM.write_text(json.dumps(gate, indent=2) + "\n")
+        DUEL_AIM.write_text(json.dumps(gate, indent=2) + "\n", encoding="utf-8")
     if online:
         p_spd = extra_cols.get("p_spd")
         if p_spd is None:
@@ -699,7 +699,7 @@ def build(ablations: bool = False, device: str = "auto", aim: bool = False, onli
                      f"({100 * gifted / sides['rounds'].sum():.2f} per 100 player-rounds)."]
     lines = report(d, rows, _worth(d, FEATURES, model), sides) + support_lines + aim_lines
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
-    (WAR_REPORTS / "duels.md").write_text("\n".join(lines) + "\n")
+    (WAR_REPORTS / "duels.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print(f"\nwrote {DUELS} ({d.height} duels) and {DUEL_SIDES} ({sides.height} player-map-sides)")
     return 0

@@ -509,12 +509,12 @@ def export(series, state: State, play: Play, coefs, betas, lp_of: dict[str, str]
         "teams": teams,
     }
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps(payload, separators=(",", ":")) + "\n")
+    OUT.write_text(json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8")
     print(f"wrote {len(teams):,} teams to {OUT}")
     weights = {**shared, "inputs": {"k": K, "tau": TAU, "playPrior": PLAY_PRIOR, "playTau": PLAY_TAU},
                "favouriteSecond": round(share, 5), "forecast": {"shrink": shrink, "bands": BANDS, "bo1Shown": BO1_SHOWN},
                **modes["liquipedia"]}
-    WEIGHTS_OUT.write_text(json.dumps(weights, indent=4) + "\n")
+    WEIGHTS_OUT.write_text(json.dumps(weights, indent=4) + "\n", encoding="utf-8")
     print(f"wrote weights to {WEIGHTS_OUT}")
 
 
@@ -618,6 +618,6 @@ def build(write: bool = False) -> int:
         export(series, state, play, all_coefs, all_betas, lp_of, temp, favourite_second(series, vetoes, None),
                shrink)
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
-    (WAR_REPORTS / "sim-veto.md").write_text("\n".join(lines) + "\n")
+    (WAR_REPORTS / "sim-veto.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     return 0

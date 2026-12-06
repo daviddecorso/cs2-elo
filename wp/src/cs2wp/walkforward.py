@@ -193,11 +193,11 @@ def _save(root, name: str, kind: str, month: str, model, info: dict, features: l
 
 def _index(root) -> dict:
     p = root / "index.json"
-    return json.loads(p.read_text()) if p.exists() else {}
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
 
 def _write_index(root, index: dict) -> None:
-    (root / "index.json").write_text(json.dumps(index, indent=2))
+    (root / "index.json").write_text(json.dumps(index, indent=2), encoding="utf-8")
 
 
 def recalibrate(pred: pl.DataFrame) -> tuple[np.ndarray, list[dict]]:
@@ -323,11 +323,11 @@ def walk_forward(test_from: str, out: str, variant: str, param_set: str = "d4w5"
         "pooled": _pooled(scored, p), "pooled_recal": _pooled(scored, pr, full=False),
         "folds": folds, "recal_shifts": shifts,
     }
-    (root / "walkforward.json").write_text(json.dumps(report, indent=2, default=float))
+    (root / "walkforward.json").write_text(json.dumps(report, indent=2, default=float), encoding="utf-8")
     # war and publish read the gate from report.json.
     (root / "report.json").write_text(json.dumps({
         "built": report["built"], "kind": "walk-forward", "variant": variant, "test_from": test_from, "maps": maps,
-        "gate": report["pooled"]["gate"], "gate_recal": report["pooled_recal"]["gate"]}, indent=2, default=float))
+        "gate": report["pooled"]["gate"], "gate_recal": report["pooled_recal"]["gate"]}, indent=2, default=float), encoding="utf-8")
     pred.select("key", "round_num", "date", "map", "ct_win", "p", "p_recal", "scored", "month").write_parquet(
         root / "walkforward.parquet")
 
@@ -414,7 +414,7 @@ def compare(base: str, model: str, min_rounds: int = 50, resamples: int = 200) -
         for row in rows:
             row["group"] = names[name][row["group"]]
     r.update({"base": base, "model": model, "rounds": int(rid.max()) + 1, "states": s.height, "resamples": resamples})
-    (MODELS / model / f"compare-{base}.json").write_text(json.dumps(r, indent=2, default=float))
+    (MODELS / model / f"compare-{base}.json").write_text(json.dumps(r, indent=2, default=float), encoding="utf-8")
 
     print(f"{model} − {base} on {r['rounds']} rounds, {r['states']} states (95% paired round-bootstrap intervals)")
     print(f"  log loss     {r['log_loss']['a']:.4f} -> {r['log_loss']['b']:.4f}  Δ {_interval(r['log_loss'])}")
@@ -496,7 +496,7 @@ def cross_fit(out: str, device: str = "auto") -> int:
     pooled = _pooled(pred, pred["p"].to_numpy())
     (root / "crossfit.json").write_text(json.dumps({
         "built": date.today().isoformat(), "half_life": half_life, "trees": trees, "months": months, "pooled": pooled,
-    }, indent=2, default=float))
+    }, indent=2, default=float), encoding="utf-8")
     print(f"\nCross-fit {months[0]} to {months[-1]} (not a gate: each model saw later months)")
     print(f"  {_gate_line(pooled['gate'])}")
     _print_buckets("cross-fit", pooled["buckets"])
@@ -558,6 +558,6 @@ def monthly(out: str, today: str | None = None, force: bool = False, device: str
         if not g["passed"]:
             print(f"FLAG: the {prev} fold failed the gate. Check patches.json for a patch in {prev} and the readouts above.")
     log = root / "monthly.json"
-    history = json.loads(log.read_text()) if log.exists() else []
-    log.write_text(json.dumps(history + [record], indent=2, default=float))
+    history = json.loads(log.read_text(encoding="utf-8")) if log.exists() else []
+    log.write_text(json.dumps(history + [record], indent=2, default=float), encoding="utf-8")
     return 2 if record["passed"] is False else 0

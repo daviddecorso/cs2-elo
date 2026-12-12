@@ -324,7 +324,7 @@ export class EloEngine {
 
         const p = this.params;
         const kBase =
-            p.k * (m.lan ? 1 : p.onlineK) * p.tierK ** (tier - 1) * (crossRegion ? p.crossRegionK : 1) * (standIn ? p.standInK : 1) * (bothOceania ? p.oceaniaK : 1);
+            p.k * (m.lan ? (tier === 1 ? p.tier1LanK : 1) : p.onlineK) * p.tierK ** (tier - 1) * (crossRegion ? p.crossRegionK : 1) * (standIn ? p.standInK : 1) * (bothOceania ? p.oceaniaK : 1);
         m.maps.forEach((map, index) => {
             const expected = this.mapProbability(A, B, map.map, m.t, shift + insular);
             const y = map.rounds[0] > map.rounds[1] ? 1 : 0;
@@ -345,8 +345,8 @@ export class EloEngine {
             let target: number = y;
             const roundWeight = p.roundWeight * (tier === 1 ? p.roundTier1Scale : 1);
             if (roundWeight > 0) target = (1 - roundWeight) * y + roundWeight / (1 + Math.exp(-p.roundSlope * margin));
-            const luck = p.luckWeight > 0 ? this.luck?.(m.id, index) : undefined;
-            if (luck) {
+            const luck = p.luckWeight > 0 || p.luckK !== 1 ? this.luck?.(m.id, index) : undefined;
+            if (luck && p.luckWeight > 0) {
                 const w = p.luckWeight * (p.luckReliability ? (luck.reliability ?? 1) : 1);
                 margin = (1 - w) * margin + w * luck.xMargin;
                 target = (1 - w) * target + w * luck.yHat;
@@ -365,8 +365,9 @@ export class EloEngine {
             const updateGap = shift + (p.insularityInUpdate ? insular : 0) - (p.regionPriorInUpdate ? 0 : this.regionGap(A, B));
             const updateExpected = updateGap === shift + insular ? expected : this.mapProbability(A, B, map.map, m.t, updateGap);
             const surprise = target - updateExpected;
-            A.rating += kBase * mult * provisional(A) * burst(A) * surprise;
-            B.rating -= kBase * mult * provisional(B) * burst(B) * surprise;
+            const k = luck ? kBase * p.luckK : kBase;
+            A.rating += k * mult * provisional(A) * burst(A) * surprise;
+            B.rating -= k * mult * provisional(B) * burst(B) * surprise;
             A.maps++;
             B.maps++;
             for (const l of [A, B]) if (l.maps === 30) l.rating30 = l.rating;

@@ -255,7 +255,13 @@ An AWP is only an edge when it's held still, and the edge grows with range. Movi
 - **`p_aim`** adds each player's `aim_off`, the angle between their view and the line to the opponent's head (z + 64, or + 46 crouched). It also adds `dz` (height over the opponent) and whether they're scoped. All three are read at the 4 Hz tick at least 0.5 s before the duel starts, to keep the eventual killer's flick onto target out of the input. A facing-away victim is just a large `aim_off`.
 - **`p_aim0`** is the same fit at the last tick before the start, kept only as a leak diagnostic.
 - All three are cross-fit on the same event folds as `p`.
-- **Gates.** Each must beat the step before it per duel, with an event-resampled CI above 0 (`data/war/duel-aim.json`, `speed_keep`/`aim_keep`). A 60-map CPU trial gained +0.011 from the speed fix on duels without velocity, +0.056 from aim at the 0.5 s lag, and +0.142 at the 0 lag. That last gap is the leak the lag avoids.
+- **Gates.** Each must beat the step before it per duel, with an event-resampled CI above 0 (`data/war/duel-aim.json`, `speed_keep`/`aim_keep`).
+- **Results (2026-12-05, 671,052 duels): both pass.**
+  - Speed fix: +0.0109 (+0.0104, +0.0114) on the 213,263 duels without velocity, log loss 0.6080 → 0.6045.
+  - Aim at the 0.5 s lag: +0.0608 (+0.0600, +0.0615), log loss 0.5437, AUC 0.794.
+  - The last tick gains +0.1408. That gap is the leak the lag avoids.
+  - The 0.5 s gain is mostly skill: the player split-half of what aim moves has r +0.45 ([Luck form, phase 2](#luck-form-phase-2)).
+- **Position speed beats real velocity** by +0.0028 (+0.0012, +0.0045) on the duels that have both. It's outside the ±0.001 equivalence band, so moving production `p` to position speed everywhere is a candidate.
 
 **Damage exchanges** (`data/war/exchanges.parquet`, with `--aim`). Gun damage between two opponents is clustered while gaps stay under 3 s. A cluster is dropped if either player kills the other during it or within 3 s after it. Each exchange gets:
 - the duel model's out-of-fold `p` at its first hit;
@@ -265,7 +271,7 @@ An AWP is only an edge when it's held still, and the edge grows with range. Movi
 
 They feed `dmg_luck` in [Luck-adjusted Elo](#luck-form-phase-2).
 
-**Online check (`--online`).** This is a calibration check of the LAN-fit `p` and `p_spd` on the wide catalog's other maps, split by holder (under 20 u/s) vs peeker. It's written to `data/war/duels-wide.parquet` and `reports/duels.md`. Online latency should favour the peeker, so if online holders beat `p` by less than LAN holders do, an `online` input becomes a candidate. The Mac mirror has no wide demos, so it needs the PC.
+**Online check (`--online`).** This is a calibration check of the LAN-fit `p` and `p_spd` on the wide catalog's other maps, split by holder (under 20 u/s) vs peeker. It's written to `data/war/duels-wide.parquet` and `reports/duels.md`. Online latency should favour the peeker, so if online holders beat `p` by less than LAN holders do, an `online` input becomes a candidate. As of 2026-12-05 neither machine has tier-1 online or tier-2 demos, so the sample can't separate it yet. Rerun once `cs2demos auto --wide` has downloaded them.
 
 `duels.parquet` has one row per duel with every input, support flags, `p` (attacker win probability), the nested baselines `p_base`, `p_pos` and `p_flash` (next section), `opening` (the round's first duel by start tick) and `fold`. `duel-sides.parquet` has one row per player-map-side from `role-rounds.parquet`, with `duels`, `wins`, `expected`, `kills_above`, and `flash_gift`.
 
@@ -843,6 +849,24 @@ Variants are cross-fit jointly and written to `luck-maps.jsonl` as `xMargin`/`yH
 
 Because nearly every round passes through a man-advantage state, summed `adv` conversion comes close to the post-opening round outcome. In a 60-map trial it explained about 69% of margin variance on its own, so read its β alongside duel luck's.
 
+**Results (2026-12-05, 4,780 maps):**
+- **Speed and aim moved skill out of the residual.** Player split-half r is +0.45 for both parts, with lower bounds of +0.32 and +0.37. The aim residual still behaves like luck: the next-series hot-hand r is +0.005 for players and −0.001 for teams.
+- **`adv` and `dmg` fail carryover.**
+  - `adv` −0.01 (−0.19, +0.16). It also halves duel luck's β, 2.67 → 1.33.
+  - `dmg` −0.39 (−0.97, +0.13). Raw damage share persists (r +0.59, k 224 exchanges).
+- **Engine.** Only `ValueSpd` meets the keep rule, by a thin margin on point estimates. It's declared as a tier-2 secondary, and the live term stays `value`. `ValueAim` loses to it on both sets.
+
+### Luck form, phase 3
+
+The live term cuts the mean rating change per treated series from 10.1 to 6.6 points, because `yHat` is soft and `xMargin` is smaller than the real margin. Phase 3 checks whether the gain is luck removal or just smaller updates on tier-1 LAN maps, where recent rating changes already revert. `luckK` (default 1) multiplies K on maps with a luck row, whatever `luckWeight` is. `backtest-elo --luck-form` runs it in a phase-3 block.
+
+**Results (2026-12-08):**
+- A K cut with no luck removed recovers about a third of the luck gain on tune, and so does a soft target built from the real margin. So by the declared rule, the gain is luck-specific. On 2026 the K cut at live's update size nearly matches the term (0.61789 against 0.61778), within noise.
+- Raising K on corrected maps (`luckK` 1.25 to 2) is worse at every weight.
+- The gain is the luck part. Skill alone at the live weight loses on tune, and it's largest where both sides' recent maps are mostly demo maps.
+
+Details in [elo-experiments.md](elo-experiments.md).
+
 ## Veto value lost
 
 `wp/src/cs2wp/veto.py`. Phase 7, order 3. How much series win probability each veto step gave up against the best option, judged by a map-strength model on information from before the series.
@@ -1010,7 +1034,7 @@ Measured on the 267 qualified players (300+ rounds across 53 events), production
 
 `cs2wp war` shrinks every version's rate toward the league mean: `(rw + k·mean) / (rounds + k)`, the formula `shrunk_rates` in `warcheck.py` uses (both call `shrunk_rate` in `war.py`). k is each version's split-half k from `warcheck.split_half`, recomputed on the same rows `cs2wp war` publishes (same window and IGL mode), so it never goes stale. The mean is measured from those rows too: 0 for WAA, and −replacement rate for WAR, since `<v>_rw` subtracts it. (The old TS formula used +replacement rate, which would have been wrong for any WAR publish.)
 
-`players.json` carries `metrics.<v>.per100Shrunk`, `shrinkRounds` (k per version) and `leagueMeanPer100`, and lists players by shrunk `wpa_opp`. The site's `waaRate` in `src/war/players.ts` reads `per100Shrunk`, and the `/players` subtitle reads `shrinkRounds`. `--publish` refuses when `wpa_opp`'s k can't be estimated (fewer than 10 paired players, or r ≤ 0). The `war.md` report prints every k and ranks its tables by the shrunk rate. Map wins, the 90% intervals, context, usage, conversion, `vs HLTV` and the style percentiles stay unshrunk.
+`players.json` carries `metrics.<v>.per100Shrunk`, `shrinkRounds` (k per version) and `leagueMeanPer100`, and lists players by shrunk `wpa_opp`. The site's `waaRate` in `src/war/players.ts` reads `per100Shrunk`. `--publish` refuses when `wpa_opp`'s k can't be estimated (fewer than 10 paired players, or r ≤ 0). The `war.md` report prints every k and ranks its tables by the shrunk rate. Map wins, the 90% intervals, context, usage, conversion, `vs HLTV` and the style percentiles stay unshrunk.
 
 On the 2026-11-23 publish (`production` credits, 3,112 maps, 267 players), k is 984 for `wpa_opp`, 1,237 neutral event, 1,476 neutral man-count and 1,854 WPA, the same as `validate-war`.
 
@@ -1231,16 +1255,17 @@ The AWP is worth little here because g already includes the role: an AWPer is ex
 
 ## Public interface (`/players`)
 
-`/players` (`src/pages/Players.tsx`) is laid out like `/rankings`: a search box and a view switch (`?view=`) for WAA (the default), Clutch (`clutch.json`) and Validation (the stability diagnostics for `wpa_opp`, before shrinkage). `/war` redirects here, keeping the query string. Every player name links to `/players/:player` (`src/pages/PlayerPage.tsx`), keyed by the in-game name, which is unique across published players; lookup falls back to a case-insensitive match. The player page shows the one WAA rating with its rank among IGLs or non-IGLs, map wins, the unshrunk rate, context, usage, conversion and `vs HLTV`, then Style (`style.json`: the archetype, production and style percentile bars (not the `rating` metric, which is the unshrunk rate and would contradict the rank) drawn with `src/components/PercentileRow.tsx`, and the 5 nearest production and style comps; see [Style and archetypes](#style-and-archetypes)), then the profile (roles, CT positions by map, duels and box score, resources), clutch conversion when published, and teammates on the same Liquipedia team.
+`/players` (`src/pages/Players.tsx`) is laid out like `/rankings`: a search box and a view switch (`?view=`) for WAA (the default) and Clutch (`clutch.json`). The stability diagnostics stay in `players.json` (`validation`) but aren't shown: WAA is less stable month to month than HLTV 3.0, which isn't a useful public comparison. `/war` redirects here, keeping the query string. Every player name links to `/players/:player` (`src/pages/PlayerPage.tsx`), keyed by the in-game name, which is unique across published players; lookup falls back to a case-insensitive match. The player page shows the one WAA rating with its rank among IGLs or non-IGLs, map wins, the unshrunk rate, context, usage, conversion and `vs HLTV`, then Style (`style.json`: the archetype, production and style percentile bars (not the `rating` metric, which is the unshrunk rate and would contradict the rank) drawn with `src/components/PercentileRow.tsx`, and the 5 nearest production and style comps; see [Style and archetypes](#style-and-archetypes)), then the profile (roles, CT positions by map, duels and box score, resources), clutch conversion when published, and teammates on the same Liquipedia team.
 
 The WAA view:
 - Reads `public/data/war/players.json` with TanStack Query.
-- Headlines and ranks on the [shrunk](#shrinkage) rate per 100 rounds, colored only when the unshrunk 90% interval excludes zero. The tooltip has the unshrunk rate and interval.
-- Map wins is secondary: the unshrunk total, with its 90% bootstrap interval and interval bar (`aria-hidden="true"`).
-- Role filters (`All`, `AWP`, `Entry`, `Rifle`). There's no credit toggle: `?credit=` is ignored.
-- `vs HLTV` gap column (`z(unshrunk WAA/100) − z(HLTV 3.0)` in SD units, sortable, `"–"` when HLTV 3.0 is missing), with the 90% interval in its tooltip.
-- Usage and Conversion columns (per 100 rounds, unshrunk, 90% intervals).
-- Provisional banner, shown only when the file was published from a model that failed the gate.
+- Headlines and ranks on the [shrunk](#shrinkage) rate per 100 rounds, colored only when the unshrunk 90% interval excludes zero.
+- 90% intervals appear only in value tooltips, never inline (site-wide, including `RateCell` on team tables). Column headers carry a one-sentence tooltip explaining the stat.
+- Map wins is secondary: the unshrunk total.
+- Separate, sortable T role and CT role columns. Role filters (`All`, `AWP`, `Entry`, `Rifle`). There's no credit toggle: `?credit=` is ignored.
+- `vs HLTV` gap column (`z(unshrunk WAA/100) − z(HLTV 3.0)` in SD units, sortable, `"–"` when HLTV 3.0 is missing).
+- Usage and Conversion columns (per 100 rounds, unshrunk).
+- No provisional banner: `provisional` is still published but not shown.
 - Full CC-BY-SA Liquipedia and HLTV demo attribution.
 - Team names link to the team page (`/teams/:team`). Team stat tables live on `/rankings`, not here.
 

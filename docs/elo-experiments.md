@@ -31,11 +31,76 @@ An entry is kept only if it lowers gate log loss. Tuning moves of under 0.0005 c
 
 ## Untried ideas
 
-- A tier-1 K multiplier. Tier-1 rating changes from the last 90 days revert at tier-1 LANs (β −0.21 ± 0.09 on 2024–25, from the tier-1 diagnostics entry below). Declare it under the tier-1 LAN rule before any 2026 read.
 - A temperature scoped to online tier-1 qualifiers (tournament `publishertier` "Tier 1 Qualifier" / `liquipediatiertype` Qualifier or Online Stage) rather than all of tier 2. It's where the 2026 tier-2 overconfidence sits (see the tier-2 entry below), but it can't clear the gate on its own either. It only matters for the simulator's qualifier odds.
 - A `skillWeight` that grows for new lineups. The live term's gain is largest when the newer side has under 30 maps since its core changed (luck-form entry below). Every tier-1 LAN year has now been seen, so this would have to wait for the tier-2 holdout or 2027.
 
-## 2026-12-05: Luck form, phase 2: a cleaner duel expectation and two new luck terms — declared, not yet run
+## 2026-12-08: Tier-1 LAN K cut (`tier1LanK`) — exploratory
+
+Assumption: "Outcomes are noisy, and short-term results revert" ([elo-assumptions.md](elo-assumptions.md)), Held, so the normal bar applies. Two leads point here: tier-1 rating changes from the last 90 days revert at tier-1 LANs (β_at −0.21 ± 0.09 on 2024–25, tier-1 diagnostics entry), and phase 3's shrink-only arm nearly matched the live luck term on 2026.
+
+**Engine:** `tier1LanK` multiplies lineage K on tier-1 LAN maps. It stacks with `luckK` and the live luck term. Player Elo is untouched. At 1 (the default), ratings are unchanged (`engine.test.ts`).
+
+**Declared before any run:**
+- **Status: exploratory.** 2025 is in sample for the β diagnostic that picked the lever, and phase 3 read a demo-map K cut on 2026, which covers most 2026 tier-1 LAN series. A pass doesn't ship.
+- **Primary:** `npm run backtest-elo -- --walk tier1LanK=0.5,0.6,0.7,0.8,0.9,1` (fit on all, the tier-1 LAN rule's default).
+- **Secondaries:** the same with `--walk-fit t1lan`, and `npm run backtest-elo -- --compare --set tier1LanK=<2024–25 pick>` for the standard slices.
+- **Reading:** if the primary would pass the tier-1 LAN rule, the value fit on 2024–26 is frozen with today's params in `scripts/lib/elo/frozen/test-2027-t1lank.json`, and a 2027 tier-1 LAN check is registered under the same pass rule, scored once 2027 has a Major's worth of series. If the 2024–25 pick is 1 or the pooled CI spans 0, the lever is dropped.
+
+### Result: dropped, every fit picks 1
+
+Default params reproduce the gate (0.6062), so the knob is a no-op at 1.
+
+- **Primary** (fit on all): 2024 picks 1, and 2024–25 picks 1. Pooled tier-1 LAN gain 0 on 1,444 series, so it fails.
+- **Secondary** (`--walk-fit t1lan`): the same picks, 1 in both folds.
+- **Compare at the declared pick** is a no-op, so two cut values were scored for information against `params.json` (90% event CIs):
+
+| `tier1LanK` | Tier-1 LAN 2026 (661) | Gate ex-Oceania | Train series (fit objective) |
+| --- | --- | --- | --- |
+| 0.8 | +0.00047 (−0.00047, +0.00130) | +0.00007 (−0.00001, +0.00015) | +0.00002 |
+| 0.6 | +0.00101 (−0.00143, +0.00319) | +0.00011 (−0.00009, +0.00031) | −0.00003 |
+
+**Reading:** dropped as declared, with no 2027 registration. 2024–25 doesn't want smaller tier-1 LAN updates, on either fit slice. The 2026 lean toward a cut spans 0 and matches what's already on file: 2026 rewards a slower Elo than 2024–25 did (2026-11-18), and phase 3's check-year K cut. The β_at reversion is real, but a flat K cut doesn't capture it, because it also slows the tier-1 updates that carry forward. If 2027 again rewards a slower Elo across all tiers, that's a case for a base `k` retune, not a tier-1 lever.
+
+## 2026-12-08: Luck form, phase 3: is the luck gain luck, or smaller updates? — mostly luck; higher K rejected, nothing kept
+
+Assumption: "Outcomes are noisy, and short-term results revert" ([elo-assumptions.md](elo-assumptions.md)). The carryover test shows Elo carries duel luck forward (−0.17, CI below 0), and the live term's engine gain matches the size that coefficient implies. But the engine route has a confound. The update is `K · mult · (target − expected)`, and blending in `yHat` (a probability, not 0/1) and `xMargin` (smaller than the real margin, so a smaller `mult`) shrinks the average update on treated maps whatever direction the luck points. Treated maps are tier-1 LAN, where tier-1 rating changes already revert (β −0.21 ± 0.09, tier-1 diagnostics entry), so a smaller K there could help on its own. The `skillonly` control also uses a soft target, so it doesn't separate this. The flip side: if the term does remove noise, the best K on corrected maps should be *higher*, and `luckWeight` has only ever been tuned with K fixed. Every phase-2 tune pick sat at the grid's top edge (`luckWeight` 1.0), which fits that.
+
+**Engine:** `luckK` multiplies K on maps with a luck row, whatever `luckWeight` is. At 1 (the default), ratings are unchanged (`engine.test.ts`).
+
+**Protocol:** `npm run backtest-elo -- --luck-form`, phase-3 block. Every year has been seen, so this is exploratory: the same tune (1,722 treated 2024–25 series) and check (836 in 2026) as phases 1 and 2. The base for the luck decomposition is **skill only** (live `skillWeight`, `luckWeight` 0), so each arm is scored on the luck share of the live gain: `(arm − skill only) / (live − skill only)` on tune.
+
+1. **Shrink-only control:** skill only with `luckK` ∈ {0.5, 0.6, 0.7, 0.8, 0.9}, no luck. The block also prints mean |rating change| per treated series for each arm, so the `luckK` that matches live's update size can be read off.
+2. **Soft-target control:** `luckWeight` 0.6 on a synthetic row per luck map: `xMargin` = the real margin, `yHat` = σ(s · margin), where s is the no-intercept slope of logit(`yHat`) on `xMargin` over the `Value` rows. It carries the live term's softening and no luck.
+3. **Luck + higher K:** `luckK` ∈ {1, 1.25, 1.5, 2} × `luckWeight` ∈ {0.6, 0.8, 1.0}, on `Value` and `ValueSpd`, skill at live.
+4. **Diagnostics:** the live-gain-by-lineup-age and |skill gap| tables split into luck-only (`skillWeight` 0, `luckWeight` 0.6) and skill-only arms, and live gain over none by luck coverage: the lower of the two sides' shares of maps in the prior 120 days that have a luck row, in terciles.
+
+**Reading, declared now:**
+- If the best shrink-only arm recovers ≥ 50% of live's luck share on tune, the live luck gain is mostly a tier-1 LAN K cut. That moves the untried tier-1 K multiplier up, and `elo-assumptions.md` says the engine gain isn't evidence of luck removal beyond the carryover test. Under 50%, the gain is luck-specific.
+- The soft-target control is read the same way, as a second confound.
+- Item 3 is kept only if its tune pick has `luckK` > 1, gains over live on tune and check, and beats both controls' tune picks on tune. A keep becomes a declared tier-2 secondary only if this entry's result is written before the tier-2 primary is read. Otherwise it waits for 2027. Nothing ships from this entry.
+- Item 4 is for interpretation. If the gain rises with coverage across terciles, wider demo coverage is the main lever for this term, not its formula.
+
+### Result: luck-specific by the declared rule, smaller K helps, larger K hurts
+
+Mac run on the PC's `luck-maps.jsonl` (4,780 maps). The live arm matches the shipped engine. Tune loss: none 0.62397, skill only 0.62448, live 0.62065. Mean |rating change| per treated series: skill only 10.12, live 6.55. So the live term does cut update size by about a third.
+
+| Arm | Tune | Check | \|Δ rating\| | Luck share (tune) |
+| --- | --- | --- | --- | --- |
+| Skill only | 0.62448 | | 10.12 | 0% |
+| Shrink-only, `luckK` 0.5 (matches live's update size) | 0.62322 | 0.61789 | 6.53 | 33% |
+| Shrink-only, `luckK` 0.6 (tune pick) | 0.62312 | 0.61830 | 7.25 | 36% |
+| Soft target (σ(0.352 · real margin), w 0.6) | 0.62318 | 0.61984 | 8.78 | 34% |
+| Live (`Value`, w 0.6) | 0.62065 | 0.61778 | 6.55 | 100% |
+
+- **Both controls recover about a third of the luck gain on tune, under the 50% bar, so the gain is luck-specific as declared.** Shrink-only loses to live on tune by −0.0025 (−0.0045, −0.0005), and soft target by −0.0025 (−0.0038, −0.0012).
+- **On check the split is less clean.** Shrink-only at live's update size scores 0.61789 against live's 0.61778, so on 2026 a plain K cut on tier-1 LAN maps nearly matches the term. Check is 836 series and every interval spans 0, but the K-cut share is larger there than on tune.
+- **Skill alone at live weight hurts** (tune 0.62448 against none 0.62397). The live `skillWeight` only pays with luck removed, as the 2026-11-14 combined run found.
+- **Higher K on corrected maps is rejected.** Loss rises monotonically with `luckK` at every `luckWeight`, on both variants and both sets. The tune picks are `luckK` 1 with `luckWeight` 1.0, the same as phase 2. Corrected maps want *smaller* updates, not larger ones, so the correction doesn't remove enough noise to justify faster learning.
+- **Where the gain lives:** almost all of it is the luck part. For lineups under 30 maps, luck only gains +0.0025 (+0.0002, +0.0050) and skill only +0.0004 (−0.0029, +0.0036). By luck coverage terciles, live gains +0.0030 (low), +0.0019 (mid) and +0.0056 (+0.0007, +0.0101) (high), with luck only at +0.0017, +0.0011 and +0.0039 (+0.0003, +0.0074). The top tercile is the largest, but the gain isn't monotone, so the declared "rises across terciles" reading isn't met.
+
+**Reading:** nothing is kept, and no tier-2 secondary is added (`ValueSpd`'s pick is unchanged from phase 2). The live term removes real luck, not just update size, on tune. The check-year result and the shrink-only arm's tune gain over none (+0.0009, with skill at live, which on its own loses 0.0005) say a tier-1 LAN K cut is worth its own entry: the untried tier-1 K multiplier, which would have to wait for 2027 under the tier-1 LAN rule.
+
+## 2026-12-05: Luck form, phase 2: a cleaner duel expectation and two new luck terms — `ValueSpd` declared as tier-2 secondary, rest dropped
 
 Assumption: luck (`win − p − (θ_self − θ_opp)`) is only as clean as the duel expectation `p`. Two gaps in `p` turned up:
 - `velocity` is 0 on every map before August 2025, so peeker vs holder is missing there.
@@ -73,7 +138,62 @@ Phase 1 (below) changed how θ is formed and kept nothing. This phase changes `p
 - **Reading:** if online holders beat `p` by less than LAN holders do, with the CI on the difference excluding 0, then an `online` duel-model input becomes a candidate with its own entry.
 - Otherwise, `war.md` notes that the sample can't separate it yet.
 
-**Results:** pending the PC run (`cs2wp duels --aim --online`, then `duel-stats`, `team-stats`, `clutch` and `luck`).
+### Result: `ValueSpd` kept as a tier-2 secondary, everything else dropped
+
+PC run on 4,783 maps (671,052 duels), then `--luck-form` on the Mac on the PC's `luck-maps.jsonl` (4,780 maps). The live arm matches the shipped engine.
+
+**Duel model:**
+
+| Fit | Log loss | AUC | Gain per duel (90% CI) | Gate |
+| --- | --- | --- | --- | --- |
+| `p` (live) | 0.6080 | 0.722 | | |
+| `p_spd` | 0.6045 | 0.727 | +0.0109 (+0.0104, +0.0114) on 213,263 duels without velocity | keep |
+| `p_aim` (0.5 s lag) | 0.5437 | 0.794 | +0.0608 (+0.0600, +0.0615) over `p_spd` | keep |
+| `p_aim0` (last tick, leak check) | 0.4637 | 0.857 | +0.1408 (+0.1395, +0.1422) | diagnostic |
+
+- **The speed equivalence check failed, in the positive direction.** On the 457,789 duels that have `velocity`, position speed beats it by +0.0028 (+0.0012, +0.0045). That's outside ±0.001, so `p_spd` mixes two sources that aren't on equal footing. Position speed everywhere is a candidate for production `p`, but it needs its own entry.
+- **Aim angles:** the median `aim_off` is 6.5° for winners and 11.2° for losers at the 0.5 s lag, against 2.1° and 5.7° at the last tick.
+- **Damage exchanges:** 192,792 exchanges with no kill, carrying 8.94M damage.
+
+**Diagnostics** (`war/luck.md`, phase 2):
+
+| Variant | Margin variance explained | Log loss from `x_margin` | Flipped |
+| --- | --- | --- | --- |
+| `Value` (live) | 68.9% | 0.5722 | 1,411 |
+| `ValueSpd` | 68.3% | 0.5687 | 1,407 |
+| `ValueAim` | 58.0% | 0.5112 | 1,176 |
+| `ValueAimAdv` | 77.1% | 0.6098 | 1,542 |
+| `ValueAimDmg` | 59.6% | 0.5211 | 1,200 |
+| `ValueAimAll` | 78.0% | 0.6140 | 1,585 |
+
+- **Both fixes moved skill, not luck, out of the residual.**
+  - Player split-half: `spd_part` r +0.451 (+0.320, +0.554); `aim_part` r +0.448 (+0.372, +0.517).
+  - As trailing features beyond Elo, neither is distinguishable from 0: speed +0.16 (−0.15, +0.43), aim +0.03 (−0.04, +0.10). Elo already picks them up through results.
+  - So most of the 0.5 s aim gain is crosshair placement, not who spotted whom first.
+- **The aim residual still behaves like luck.** Next-series hot hand: player r +0.005 (−0.006, +0.017), team r −0.001 (−0.029, +0.025).
+- **Neither new term passes its carryover check.**
+  - `adv` −0.01 (−0.19, +0.16).
+  - `dmg` −0.39 (−0.97, +0.13).
+  - `ValueAimAdv`'s β on duel luck falls from 2.67 to 1.33, so `adv` absorbs the duel term. This is the case flagged before the run, so it isn't evidence about man-advantage luck.
+  - Raw damage share is mostly skill: split-half r +0.594, k 224 exchanges.
+
+**Engine** (gain over live in log loss, 90% CI; tune 1,722 series, check 836):
+
+| Variant | Tune pick | Tune loss | Gain over live, tune | Gain over live, check | |
+| --- | --- | --- | --- | --- | --- |
+| `Value` (control) | luckWeight 1.0, skill 1× | 0.61948 | +0.0012 (−0.0000, +0.0025) | −0.0003 (−0.0022, +0.0018) | drop |
+| `ValueSpd` | luckWeight 1.0, skill 1× | 0.61942 | +0.0012 (+0.0001, +0.0025) | +0.0001 (−0.0017, +0.0021) | **keep** |
+| `ValueAim` | luckWeight 1.0, skill 0.75× | | +0.0005 (−0.0011, +0.0022) | −0.0008 (−0.0027, +0.0011) | drop |
+| `ValueAimAdv` | luckWeight 0.9, skill 1× | | +0.0001 (−0.0023, +0.0026) | −0.0032 (−0.0064, +0.0003) | drop |
+| `ValueAimDmg` | luckWeight 1.0, skill 1× | | +0.0006 (−0.0009, +0.0022) | −0.0006 (−0.0023, +0.0014) | drop |
+| `ValueAimAll` | luckWeight 1.0, skill 1× | | +0.0001 (−0.0028, +0.0030) | −0.0040 (−0.0077, +0.0001) | drop |
+
+**Reading.** `ValueSpd` meets the declared rule. It gains over live on both sets and beats the control's tune pick, though only by 0.00006. Every interval on check includes 0, so this is a point-estimate keep on a weak margin. Under the rule, it becomes the single declared tier-2 secondary (secondary 3 in the registration above). It doesn't ship.
+- **Most of the tune gain comes from the grid, not the speed fix.** The control gains the same +0.0012 on tune by raising `luckWeight` from 0.6 to 1.0, at the top edge of the grid.
+- On check, `ValueSpd` beats the control at every `luckWeight` from 0.1 to 1.0. That's the speed fix's own contribution.
+- `ValueAim` loses to `ValueSpd` despite a much better `p`. Aim moves persistent skill out of the residual, and the prior θ only partly puts it back, so less of the luck term is luck.
+
+**Online check: not run.** Neither the PC nor the Mac has tier-1 online or tier-2 demos yet. Rerun `cs2wp duels --aim --online` once `cs2demos auto --wide` has downloaded them.
 
 ## 2026-11-27: Registered tier-2 holdout: live term on tier-1 online and tier-2 series — declared, not yet run
 
@@ -91,6 +211,9 @@ Phase 1 (below) changed how θ is formed and kept nothing. This phase changes `p
 **Secondaries, not the decision:**
 1. Every treated series outside tier-1 LAN, the seen 520 included: the primary without `--exclude-file`.
 2. Opponent-adjusted luck: the primary with `--luck-variant valueadj`. It was ahead of live on both phase-1 sets but wasn't the tune pick.
+3. Speed-fixed luck (added 2026-12-05 from luck form phase 2, before the primary was read): the primary with `--luck-variant valuespd --luck-weight 1.0`, `skillWeight` unchanged. It needs `p_spd` on the wide maps, so the PC chain runs `duels --aim`.
+   `npm run backtest-elo -- --params-file scripts/lib/elo/frozen/test-t2-primary.json --skill --skill-weight 8458 --luck-weight 1.0 --luck-variant valuespd --scope wide --test-from 2024-01-01 --test-to 2026-11-27 --exclude-file scripts/lib/elo/frozen/test-t2-seen.json`
+   Reading: if it passes with a larger λ than the primary, the speed fallback in `p` (or position speed everywhere) becomes a candidate for production `p` with its own tier-1 LAN entry. It doesn't ship on this test.
 
 **Reading, declared now:**
 - Primary pass: commit `luck-live.jsonl` and `player-skill.json` from the wide `cs2wp luck` run, so the live term reaches these series' own maps.
@@ -102,7 +225,7 @@ Phase 1 (below) changed how θ is formed and kept nothing. This phase changes `p
 **Data:**
 1. Run `npm run backfill-hltv-links -- --wide --from 2023-10-01` once.
 2. Run `cs2demos auto --wide`.
-3. On the PC, run the chain: `cross-fit`, `credit`, `duels`, `team-factor`, `duel-stats`, `team-stats`, `luck`.
+3. On the PC, run the chain: `cross-fit`, `credit`, `duels --aim --online`, `team-factor`, `duel-stats`, `team-stats`, `clutch`, `luck`.
 
 The run needs a feed through 2026-11-27, and the PC's `data/raw` ended 2026-08-31 on the last run. So either run on the Mac with the PC's `data/elo/luck-maps.jsonl` and `player-skill.json`, or refresh the PC's feed first.
 

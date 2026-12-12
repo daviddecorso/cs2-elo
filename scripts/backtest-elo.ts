@@ -534,6 +534,44 @@ if (hltvRanks) {
     hltvBlock = existingCal.hltv as HltvBlock;
 }
 
+/** `vrs` scores Elo and VRS on the slice's series where both rosters are VRS-ranked; omitted under 30 of them. */
+interface SplitRow {
+    label: string;
+    elo: Score;
+    vrs?: { n: number; elo: Score; vrs: Score };
+}
+const MIN_SPLIT = 30;
+const splitRow = (label: string, ps: SeriesPrediction[]): SplitRow[] => {
+    if (ps.length < MIN_SPLIT) return [];
+    const ranked = ps.filter((p) => vrsDiff.has(p.id));
+    return [
+        {
+            label,
+            elo: score(elo(ps)),
+            ...(ranked.length >= MIN_SPLIT ? { vrs: { n: ranked.length, elo: score(elo(ranked)), vrs: score(vrs(ranked)) } } : {}),
+        },
+    ];
+};
+const bothIn = (region: number) => (p: SeriesPrediction) => p.fineRegions[0] === region && p.fineRegions[1] === region;
+const splitYears = [...new Set(predictions.map((p) => dayOf(p.t).slice(0, 4)))].filter((y) => y >= "2024").sort();
+const splits = {
+    year: splitYears.flatMap((year) =>
+        splitRow(
+            year >= trainFrom.slice(0, 4) && year <= trainTo.slice(0, 4) ? `${year} (tuning year)` : year,
+            predictions.filter((p) => dayOf(p.t).startsWith(year))
+        )
+    ),
+    tier: [1, 2, 3, 4, 5].flatMap((tier) => splitRow(`Tier ${tier}`, test.filter((p) => p.tier === tier))),
+    region: [
+        ...splitRow("Cross-region", test.filter((p) => p.crossRegion)),
+        ...splitRow("Within Europe", test.filter(bothIn(0))),
+        ...splitRow("Within Americas", test.filter(bothIn(1))),
+        ...splitRow("Within Asia", test.filter(bothIn(2))),
+        ...splitRow("Within Oceania", test.filter(bothIn(FINE_OCEANIA))),
+    ],
+    venue: [...splitRow("LAN", test.filter((p) => p.lan)), ...splitRow("Online", test.filter((p) => !p.lan))],
+};
+
 saveJson(
     CAL_PATH,
     JSON.stringify({
@@ -545,6 +583,7 @@ saveJson(
         maps: score(maps(test)),
         crossRegion: { n: crossGate.length, elo: score(elo(crossGate)), vrs: score(vrs(crossGate)) },
         bins: { elo: calibration(elo(test)), vrs: calibration(vrs(gateSet)) },
+        splits,
         ...(hltvBlock ? { hltv: hltvBlock } : {}),
     })
 );
@@ -817,6 +856,7 @@ function luckFormExperiment(): void {
         const checkGain = gainCi(live, best.preds, (i) => isCheck(live[i]));
         const keep = tuneGain.gain > 0 && checkGain.gain > 0;
         console.log(`  best on tune: ${best.label}; gain over live, tune ${fmtGain(tuneGain)}, check ${fmtGain(checkGain)} → ${keep ? "KEEP" : "drop"}`);
+        return best;
     };
 
     // A decayed θ has a different spread, so each half-life gets the live weight in points per SD of the 2024–25 treated gap, times 0.75–1.25.
@@ -864,6 +904,89 @@ function luckFormExperiment(): void {
         console.log("\nLuck form, phase 2 (each variant tuned on 2024–25, checked on 2026, against live)");
         for (const s of ["Value", ...phase2]) family(`  ${s}${s === "Value" ? " (control: today's luck on the same grid)" : ""}`, grid(s));
     } else console.log("Luck form, phase 2: skipped, luck-maps.jsonl has no phase-2 columns (rerun `cs2wp duels --aim`, then `cs2wp luck`)");
+
+    // Phase 3: is the live luck gain luck, or the smaller updates a soft target makes? Arms are read as a share of
+    // live's luck gain over skill only on tune.
+    const skillOnly = runWith({ luckWeight: 0 });
+    const luckOnly = runWith({ skillWeight: 0 });
+    const tuneOf = (preds: SeriesPrediction[]) => meanLoss(preds, isTune);
+    const luckShare = (loss: number) => (tuneOf(skillOnly) - loss) / (tuneOf(skillOnly) - tuneOf(live));
+    const isScored = (p: SeriesPrediction) => isTune(p) || isCheck(p);
+    const meanChange = (preds: SeriesPrediction[]) => {
+        const kept = preds.filter(isScored);
+        return kept.reduce((s, p) => s + Math.abs(p.after[0] - p.ratings[0]), 0) / Math.max(1, kept.length);
+    };
+    console.log(`\nLuck form, phase 3 (base: skill only; share = arm's tune gain over skill only / live's)`);
+    console.log(`  skill only  tune ${tuneOf(skillOnly).toFixed(5)}  |Δ rating| per treated series ${meanChange(skillOnly).toFixed(2)}`);
+    console.log(`  live        tune ${tuneOf(live).toFixed(5)}  |Δ rating| ${meanChange(live).toFixed(2)}`);
+
+    const shrink = family(
+        "Shrink-only control (skill only, K × luckK on luck maps, no luck)",
+        [0.5, 0.6, 0.7, 0.8, 0.9].map((m) => ({ label: `luckK ${m}`, adjust: { luckWeight: 0, luckK: m } })),
+    );
+    for (const m of [0.5, 0.6, 0.7, 0.8, 0.9]) console.log(`    luckK ${m}: |Δ rating| ${meanChange(runWith({ luckWeight: 0, luckK: m })).toFixed(2)}`);
+    if (shrink) console.log(`  shrink-only best: ${shrink.label}, luck share ${(100 * luckShare(shrink.loss)).toFixed(0)}%`);
+
+    // σ(s · margin) on the real margin, with s the no-intercept slope of logit(yHat) on xMargin in the value rows.
+    const valueRows = [...raw.values()].filter((r) => Number.isFinite(r.xMarginValue) && Number.isFinite(r.yHatValue));
+    const logitOf = (q: number) => Math.log(Math.min(1 - 1e-6, Math.max(1e-6, q)) / (1 - Math.min(1 - 1e-6, Math.max(1e-6, q))));
+    const slope = valueRows.reduce((s, r) => s + r.xMarginValue * logitOf(r.yHatValue), 0) / valueRows.reduce((s, r) => s + r.xMarginValue ** 2, 0);
+    const marginOf = new Map(none.flatMap((p) => p.maps.map((m, i) => [`${p.id}#${i}`, m.margin] as const)));
+    const valueLookup = lookupFor("Value");
+    lookups.set("Margin", (id, index) => {
+        const margin = marginOf.get(`${id}#${index}`);
+        return valueLookup(id, index) && margin !== undefined ? { xMargin: margin, yHat: 1 / (1 + Math.exp(-slope * margin)) } : undefined;
+    });
+    const soft = runWith({}, "Margin");
+    const softGain = { tune: gainCi(live, soft, (i) => isTune(live[i])), check: gainCi(live, soft, (i) => isCheck(live[i])) };
+    console.log(`\nSoft-target control (luckWeight ${params.luckWeight}, yHat = σ(${slope.toFixed(3)} · real margin), no luck)`);
+    console.log(`  tune ${tuneOf(soft).toFixed(5)}  check ${meanLoss(soft, isCheck).toFixed(5)}  |Δ rating| ${meanChange(soft).toFixed(2)}  luck share ${(100 * luckShare(tuneOf(soft))).toFixed(0)}%`);
+    console.log(`  gain over live: tune ${fmtGain(softGain.tune)}, check ${fmtGain(softGain.check)}`);
+
+    const controlBest = Math.min(shrink?.loss ?? Infinity, tuneOf(soft));
+    for (const suffix of ["Value", "ValueSpd"].filter((s) => columns.has(`xMargin${s}`))) {
+        const best = family(
+            `Luck + K on luck maps (${suffix}, skill at live)`,
+            [1, 1.25, 1.5, 2].flatMap((m) => [0.6, 0.8, 1].map((w) => ({ label: `luckK ${m}, luckWeight ${w}`, adjust: { luckK: m, luckWeight: w }, suffix }))),
+        );
+        if (best) console.log(`  beats both controls on tune: ${best.loss < controlBest ? "yes" : "no"}; pick has luckK > 1: ${best.label.startsWith("luckK 1,") ? "no" : "yes"}`);
+    }
+
+    // Where the gain lives, split into its luck and skill parts.
+    console.log(`\nGain over none by the newer side's maps since its core changed (treated 2024–26):`);
+    for (const [label, keep] of ages) {
+        const arms = ([["live", live], ["luck only", luckOnly], ["skill only", skillOnly]] as const).map(
+            ([arm, preds]) => `${arm} ${fmtGain(gainCi(none, preds, (i) => isTreated(i) && keep(none[i])))}`,
+        );
+        console.log(`  ${label.padEnd(20)} ${arms.join("; ")}`);
+    }
+    const WINDOW = 120 * 86400;
+    const seen = new Map<number, Array<{ t: number; luck: boolean }>>();
+    const coverage = new Map<string, number>();
+    for (const p of none) {
+        const share = (l: number) => {
+            const recent = (seen.get(l) ?? []).filter((x) => x.t >= p.t - WINDOW);
+            return recent.length ? recent.filter((x) => x.luck).length / recent.length : 0;
+        };
+        coverage.set(p.id, Math.min(...p.lineages.map(share)));
+        p.maps.forEach((_, index) => {
+            const luck = valueLookup(p.id, index) !== undefined;
+            for (const l of p.lineages) {
+                if (!seen.has(l)) seen.set(l, []);
+                seen.get(l)!.push({ t: p.t, luck });
+            }
+        });
+    }
+    const shares = none.filter((_, i) => isTreated(i)).map((p) => coverage.get(p.id)!).sort((a, b) => a - b);
+    const [c1, c2] = [shares[Math.floor(shares.length / 3)], shares[Math.floor((2 * shares.length) / 3)]];
+    console.log(`By luck coverage (lower side's share of its maps in the prior 120 days with a luck row; cuts ${c1.toFixed(2)}, ${c2.toFixed(2)}):`);
+    const covBins: Array<[string, (c: number) => boolean]> = [["low", (c) => c < c1], ["mid", (c) => c >= c1 && c < c2], ["high", (c) => c >= c2]];
+    for (const [label, keep] of covBins) {
+        const arms = ([["live", live], ["luck only", luckOnly]] as const).map(
+            ([arm, preds]) => `${arm} ${fmtGain(gainCi(none, preds, (i) => isTreated(i) && keep(coverage.get(none[i].id)!)))}`,
+        );
+        console.log(`  ${label.padEnd(20)} ${arms.join("; ")}`);
+    }
 
     // Power for the tier-2 holdout: treated series outside tier-1 LAN if every tier 1–2 map since 2023-10 had a luck row.
     const lookup = lookupFor("Value");

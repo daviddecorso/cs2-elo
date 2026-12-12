@@ -41,6 +41,7 @@ These come out of the experiment log and apply to every lever.
 - Burst damping was kept because the over-reaction sits in results under 7 days old (2026-11-18).
 - Within an event, a team's results share no form beyond Elo's own updates (2026-10-20). There's no over-reaction to 120-day form either (2026-11-21).
 - Duel luck reverts. A team's trailing duel luck predicts its next round margin negatively (−0.17, CI −0.31 to −0.04), while raw execution predicts nothing (2026-11-14).
+- Removing duel luck from updates helps beyond just making them smaller. A K cut on the same maps recovers about a third of the gain on 2024–25, though nearly all of it on 2026. Larger K on corrected maps hurts (2026-12-08).
 
 **Would change it.** A hot-hand signal across series, or K wanting to rise from one year to the next.
 
@@ -169,7 +170,7 @@ These come out of the experiment log and apply to every lever.
 
 **Evidence.**
 - At tier-1 LANs, rating changes a side picked up below tier 1 in the last 90 days don't revert more than its tier-1 changes. β_below − β_at is +0.13 (−0.12 to +0.36) on 2024–25, and the years disagree in sign (2026-11-24).
-- Tier-1 changes themselves revert there: β_at −0.21 ± 0.09, about 2 points of win probability for a typical side. That's the over-reaction lead at tier 1, and it's untested as a lever.
+- Tier-1 changes themselves revert there: β_at −0.21 ± 0.09, about 2 points of win probability for a typical side. That's the over-reaction lead at tier 1. A flat tier-1 LAN K cut doesn't capture it: walk-forward fits on 2024 and 2024–25 both pick no cut (2026-12-08).
 
 **Would change it.** β_below falling clearly below β_at in a later year.
 

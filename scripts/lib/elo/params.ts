@@ -14,6 +14,8 @@ export interface EloParams {
     otMargin: number;
     /** K multiplier for online maps (LAN is 1). */
     onlineK: number;
+    /** K multiplier for tier-1 LAN maps; 1 leaves them at `k`. */
+    tier1LanK: number;
     /** K multiplier per Liquipedia tier below tier 1, compounding. */
     tierK: number;
     /** K multiplier when the two rosters come from different Valve regions. */
@@ -58,6 +60,8 @@ export interface EloParams {
     luckWeight: number;
     /** 1 scales `luckWeight` on each map by its luck row's `reliability`; 0 uses it as is. */
     luckReliability: number;
+    /** K multiplier on maps with a luck row, applied whatever `luckWeight` is. */
+    luckK: number;
     /** Rating points added to the gap per unit of the sides' mean prior duel-skill (θ) difference; needs a SkillLookup. */
     skillWeight: number;
     /** Days for a series' weight in θ to halve (`makeSkillLookup`); 0 weights every earlier series fully. */
@@ -106,6 +110,7 @@ export const STARTING_PARAMS: EloParams = {
     marginWeight: 0.5,
     otMargin: 2,
     onlineK: 0.8,
+    tier1LanK: 1,
     tierK: 0.9,
     crossRegionK: 1.5,
     provisionalK: 1,
@@ -128,6 +133,7 @@ export const STARTING_PARAMS: EloParams = {
     seriesMapTempOnline: 1,
     luckWeight: 0,
     luckReliability: 0,
+    luckK: 1,
     skillWeight: 0,
     skillHalfLife: 0,
     burstMaps: 0,

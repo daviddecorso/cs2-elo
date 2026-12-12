@@ -307,6 +307,34 @@ describe("EloEngine", () => {
         expect(ratingOf(1, 0)).not.toBeCloseTo(ratingOf(0.5, 0), 4);
     });
 
+    it("scales K by luckK only on maps with a luck row", () => {
+        const a = roster("lk");
+        const b = roster("lm");
+        const series = [match(0, ["A", "B"], [a, b], 0, [[13, 3], [13, 5]])];
+        const changeOf = (luckK: number, rowAt?: number) => {
+            const lookup = rowAt === undefined ? undefined : (_: string, index: number) => (index === rowAt ? { xMargin: 4, yHat: 0.7 } : undefined);
+            const [pred] = new EloEngine({ ...params, luckK }, players, lookup).run(series);
+            return pred.after[0] - pred.ratings[0];
+        };
+        expect(changeOf(1, 0)).toBe(changeOf(1));
+        expect(changeOf(2)).toBe(changeOf(1));
+        expect(changeOf(2, 0)).toBeGreaterThan(changeOf(1));
+        expect(changeOf(2, 0)).toBeLessThan(2 * changeOf(1));
+    });
+
+    it("scales K by tier1LanK only on tier-1 LAN maps", () => {
+        const a = roster("tl");
+        const b = roster("tm");
+        const changeOf = (tier1LanK: number, tier: number, lan: boolean) => {
+            const series = [{ ...match(0, ["A", "B"], [a, b], 0), tier, lan }];
+            const [pred] = new EloEngine({ ...params, tier1LanK }, players).run(series);
+            return pred.after[0] - pred.ratings[0];
+        };
+        expect(changeOf(0.5, 1, true)).toBeCloseTo(changeOf(1, 1, true) / 2, 10);
+        expect(changeOf(0.5, 1, false)).toBe(changeOf(1, 1, false));
+        expect(changeOf(0.5, 2, true)).toBe(changeOf(1, 2, true));
+    });
+
     it("gives players without history their teammates' mean θ and needs 3 with history per side", () => {
         const a = roster("x");
         const b = roster("y");

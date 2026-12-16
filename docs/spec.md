@@ -500,7 +500,7 @@ Cost: 6 world loads (about 0.4 s each) plus 300 runs × about 6 checkpoints × (
 - **Search.** Enumerate non-overlapping subsets within the cap and score each over all runs with `scoreTeam` (`rank: false`, about 50 µs each, so about 8 CPU-minutes for 9M scores). Invite probability re-runs `allocateInvites` with the team's points swapped in.
 - **Re-score.** The recommended schedules (up to 6 per team, deduplicated) are re-run with `rerun` on 50 runs, on the worker pool: at most 60 × 6 × 50 × 25 ms ≈ 7.5 CPU-minutes. Their shown expected points and invite probability come from these reruns, which also fixes the one-team model's weak spot (global rank agrees only 85% when adding events). The gap to the one-team estimate goes into `index.json` as nightly regret. The picker's subset table stays one-team and is labelled as an estimate.
 - **Announced commitments** are in the baseline. A recommendation that drops one says so.
-- **Known limit:** candidates come from the baseline world, so a schedule that lifts a team's rank doesn't earn it extra invites to later events.
+- **Dynamic invites:** both the nightly optimizer and the focal planner evaluate VRS and open-slot invites dynamically at simulated intermediate checkpoints (`dynamicInvites.ts`), with chronological exact reruns verifying the invite decisions against Valve's model. Rivals stay frozen at the baseline run.
 
 ### 6. Site
 

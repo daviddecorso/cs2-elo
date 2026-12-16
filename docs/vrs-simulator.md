@@ -938,10 +938,10 @@ These files have their own 650 KB budget: 211 files came to 472 KB at 8 runs, an
   - It adapts per run: it takes whichever of two overlapping events invites the team, while a schedule commits to one in advance.
 
 **Known limits:**
-- Candidates come from the baseline world. A schedule that lifts a team's rank doesn't earn it extra invites to later events, and dropping an event doesn't free the team for one it declined.
 - Only simulated LANs can be chosen. The volume caps count every LAN a top-40 team plays (6 / 6 / 7 over this horizon), but only 7 LANs are simulated. So today the caps rarely bind, and the low, average and high schedules usually coincide. They'll separate as the catalog simulates more events (see the roadmap's open-field attendance item).
 - A dropped event leaves a hole in the bracket the team played. The re-score doesn't replay the event without it.
 - Schedules are fixed sets. There's no "Łódź, or BLAST Open Spring if Łódź doesn't invite", which is what the rules row does.
+- Rivals' points, acceptance rolls and schedules stay frozen at the baseline run; dynamic invites respond to the focal team's own rank changes at intermediate checkpoints (`dynamicInvites.ts`), with prefix-mask memoization in `optimizer.ts` and chronological exact reruns in `seasonShard.ts`.
 
 ## Focal planner
 
@@ -1037,9 +1037,16 @@ npm run plan-batch -- [--max N] [--group 10] [--budget-minutes 240] [--min-invit
 
 **Tests.** `options.test.ts`, `planShard.test.ts` (qualify fragments are the feeder plus the main event when qualified, the feeder only when not; the exact delta reruns identically to a full run; a route's finish and gain parts; planning a second team on the same run leaves the first unchanged), `search.test.ts` (matches the exhaustive optimum on random problems with interactions, deterministic), `batch.test.ts` (selection, the bubble pool, groups, pruning, `events.json`), `gain.test.ts`, `slimFrozen` in `oneTeam.test.ts`; the view in `src/sim/plan.test.ts` and `SimPages.test.tsx`, which also renders every published plan.
 
+**Dynamic invites** (phase 5b, `dynamicInvites.ts`). Both the nightly schedule optimizer and the focal planner evaluate direct invites dynamically at each simulated intermediate checkpoint:
+
+- During `runSeason`, `resolve` captures per-event `InviteGate`s (`extractInviteGates`) by running `resolveField`'s rival pass with the focal team excluded: each VRS invite slot and open-slot `welcomes` band reduces to `(checkpoint, minPoints, maxPoints, needsRanked, field)` with rivals frozen. Pre-as-of published lists stay static (`checkpoint: null`).
+- Events not reached in the habitual run still get a promoted replay (displacing the slot's last accepting rival) and enter the search pool when reachable under a +200-point climb (`PROMOTE_PROBE`).
+- Scoring walks chosen events in start-date order, calling `scoreTeam` at each gated intermediate checkpoint (prefix-mask memoized in `optimizer.ts`, per-schedule in `planShard.ts`). Climbing above a cutoff unlocks later direct invites (skipping qualifiers on `inviteOrQualify`); dropping earlier events can close a later gate and fall back to the qualifier.
+- Exact re-score (`exactChronologicalRescore`) reruns Valve's model chronologically at every intermediate checkpoint referenced by a dynamic gate (reusing habitual checkpoint scores when the schedule is unchanged up to that date), then at the target checkpoint.
+- Plan `branches` (`invited`, `entered`, `qualified`) are tallied per schedule on hold-out runs rather than from static habitual runs.
+
 **Known limits:**
 
-- Options come from the habitual world. A schedule that lifts the team's rank doesn't earn it later invites, and dropping an event doesn't free it for one it declined. Invites that respond to the schedule are phase 5b.
-- Rivals are frozen at the habitual run. The team's added matches move opponents only through the one-team model's seed shift.
+- Rivals are frozen at the habitual run. The team's added matches move opponents only through the one-team model's seed shift (and exact reruns during `exact` / `rescore`).
 - A dropped event leaves a hole in its bracket, as in the optimizer.
 - A route counts as qualified only when the feeder really sent a team the main event's field took. Otherwise there's no place to take, and `noSlot` counts those cases.

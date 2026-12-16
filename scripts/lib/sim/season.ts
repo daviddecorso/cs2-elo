@@ -1,4 +1,4 @@
-import type { Roster, Standings } from "../../../src/vrs/types.ts";
+import type { Region, Roster, Standings } from "../../../src/vrs/types.ts";
 import type { Matchdata, ValveEvent, ValveMatch } from "../vrs/buildMatchdata.ts";
 import { computeStandings } from "../vrs/valveModel.ts";
 import { rerun, type RerunResult, type ValveWorld } from "../vrs/valveWorld.ts";
@@ -13,8 +13,10 @@ import {
     type FieldSampler,
     type LinkedSlots,
     type ListEntry,
+    type Subregion,
 } from "./attendance.ts";
 import type { EventConfig, StageConfig } from "./config.ts";
+import { extractInviteGates, type InviteGate } from "./dynamicInvites.ts";
 import type { EventFieldModel } from "./fieldModel.ts";
 import type { ActivityCategory } from "./history.ts";
 import type { KnownMatch } from "./locks.ts";
@@ -179,6 +181,8 @@ export interface RunResult {
     events: Map<string, { field: FieldEntry[]; outcome: EventOutcome } | { field: null; short: number }>;
     /** Per resolved event, the field it would have had if `team` took a slot, as lists and commitments stood then; null when it can't get one. */
     reach: Map<string, (team: TeamId) => FieldEntry[] | null>;
+    /** Per resolved event, direct-invite gates for `team` with rivals frozen as lists and commitments stood then. */
+    gates: Map<string, (team: TeamId, region: Region, subregion: Subregion | null) => InviteGate[]>;
     /** Valve event ids of each played event: one, or a split Major's stage pages. */
     eventIds: Map<string, string[]>;
     delta: { matches: ValveMatch[]; events: ValveEvent[] };
@@ -231,6 +235,8 @@ export const runSeason = (input: SeasonInput, run: number): RunResult => {
     const capsOf = (team: TeamId): Caps => learned?.caps(team) ?? { lan: input.volumeCap, online: input.onlineCap ?? Infinity };
 
     const lists = new Map(input.published);
+    const checkpointByMonth = new Map<string, number>();
+    let latestCheckpoint: number | null = null;
     const latestPublished = [...input.published.keys()].sort().at(-1) ?? "";
     const listFor = (month: string) => latestBefore(lists, month) ?? lists.get(latestPublished) ?? [];
     const latestList = () => listFor("9999-12");
@@ -244,8 +250,16 @@ export const runSeason = (input: SeasonInput, run: number): RunResult => {
 
     const fields = new Map<string, { field: FieldEntry[] } | { field: null; short: number }>();
     const reach = new Map<string, (team: TeamId) => FieldEntry[] | null>();
+    const gates = new Map<string, (team: TeamId, region: Region, subregion: Subregion | null) => InviteGate[]>();
     for (const e of events) {
-        if (e.fixed) fields.set(e.config.slug, { field: [...new Set(e.config.stages.flatMap((s) => s.invited ?? []))].map((team) => ({ team, source: "announced" as const })) });
+        if (e.fixed) {
+            const fixedField = [...new Set(e.config.stages.flatMap((s) => s.invited ?? []))].map((team) => ({ team, source: "announced" as const }));
+            fields.set(e.config.slug, { field: fixedField });
+            const fixedSet = new Set(fixedField.map((f) => f.team));
+            gates.set(e.config.slug, (team) =>
+                fixedSet.has(team) ? [{ checkpoint: null, minPoints: -Infinity, maxPoints: Infinity, needsRanked: false, field: null, viaOpen: false }] : []
+            );
+        }
     }
     const played = new Set<string>();
     /** Per linked event, teams its feeders sent → the slot each fills. */
@@ -350,14 +364,41 @@ export const runSeason = (input: SeasonInput, run: number): RunResult => {
 
         // Commit replaces a team's array rather than mutating it, so shallow copies hold this moment.
         const listsNow = new Map(lists);
+        const cpByMonthNow = new Map(checkpointByMonth);
+        const latestCpNow = latestCheckpoint;
         const declinesNow = declinesGiven(new Map(commitments));
         const listForNow = (month: string) => latestBefore(listsNow, month) ?? listsNow.get(latestPublished) ?? [];
-        reach.set(slug, (team) => {
+        const checkpointForMonthNow = (month: string): number | null => {
+            const months = [...listsNow.keys()].filter((m) => m <= month).sort();
+            const picked = months.at(-1);
+            return picked !== undefined ? (cpByMonthNow.get(picked) ?? null) : null;
+        };
+        const reachFn = (team: TeamId) => {
             const r = resolveField(e.field, listForNow, seedList, (t) => t !== team && declinesNow(t), samplerFor(team), linked);
             if (r.short !== 0 || !r.field.some((f) => f.team === team)) return null;
             const inReach = new Set(r.field.map((f) => f.team));
             const added = (late.get(slug) ?? []).filter((f) => f.team !== team && !inReach.has(f.team));
             return inPlaceOf(fieldOf(slug) ?? field, [...r.field, ...added], team);
+        };
+        reach.set(slug, reachFn);
+        gates.set(slug, (team, region, subregion) => {
+            const actualField = fieldOf(slug);
+            if (!actualField) return [];
+            return extractInviteGates({
+                event: e.field,
+                listFor: listForNow,
+                checkpointForMonth: checkpointForMonthNow,
+                seedList,
+                latestCheckpoint: latestCpNow,
+                declines: declinesNow,
+                sampler: samplerFor(),
+                linked,
+                actualField,
+                reachField: () => reachFn(team),
+                team,
+                region,
+                subregion,
+            });
         });
 
         if (short > 0) {
@@ -390,7 +431,7 @@ export const runSeason = (input: SeasonInput, run: number): RunResult => {
     resolveDue(latestPublished);
 
     const delta = { matches: [] as ValveMatch[], events: [] as ValveEvent[] };
-    const result: RunResult = { standings: [], events: new Map(), reach, eventIds: new Map(), delta, inexact: [], qualifiedFrom };
+    const result: RunResult = { standings: [], events: new Map(), reach, gates, eventIds: new Map(), delta, inexact: [], qualifiedFrom };
 
     type Step = { kind: "checkpoint"; index: number; date: string } | { kind: "event"; event: SeasonEvent; date: string };
     const steps: Step[] = [
@@ -428,6 +469,8 @@ export const runSeason = (input: SeasonInput, run: number): RunResult => {
             result.standings.push(standings);
             input.onCheckpoint?.(run, step.index, fast.exact ? fast : null, standings, result);
             lists.set(monthOf(date), input.listEntries(standings.rosters));
+            checkpointByMonth.set(monthOf(date), step.index);
+            latestCheckpoint = step.index;
             resolveDue(monthOf(date));
             continue;
         }

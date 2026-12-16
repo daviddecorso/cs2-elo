@@ -1,10 +1,10 @@
 import { indicesOf } from "../../../src/sim/schedule.ts";
 import type { ValveEvent, ValveMatch } from "../vrs/buildMatchdata.ts";
 import { freeze, type FrozenWorld } from "../vrs/oneTeam.ts";
-import { computeStandings } from "../vrs/valveModel.ts";
 import { loadWorld, rerun, type RerunResult } from "../vrs/valveWorld.ts";
+import { exactChronologicalRescore, type CheckpointSnapshot, type ExactChoice } from "./dynamicInvites.ts";
 import { eventImpact, impactCheckpoint, tallyImpact, type ImpactSample } from "./impact.ts";
-import { emptyOptimizerTally, optimizeRun, rescoreOne, scheduleDelta, type OptimizerTally, type RescoreJob, type RescoreResult, type RescoreRun } from "./optimizer.ts";
+import { emptyOptimizerTally, optimizeRun, type OptimizerTally, type RescoreJob, type RescoreResult, type RescoreRun } from "./optimizer.ts";
 import { makeRng, runSeed, subSeed } from "./rng.ts";
 import { emptySeasonTally, runSeason, tallyRun, type RunResult, type SeasonInput, type SeasonTally } from "./season.ts";
 import type { SeasonSetup } from "./seasonSetup.ts";
@@ -37,23 +37,38 @@ export const createShard = (setup: SeasonSetup, rescoreN: number, impactCheckN =
     const dates = input.checkpoints.map((c) => c.date);
     const impactAt = input.events.map((e) => impactCheckpoint(dates, e.config.endDate));
 
-    let current: { run: number; result: RerunResult | null; frozenTarget: FrozenWorld | null; season: SeasonTally; checks: ImpactCheck[] };
+    let current: {
+        run: number;
+        result: RerunResult | null;
+        frozenTarget: FrozenWorld | null;
+        checkpoints: Array<CheckpointSnapshot | null>;
+        season: SeasonTally;
+        checks: ImpactCheck[];
+    };
     const resetRun = (run: number) => {
-        current = { run, result: null, frozenTarget: null, season: emptySeasonTally(input.checkpoints.length), checks: [] };
+        current = {
+            run,
+            result: null,
+            frozenTarget: null,
+            checkpoints: new Array<CheckpointSnapshot | null>(input.checkpoints.length).fill(null),
+            season: emptySeasonTally(input.checkpoints.length),
+            checks: [],
+        };
     };
     resetRun(-1);
 
     const recordImpact = (checkpoint: number, result: RerunResult | null, soFar: RunResult) => {
         const due = input.events.filter((e, i) => impactAt[i] === checkpoint && setup.impactEvents.has(e.config.slug) && soFar.events.get(e.config.slug)?.field);
-        if (due.length === 0) return;
         let state = result?.state;
         if (!state) {
-            current.season.impactFullLoads++;
+            if (due.length > 0) current.season.impactFullLoads++;
             const full = fullInput(soFar.delta);
             state = rerun(loadWorld(full.matches, full.events, dates[checkpoint], { windowEndsAtPull: true })).state;
         }
         const frozen = freeze(state);
+        current.checkpoints[checkpoint] = { frozen, events: state.events };
         if (checkpoint === last && result) current.frozenTarget = frozen;
+        if (due.length === 0) return;
         const indexOf = new Map(state.teams.map((t, i) => [t, i]));
         for (const e of due) {
             const slug = e.config.slug;
@@ -139,7 +154,7 @@ export const createShard = (setup: SeasonSetup, rescoreN: number, impactCheckN =
                     state = rerun(loadWorld(full.matches, full.events, target.date, { windowEndsAtPull: true })).state;
                     frozen = undefined;
                 }
-                const data = optimizeRun(ctx, optimizer, run, result, state, run < rescoreN, frozen);
+                const data = optimizeRun(ctx, optimizer, run, result, state, run < rescoreN, frozen, current.checkpoints);
                 if (data) kept.set(run, data);
                 season.impactErrors.push(...runChecks(result));
                 onRun(run, season);
@@ -151,15 +166,24 @@ export const createShard = (setup: SeasonSetup, rescoreN: number, impactCheckN =
                 const data = kept.get(job.run);
                 if (!data) throw new Error(`Run ${job.run} wasn't played by this shard`);
                 const team = ctx.opt.teams[job.team];
-                const chosen = new Set(indicesOf(team.masks[job.mask]).map((u) => input.events[team.universe[u]].config.slug));
-                const delta = scheduleDelta(data, input, team, chosen);
-                const fast = rerun(target.world, delta);
-                let standings = fast.standings;
-                if (!fast.exact) {
-                    const full = fullInput(delta);
-                    standings = computeStandings(full.matches, full.events, target.date, { windowEndsAtPull: true });
-                }
-                return { ...job, ...rescoreOne(standings, data.slots, ctx.opt, team), inexact: !fast.exact };
+                const held = team.universe.map((ei) => input.events[ei].config.slug);
+                const isTeam = (m: ValveMatch) => String(m.team1Id) === team.teamId || String(m.team2Id) === team.teamId;
+                const choices: ExactChoice[] = indicesOf(team.masks[job.mask]).map((u) => {
+                    const e = input.events[team.universe[u]];
+                    const slug = e.config.slug;
+                    const ids = new Set(data.eventIds.get(slug) ?? []);
+                    const attended = ids.size > 0 && data.delta.matches.some((m) => ids.has(String(m.eventId)) && isTeam(m));
+                    const replayed = !attended ? data.replays.get(`${slug}|${team.team}`) : undefined;
+                    const directSteps = attended ? [{ slug }] : replayed ? [{ slug, replay: replayed }] : null;
+                    return {
+                        startDate: e.config.startDate,
+                        gates: data.gates.get(`${slug}|${team.team}`) ?? [],
+                        directSteps,
+                        qualifySteps: null,
+                    };
+                });
+                const res = exactChronologicalRescore(input, data.delta, data.eventIds, held, choices, team, data.slots, ctx.opt, data.habitualScores.get(team.team));
+                return { ...job, ...res };
             });
         },
     };

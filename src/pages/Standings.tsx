@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { useTableSort } from "../hooks/useTableSort.ts";
@@ -12,13 +12,12 @@ import {
     Td,
     Th,
     SortHeader,
-    FactorBar,
 } from "../components/DataTable.tsx";
 import {
-    DataRow,
+    Button,
+    DataFreshness,
     EmptyState,
-    Inset,
-    Label,
+    HeaderHint,
     LoadingBar,
     PageHeader,
     Section,
@@ -26,11 +25,13 @@ import {
     TextInput,
     Tooltip,
 } from "../components/ui.tsx";
-import { Link } from "react-router-dom";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
-import { TeamLogo } from "../components/TeamLogo.tsx";
+import { RosterPlayers } from "../components/RosterPlayers.tsx";
+import { TeamLink } from "../components/TeamLink.tsx";
+import { eloRankingsQuery } from "../data/queries.ts";
 import { matchPreviousRanks } from "../vrs/rankMatching.ts";
-import type { Region, Roster, RosterFactors, Standings as StandingsData } from "../vrs/types.ts";
+import { standingsQuery, vrsTeamPages } from "../data/standings.ts";
+import type { Region } from "../vrs/types.ts";
 
 const REGIONS: Array<"Global" | Region> = ["Global", "Europe", "Americas", "Asia"];
 const SORT_KEYS = [
@@ -46,27 +47,9 @@ const SORT_KEYS = [
 
 type SortKey = (typeof SORT_KEYS)[number];
 
-const FACTOR_LABELS: Record<keyof RosterFactors, string> = {
-    bountyOffered: "Bounty Offered",
-    bountyCollected: "Bounty Collected",
-    opponentNetwork: "Opponent Network",
-    lanFactor: "LAN Wins",
-};
-
 type View = "Live" | "Published";
 const VIEWS: View[] = ["Live", "Published"];
-
-const signed = (value: number) => (value >= 0 ? `+${value.toFixed(1)}` : value.toFixed(1));
-
-/** Null for a missing file: a 404, or the HTML page Vite's dev server returns instead. */
-const fetchStandings = async (file: string): Promise<StandingsData | null> => {
-    const res = await fetch(`${import.meta.env.BASE_URL}data/vrs/${file}.json`);
-    if (res.status === 404 || !res.headers.get("content-type")?.includes("json")) return null;
-    if (!res.ok) {
-        throw new Error(`Failed to load standings: HTTP ${res.status}`);
-    }
-    return res.json();
-};
+const ROW_LIMIT = 100;
 
 const RankChange = ({ now, before }: { now: number | null; before: number | null | undefined }) => {
     if (now === null) return null;
@@ -86,44 +69,6 @@ const RankChange = ({ now, before }: { now: number | null; before: number | null
     );
 };
 
-const RosterDetails = ({ roster }: { roster: Roster }) => (
-    <Inset className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-4 text-xs font-mono">
-        <div className="space-y-1">
-            <Label>Roster</Label>
-            <div className="font-sans text-fg whitespace-normal">{roster.players.join(", ")}</div>
-            <div className="text-muted">
-                {roster.region} / #{roster.regionalRank ?? "–"}
-            </div>
-        </div>
-
-        <div className="space-y-1">
-            <Label>Rank Calculation</Label>
-            <dl className="space-y-0.5">
-                <DataRow label="Starting">{roster.startingValue.toFixed(1)}</DataRow>
-                <DataRow label="H2H adj.">{signed(roster.h2hAdjustment)}</DataRow>
-                <div className="border-t border-line pt-0.5 font-semibold">
-                    <DataRow label="Points">{roster.points.toFixed(1)}</DataRow>
-                </div>
-            </dl>
-        </div>
-
-        <div className="md:col-span-2 space-y-1">
-            <Label>Modifier Factors</Label>
-            <div className="grid grid-cols-2 gap-x-6 gap-y-2">
-                {(Object.keys(FACTOR_LABELS) as Array<keyof RosterFactors>).map((key) => (
-                    <div key={key} className="space-y-1">
-                        <div className="flex justify-between gap-3">
-                            <span className="text-muted">{FACTOR_LABELS[key]}</span>
-                            <span className="text-fg">{roster.factors[key].toFixed(3)}</span>
-                        </div>
-                        <FactorBar val={roster.factors[key]} className="w-full" />
-                    </div>
-                ))}
-            </div>
-        </div>
-    </Inset>
-);
-
 export const Standings = () => {
     const [queryParams, setQueryParams] = useQueryParams();
     const currentRegion = (queryParams.get("region") as "Global" | Region) || "Global";
@@ -140,32 +85,19 @@ export const Standings = () => {
         setQueryParams({ q: q || null });
     };
 
-    const published = useQuery({
-        queryKey: ["standings", "latest"],
-        queryFn: () => fetchStandings("latest"),
-        staleTime: 1000 * 60 * 10,
-    });
-    const liveQuery = useQuery({
-        queryKey: ["standings", "live"],
-        queryFn: () => fetchStandings("live"),
-        staleTime: 1000 * 60 * 10,
-    });
+    const published = useQuery(standingsQuery("latest"));
+    const liveQuery = useQuery(standingsQuery("live"));
     const hasLive = !!liveQuery.data;
     const view: View = hasLive && queryParams.get("view") !== "published" ? "Live" : "Published";
     const { data, isLoading, error } = view === "Live" ? liveQuery : published;
     const isLive = view === "Live";
 
     const { sort, onSort } = useTableSort<SortKey>(SORT_KEYS);
-    const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
-
-    const toggleRow = (rosterKey: string) => {
-        setExpandedRows((prev) => {
-            const next = new Set(prev);
-            if (next.has(rosterKey)) next.delete(rosterKey);
-            else next.add(rosterKey);
-            return next;
-        });
-    };
+    const elo = useQuery(eloRankingsQuery);
+    const teamPages = useMemo(
+        () => vrsTeamPages(data?.rosters ?? [], elo.data?.rosters ?? []),
+        [data, elo.data]
+    );
 
     const filteredRosters = useMemo(() => {
         if (!data?.rosters) return [];
@@ -242,6 +174,12 @@ export const Standings = () => {
     const showChange = isLive && isGlobal;
     const columnCount = showChange ? 9 : 8;
 
+    // Keyed by view and region so switching either collapses the list again.
+    const listKey = `${view}/${selectedRegion}`;
+    const [expandedList, setExpandedList] = useState<string | null>(null);
+    const truncated = !query.trim() && expandedList !== listKey && sortedRosters.length > ROW_LIMIT;
+    const shownRosters = truncated ? sortedRosters.slice(0, ROW_LIMIT) : sortedRosters;
+
     const rankFallback = useMemo(() => {
         if (!showChange || !data?.rosters || !published.data?.rosters) return null;
         return matchPreviousRanks(data.rosters, published.data.rosters);
@@ -262,20 +200,21 @@ export const Standings = () => {
     return (
         <div className="space-y-10">
             <PageHeader
-                title="CS2 Regional Standings"
+                title="VRS"
                 subtitle={
                     <>
-                        {isLive ? `Live as of ${data.asOf ?? data.snapshotDate}` : `Snapshot ${data.snapshotDate}`} /{" "}
-                        {data.source === "valve-published" ? "Valve Published Standings" : "Model Simulation"}{" "}
-                        / model{" "}
-                        <a
-                            href={`https://github.com/ValveSoftware/counter-strike_regional_standings/commit/${data.modelCommit}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="text-accent hover:underline"
-                        >
-                            {data.modelCommit.slice(0, 7)}
-                        </a>
+                        Valve Regional Standings /{" "}
+                        <DataFreshness
+                            date={(liveQuery.data ?? data).generatedAt.slice(0, 10)}
+                            items={[
+                                ...(liveQuery.data?.asOf ? [{ label: "Live", value: `matches through ${liveQuery.data.asOf}` }] : []),
+                                ...(published.data ? [{ label: "Published", value: `Valve snapshot ${published.data.snapshotDate}` }] : []),
+                                { label: "Model", value: `Valve's code at ${data.modelCommit.slice(0, 7)}` },
+                                ...(hasLive
+                                    ? [{ label: "Note", value: "Live runs Valve's model on Liquipedia results. It places about 45 of Valve's top 50 within two ranks." }]
+                                    : []),
+                            ]}
+                        />
                     </>
                 }
                 actions={
@@ -305,24 +244,11 @@ export const Standings = () => {
                 }
             />
 
-            {isLive && (
-                <p className="text-xs text-muted">
-                    Valve's model run on Liquipedia match data through today. It isn't Valve's ranking: on published
-                    snapshots it places about 45 of the top 50 within two ranks.{" "}
-                    <Link to="/methodology" className="text-accent hover:underline">
-                        Methodology
-                    </Link>
-                    . Change is against the model's own standings at the {data.previousSnapshot} snapshot.
-                </p>
-            )}
-
             <Section
-                title={`${isGlobal ? "Global" : selectedRegion} / ${isLive ? (data.asOf ?? data.snapshotDate) : data.snapshotDate}`}
+                title={selectedRegion}
                 actions={
                     <span className="text-xs font-mono text-muted">
-                        {query.trim()
-                            ? `${sortedRosters.length} of ${filteredRosters.length} teams`
-                            : `${sortedRosters.length} teams`}
+                        {isLive ? (data.asOf ?? data.snapshotDate) : data.snapshotDate}
                     </span>
                 }
             >
@@ -358,7 +284,9 @@ export const Standings = () => {
                             Players
                         </SortHeader>
                         <SortHeader sortKey="points" sort={sort} onSort={onSort}>
-                            Points
+                            <HeaderHint hint="VRS points: the four factors to the right set a starting rating, then match results move it.">
+                                Points
+                            </HeaderHint>
                         </SortHeader>
                         <SortHeader
                             sortKey="bountyOffered"
@@ -366,7 +294,9 @@ export const Standings = () => {
                             onSort={onSort}
                             className="hidden lg:table-cell"
                         >
-                            Bounty Off.
+                            <HeaderHint hint="Prize money this roster has won recently. The more it has won, the more beating it is worth.">
+                                Bounty Off.
+                            </HeaderHint>
                         </SortHeader>
                         <SortHeader
                             sortKey="bountyCollected"
@@ -374,7 +304,9 @@ export const Standings = () => {
                             onSort={onSort}
                             className="hidden lg:table-cell"
                         >
-                            Bounty Col.
+                            <HeaderHint hint="How valuable the teams this roster has beaten are, by their bounty and the event's prize pool.">
+                                Bounty Col.
+                            </HeaderHint>
                         </SortHeader>
                         <SortHeader
                             sortKey="opponentNetwork"
@@ -382,7 +314,7 @@ export const Standings = () => {
                             onSort={onSort}
                             className="hidden xl:table-cell"
                         >
-                            Opp. Net.
+                            <HeaderHint hint="How many different teams this roster has beaten recently.">Opp. Net.</HeaderHint>
                         </SortHeader>
                         <SortHeader
                             sortKey="lanFactor"
@@ -390,7 +322,7 @@ export const Standings = () => {
                             onSort={onSort}
                             className="hidden xl:table-cell"
                         >
-                            LAN
+                            <HeaderHint hint="Recent wins on LAN.">LAN</HeaderHint>
                         </SortHeader>
                     </TableHead>
                     <TableBody>
@@ -403,79 +335,59 @@ export const Standings = () => {
                                 </td>
                             </tr>
                         ) : (
-                            sortedRosters.map((roster, i) => {
+                            shownRosters.map((roster, i) => {
                                 const rank = isGlobal ? roster.globalRank : roster.regionalRank;
-                                const isExpanded = expandedRows.has(roster.rosterKey);
-                                const players = roster.players.join(", ");
+                                const players = <RosterPlayers players={roster.players.map((nick) => ({ nick }))} />;
 
                                 return (
-                                    <React.Fragment key={roster.rosterKey || `unkeyed-${i}`}>
-                                        <Row>
-                                            <Td align="right" className="text-muted">
-                                                {rank ?? "–"}
+                                    <Row key={roster.rosterKey || `unkeyed-${i}`}>
+                                        <Td align="right" className="text-muted">
+                                            {rank ?? "–"}
+                                        </Td>
+                                        {showChange && (
+                                            <Td align="right" className="text-[10px]">
+                                                <RankChange
+                                                    now={roster.globalRank}
+                                                    before={roster.previousRank ?? rankFallback?.get(roster.rosterKey)}
+                                                />
                                             </Td>
-                                            {showChange && (
-                                                <Td align="right" className="text-[10px]">
-                                                    <RankChange
-                                                        now={roster.globalRank}
-                                                        before={roster.previousRank ?? rankFallback?.get(roster.rosterKey)}
-                                                    />
-                                                </Td>
-                                            )}
-                                            <Td className="font-sans">
-                                                <button
-                                                    type="button"
-                                                    aria-expanded={isExpanded}
-                                                    onClick={() => toggleRow(roster.rosterKey)}
-                                                    className="group inline-flex items-center gap-2 font-medium text-fg hover:text-accent transition-colors cursor-pointer"
-                                                >
-                                                    <svg
-                                                        viewBox="0 0 16 16"
-                                                        fill="currentColor"
-                                                        aria-hidden="true"
-                                                        className={`w-3 h-3 text-muted group-hover:text-accent transition-transform ${isExpanded ? "rotate-90" : ""}`}
-                                                    >
-                                                        <path d="M6 3.5 11 8l-5 4.5z" />
-                                                    </svg>
-                                                    <TeamLogo team={roster.teamName} />
-                                                    {roster.teamName}
-                                                </button>
-                                                <span className="md:hidden block pl-[44px] text-[10px] font-mono text-muted">
-                                                    {players}
-                                                </span>
-                                            </Td>
-                                            <Td className="hidden md:table-cell font-sans text-muted">
-                                                {players}
-                                            </Td>
-                                            <Td align="right" className="text-fg">
-                                                {Math.round(roster.points)}
-                                            </Td>
-                                            <Td align="right" className="hidden lg:table-cell text-muted">
-                                                {roster.factors.bountyOffered.toFixed(3)}
-                                            </Td>
-                                            <Td align="right" className="hidden lg:table-cell text-muted">
-                                                {roster.factors.bountyCollected.toFixed(3)}
-                                            </Td>
-                                            <Td align="right" className="hidden xl:table-cell text-muted">
-                                                {roster.factors.opponentNetwork.toFixed(3)}
-                                            </Td>
-                                            <Td align="right" className="hidden xl:table-cell text-muted">
-                                                {roster.factors.lanFactor.toFixed(3)}
-                                            </Td>
-                                        </Row>
-                                        {isExpanded && (
-                                            <tr>
-                                                <td colSpan={columnCount} className="px-3 pt-1 pb-3">
-                                                    <RosterDetails roster={roster} />
-                                                </td>
-                                            </tr>
                                         )}
-                                    </React.Fragment>
+                                        <Td className="font-sans">
+                                            <TeamLink
+                                                team={teamPages.get(roster.rosterKey) ?? roster.teamName}
+                                                label={roster.teamName}
+                                            />
+                                            <span className="md:hidden block pl-7 text-[10px] font-mono text-muted">
+                                                {players}
+                                            </span>
+                                        </Td>
+                                        <Td className="hidden md:table-cell font-sans text-muted">{players}</Td>
+                                        <Td align="right" className="text-fg">
+                                            {Math.round(roster.points)}
+                                        </Td>
+                                        <Td align="right" className="hidden lg:table-cell text-muted">
+                                            {roster.factors.bountyOffered.toFixed(3)}
+                                        </Td>
+                                        <Td align="right" className="hidden lg:table-cell text-muted">
+                                            {roster.factors.bountyCollected.toFixed(3)}
+                                        </Td>
+                                        <Td align="right" className="hidden xl:table-cell text-muted">
+                                            {roster.factors.opponentNetwork.toFixed(3)}
+                                        </Td>
+                                        <Td align="right" className="hidden xl:table-cell text-muted">
+                                            {roster.factors.lanFactor.toFixed(3)}
+                                        </Td>
+                                    </Row>
                                 );
                             })
                         )}
                     </TableBody>
                 </DataTable>
+                {truncated && (
+                    <Button variant="ghost" size="sm" onClick={() => setExpandedList(listKey)}>
+                        Show all {sortedRosters.length} teams
+                    </Button>
+                )}
                 <LiquipediaCredit what="Standings, roster and team logo data" />
             </Section>
         </div>

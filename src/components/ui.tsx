@@ -490,6 +490,19 @@ export const Tooltip = ({
     );
 };
 
+export const HeaderHint = ({ hint, children }: { hint: string; children: React.ReactNode }) => (
+    <Tooltip content={hint}>
+        <span>{children}</span>
+    </Tooltip>
+);
+
+/** "Updated {date}", with each source's date on hover. */
+export const DataFreshness = ({ date, items }: { date: string; items: Array<{ label: string; value: string }> }) => (
+    <Tooltip content={items.map((i) => `${i.label}: ${i.value}`).join("\n")}>
+        <span className="underline decoration-dotted decoration-muted/50 underline-offset-2">Updated {date}</span>
+    </Tooltip>
+);
+
 const FOCUSABLE =
     'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 

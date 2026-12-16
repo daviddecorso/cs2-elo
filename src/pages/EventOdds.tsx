@@ -9,7 +9,7 @@ import { DataTable, Row, SortHeader, TableBody, TableHead, Td } from "../compone
 import { DataRow, EmptyState, Inset, Label, LoadingBar, PageHeader, Section, Segmented, TextInput } from "../components/ui.tsx";
 import { Bracket } from "../components/Bracket.tsx";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
-import { TeamLogo } from "../components/TeamLogo.tsx";
+import { TeamLink } from "../components/TeamLink.tsx";
 import { liquipediaUrl } from "../utils/liquipedia.ts";
 import { percent } from "../utils/format.ts";
 import { fetchSimJson } from "../sim/fetch.ts";
@@ -21,6 +21,29 @@ import { SeasonEventPage, WhoShouldGo } from "./SeasonEvent.tsx";
 /** Probability of finishing at or above `label` in the event's best-first placement list. */
 const atLeast = (team: EventOddsTeam, labels: string[], label: string) =>
     labels.slice(0, labels.indexOf(label) + 1).reduce((sum, l) => sum + (team.placements[l] ?? 0), 0);
+
+/** Chevron toggles this event's detail row; the name goes to the team page. */
+const ExpandableTeam = ({ team, expanded, onToggle }: { team: string; expanded: boolean; onToggle: () => void }) => (
+    <span className="inline-flex items-center gap-2">
+        <button
+            type="button"
+            aria-expanded={expanded}
+            aria-label={`${expanded ? "Hide" : "Show"} ${team} placement odds`}
+            onClick={onToggle}
+            className="group cursor-pointer p-0.5 -m-0.5"
+        >
+            <svg
+                viewBox="0 0 16 16"
+                fill="currentColor"
+                aria-hidden="true"
+                className={`w-3 h-3 text-muted group-hover:text-accent transition-transform ${expanded ? "rotate-90" : ""}`}
+            >
+                <path d="M6 3.5 11 8l-5 4.5z" />
+            </svg>
+        </button>
+        <TeamLink team={team} />
+    </span>
+);
 
 const Pct = ({ p, strong = false }: { p: number; strong?: boolean }) => (
     <span className={p === 0 ? "text-muted/50" : strong ? "text-fg" : "text-muted"}>{percent(p)}</span>
@@ -39,12 +62,6 @@ const Placements = ({ team, data }: { team: EventOddsTeam; data: EventOddsData }
         </dl>
         <div className="space-y-1">
             <Label>Team</Label>
-            <div className="flex items-center gap-1.5 pt-0.5">
-                <TeamLogo team={team.team} size={18} />
-                <a href={liquipediaUrl(team.team)} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
-                    {team.team} on Liquipedia
-                </a>
-            </div>
             <DataRow label="Elo">{team.rating === null ? "Unrated (tier 2 mean)" : Math.round(team.rating)}</DataRow>
         </div>
     </Inset>
@@ -178,23 +195,7 @@ export const EventOdds = () => {
                                 <React.Fragment key={t.team}>
                                     <Row>
                                         <Td className="font-sans">
-                                            <button
-                                                type="button"
-                                                aria-expanded={isExpanded}
-                                                onClick={() => toggle(t.team)}
-                                                className="group inline-flex items-center gap-2 font-medium text-fg hover:text-accent transition-colors cursor-pointer"
-                                            >
-                                                <svg
-                                                    viewBox="0 0 16 16"
-                                                    fill="currentColor"
-                                                    aria-hidden="true"
-                                                    className={`w-3 h-3 text-muted group-hover:text-accent transition-transform ${isExpanded ? "rotate-90" : ""}`}
-                                                >
-                                                    <path d="M6 3.5 11 8l-5 4.5z" />
-                                                </svg>
-                                                <TeamLogo team={t.team} />
-                                                {t.team}
-                                            </button>
+                                            <ExpandableTeam team={t.team} expanded={isExpanded} onToggle={() => toggle(t.team)} />
                                         </Td>
                                         <Td align="right" className="hidden sm:table-cell text-muted">
                                             {t.rating === null ? "–" : Math.round(t.rating)}
@@ -319,23 +320,7 @@ const ImpactSection = ({ slug }: { slug: string }) => {
                             <React.Fragment key={t.team}>
                                 <Row>
                                     <Td className="font-sans">
-                                        <button
-                                            type="button"
-                                            aria-expanded={isExpanded}
-                                            onClick={() => toggle(t.team)}
-                                            className="group inline-flex items-center gap-2 font-medium text-fg hover:text-accent transition-colors cursor-pointer"
-                                        >
-                                            <svg
-                                                viewBox="0 0 16 16"
-                                                fill="currentColor"
-                                                aria-hidden="true"
-                                                className={`w-3 h-3 text-muted group-hover:text-accent transition-transform ${isExpanded ? "rotate-90" : ""}`}
-                                            >
-                                                <path d="M6 3.5 11 8l-5 4.5z" />
-                                            </svg>
-                                            <TeamLogo team={t.team} />
-                                            {t.team}
-                                        </button>
+                                        <ExpandableTeam team={t.team} expanded={isExpanded} onToggle={() => toggle(t.team)} />
                                     </Td>
                                     <Td align="right">
                                         <Delta value={t.expected} minRuns={data.minRuns} />

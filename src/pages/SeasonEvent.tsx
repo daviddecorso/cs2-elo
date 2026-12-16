@@ -128,7 +128,7 @@ export const WhoShouldGo = ({ slug }: { slug: string }) => {
                                             <span className="text-muted">worth {signed(p.worth * 100, 1)} invite</span>
                                         </Tooltip>
                                     )}
-                                    <Link to={`/vrs-sim?view=plan&team=${encodeURIComponent(p.team.replace(/ /g, "_"))}`} className="text-accent hover:underline">
+                                    <Link to={`/vrs-sim?view=teams&team=${encodeURIComponent(p.team.replace(/ /g, "_"))}`} className="text-accent hover:underline">
                                         plan →
                                     </Link>
                                 </li>

@@ -5,20 +5,19 @@ import { Link, useParams } from "react-router-dom";
 const MapTendencies = lazy(() => import("../components/heatmap/MapTendencies.tsx"));
 const PlayerProtocols = lazy(() => import("../components/protocols/PlayerProtocols.tsx"));
 import { DataTable, Row, TableBody, TableHead, Td, Th } from "../components/DataTable.tsx";
-import { Badge, EmptyState, Inset, Label, LoadingBar, PageHeader, Section, Segmented, StatTile, Tooltip } from "../components/ui.tsx";
+import { Badge, EmptyState, Inset, Label, LoadingBar, PageHeader, Section, Segmented, StatTile } from "../components/ui.tsx";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
 import { PercentileRow } from "../components/PercentileRow.tsx";
 import { RateCell } from "../components/RateCell.tsx";
 import { TeamLink } from "../components/TeamLink.tsx";
 import { TeamLogo } from "../components/TeamLogo.tsx";
-import { HltvGapValue, PlayerLink, WaaRateValue } from "../components/WarValues.tsx";
+import { HltvGapValue, MapWinsValue, PlayerLink, RateValue, WaaRateValue } from "../components/WarValues.tsx";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { formatMapName } from "../war/heatmap.ts";
-import { CONVERSION_LABEL, USAGE_LABEL, WAA_CREDIT, rankPlayers, signed, waaRate } from "../war/players.ts";
+import { WAA_CREDIT, rankPlayers, signed, waaRate } from "../war/players.ts";
 import { clutchQuery, heatmapIndexQuery, playerWarQuery, styleQuery } from "../data/queries.ts";
 import { liquipediaUrl } from "../utils/liquipedia.ts";
-import { clutchTooltip } from "../war/teamColumns.ts";
-import type { PlayerWarData, StyleComp, StyleData, StyleMetric, StylePlayer, WarPlayer, WarRate } from "../war/types.ts";
+import type { PlayerWarData, StyleComp, StyleData, StyleMetric, StylePlayer, WarPlayer } from "../war/types.ts";
 
 const VIEWS = ["overview", "style", "maps"] as const;
 type View = (typeof VIEWS)[number];
@@ -42,41 +41,15 @@ const ProfileRow = ({ label, children }: { label: React.ReactNode; children: Rea
     </div>
 );
 
-const BreakdownCell = ({
-    label,
-    value,
-    ci,
-    caption,
-    tooltip,
-}: {
-    label: string;
-    value: React.ReactNode;
-    ci?: string;
-    caption: string;
-    tooltip?: string;
-}) => {
-    const body = (
+const BreakdownCell = ({ label, value, caption }: { label: string; value: React.ReactNode; caption: string }) => (
+    <Inset className="p-3.5">
         <div className="space-y-1 min-w-0">
             <Label>{label}</Label>
             <div className="text-lg font-mono font-semibold tabular-nums text-fg leading-tight">{value}</div>
-            {ci && <div className="text-[11px] font-mono tabular-nums text-muted">{ci}</div>}
             <div className="text-[11px] text-muted">{caption}</div>
         </div>
-    );
-    return (
-        <Inset className="p-3.5">
-            {tooltip ? (
-                <Tooltip content={tooltip} className="block">
-                    {body}
-                </Tooltip>
-            ) : (
-                body
-            )}
-        </Inset>
-    );
-};
-
-const rateCi = (est?: WarRate) => (est ? `(${signed(est.per100P5)}, ${signed(est.per100P95)})` : undefined);
+    </Inset>
+);
 
 const HeroStrip = ({
     player,
@@ -108,14 +81,8 @@ const HeroStrip = ({
             />
             <StatTile
                 label="Map wins"
-                value={
-                    <Tooltip
-                        content={`Total over the window, unshrunk: ${signed(est.waa)} map wins\n90% round bootstrap: (${signed(est.waaP5)}, ${signed(est.waaP95)})`}
-                    >
-                        <span className="tabular-nums">{signed(est.waa)}</span>
-                    </Tooltip>
-                }
-                caption={`90% CI (${signed(est.waaP5)}, ${signed(est.waaP95)})`}
+                value={<MapWinsValue est={est} />}
+                caption={`${player.maps} maps`}
             />
             <StatTile
                 label="HLTV 3.0"
@@ -161,15 +128,13 @@ const MetricsSection = ({ player, data }: { player: WarPlayer; data: PlayerWarDa
     return (
         <Section
             title={`${data.metric} breakdown`}
-            subtitle={`Unshrunk per-100-round components over ${player.maps} maps (${player.rounds.toLocaleString("en-US")} rounds). Context + usage + conversion = unshrunk rate; intervals are 90% round bootstraps.`}
+            subtitle={`Unshrunk per-100-round components over ${player.maps} maps (${player.rounds.toLocaleString("en-US")} rounds). Context + usage + conversion = unshrunk rate.`}
         >
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
                 <BreakdownCell
                     label="Unshrunk / 100"
-                    value={signed(est.per100)}
-                    ci={rateCi(est)}
+                    value={<RateValue est={est} />}
                     caption="Before sample shrinkage"
-                    tooltip={`Round-wins above average per 100 rounds, unshrunk\n90% round bootstrap: ${rateCi(est)}`}
                 />
                 <BreakdownCell
                     label="Context"
@@ -182,24 +147,11 @@ const MetricsSection = ({ player, data }: { player: WarPlayer; data: PlayerWarDa
                 />
                 <BreakdownCell
                     label="Usage"
-                    value={est.usage ? signed(est.usage.per100) : <span className="text-muted">–</span>}
-                    ci={rateCi(est.usage)}
+                    value={<RateValue est={est.usage} />}
                     caption="Gear, utility & drops"
-                    tooltip={est.usage ? `${USAGE_LABEL}\n90% round bootstrap: ${rateCi(est.usage)}` : undefined}
                 />
-                <BreakdownCell
-                    label="Conversion"
-                    value={est.conversion ? signed(est.conversion.per100) : <span className="text-muted">–</span>}
-                    ci={rateCi(est.conversion)}
-                    caption="Value made of resources"
-                    tooltip={est.conversion ? `${CONVERSION_LABEL}\n90% round bootstrap: ${rateCi(est.conversion)}` : undefined}
-                />
-                <BreakdownCell
-                    label="vs HLTV"
-                    value={<HltvGapValue gap={est.hltvGap} />}
-                    ci={est.hltvGap ? `(${signed(est.hltvGap.zP5)}, ${signed(est.hltvGap.zP95)})` : undefined}
-                    caption="Std. gap vs Rating 3.0"
-                />
+                <BreakdownCell label="Conversion" value={<RateValue est={est.conversion} />} caption="Value made of resources" />
+                <BreakdownCell label="vs HLTV" value={<HltvGapValue gap={est.hltvGap} />} caption="Std. gap vs Rating 3.0" />
             </div>
         </Section>
     );
@@ -507,9 +459,9 @@ const ClutchSection = ({ steamid }: { steamid: string }) => {
                     <div className="text-lg font-mono font-semibold tabular-nums text-fg mt-0.5">{row.entries}</div>
                 </div>
                 <div>
-                    <Label>Per 100 (90% CI)</Label>
-                    <div className="text-base font-mono mt-0.5" title={clutchTooltip("Clutch rounds won above expectation", meta)}>
-                        <RateCell rate={row.clutch} label="Clutch conversion" unit="clutches" />
+                    <Label>Per 100</Label>
+                    <div className="text-base font-mono mt-0.5">
+                        <RateCell rate={row.clutch} />
                     </div>
                 </div>
                 <div className="col-span-2 sm:col-span-1 sm:text-right">

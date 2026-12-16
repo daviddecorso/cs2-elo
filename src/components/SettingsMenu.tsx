@@ -3,7 +3,7 @@ import { Button, Label, Segmented } from "./ui.tsx";
 import { useOutsidePress } from "../hooks/useOutsidePress.ts";
 import { getThemeChoice, setTheme, type ThemeChoice } from "../utils/theme.ts";
 
-export function SettingsMenu() {
+export function SettingsMenu({ align = "right" }: { align?: "left" | "right" }) {
     const [open, setOpen] = useState(false);
     const [themeChoice, setThemeChoice] = useState<ThemeChoice>(getThemeChoice);
     const ref = useRef<HTMLDivElement>(null);
@@ -46,7 +46,7 @@ export function SettingsMenu() {
                 <div
                     role="dialog"
                     aria-label="Settings"
-                    className="absolute right-0 top-full mt-2 w-60 bg-surface border border-line rounded-sm shadow-lg p-3 space-y-3 font-mono z-50"
+                    className={`absolute ${align === "left" ? "left-0" : "right-0"} top-full mt-2 w-60 bg-surface border border-line rounded-sm shadow-lg p-3 space-y-3 font-mono z-50`}
                 >
                     <div className="space-y-1">
                         <Label>Theme</Label>

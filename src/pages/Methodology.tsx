@@ -288,6 +288,23 @@ export const Methodology = () => {
                         </p>
                     </Section>
 
+                    <Section id="season-sim" title="Season simulator">
+                        <p>
+                            Each simulation plays the upcoming LANs, online events and qualifiers in date order and reruns
+                            Valve&apos;s Regional Standings model at every publication date. Open invite slots go down each
+                            projected VRS list in rank order, and teams accept as often as teams of their rank took that kind
+                            of invite in past editions. Qualifiers send their top finishers on; fields with no invite rule are
+                            drawn by rank band and region the way past editions filled.
+                        </p>
+                        <p>
+                            A team declines when an event clashes with one it&apos;s already attending (2 days to travel
+                            within a region, 4 across), or once it has played as much as it usually does. Recurring series
+                            get the editions Liquipedia doesn&apos;t list yet, at their usual gap, and events Liquipedia will
+                            list later are filled in at each region&apos;s usual rate for rivals&apos; points only. The Major
+                            invite odds page uses announced events only.
+                        </p>
+                    </Section>
+
                     <Section id="player-war" title="Player WAA">
                         <p>
                             Player Wins Above Average (WAA) values every damage, kill, flash assist, traded death, bomb

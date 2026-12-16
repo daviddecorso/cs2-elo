@@ -1,14 +1,15 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { DataTable, Row, TableBody, TableHead, Td, Th } from "../components/DataTable.tsx";
-import { EmptyState, LoadingBar, Section } from "../components/ui.tsx";
+import { EmptyState, HeaderHint, LoadingBar, Section } from "../components/ui.tsx";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
 import { RateCell } from "../components/RateCell.tsx";
 import { TeamLink } from "../components/TeamLink.tsx";
 import { PlayerLink } from "../components/WarValues.tsx";
 import { clutchQuery, playerWarQuery } from "../data/queries.ts";
 import { textMatches } from "../utils/search.ts";
-import { clutchTooltip } from "../war/teamColumns.ts";
+
+const CLUTCH_HINT = "Rounds won as the last player alive, above what the model expects, per 100 clutches.";
 
 export const PlayerClutch = ({ query }: { query: string }) => {
     const { data, isLoading } = useQuery(clutchQuery);
@@ -29,8 +30,8 @@ export const PlayerClutch = ({ query }: { query: string }) => {
 
     return (
         <Section
-            title="Players / clutch conversion (90% series-bootstrap intervals)"
-            subtitle={`Players with ${data.min_entries.player}+ clutches (last alive against one or more). Round wins per 100 clutches above the win-probability model's expectation at even Elo, centred on the league for each 1vN and side. It carries weakly from 2025 to 2026 (r ${meta.year_r?.toFixed(2) ?? "–"}) but not between alternating series, so read it as a tendency, not a skill rating.`}
+            title="Clutch"
+            subtitle={CLUTCH_HINT}
             actions={<span className="text-xs font-mono text-muted">{rows.length} players</span>}
         >
             {rows.length === 0 ? (
@@ -42,9 +43,11 @@ export const PlayerClutch = ({ query }: { query: string }) => {
                         <Th align="left" className="hidden md:table-cell">
                             Team
                         </Th>
-                        <Th>Clutches</Th>
                         <Th>
-                            <span title={clutchTooltip("Clutch rounds won above expectation", meta)}>Per 100</span>
+                            <HeaderHint hint="Rounds where the player was last alive against one or more opponents.">Clutches</HeaderHint>
+                        </Th>
+                        <Th>
+                            <HeaderHint hint={CLUTCH_HINT}>Per 100</HeaderHint>
                         </Th>
                     </TableHead>
                     <TableBody>
@@ -56,7 +59,7 @@ export const PlayerClutch = ({ query }: { query: string }) => {
                                 <Td className="hidden md:table-cell font-sans text-muted">{p.team ? <TeamLink team={p.team} /> : "–"}</Td>
                                 <Td align="right">{p.entries}</Td>
                                 <Td align="right">
-                                    <RateCell rate={p.clutch} label="Clutch conversion" unit="clutches" />
+                                    <RateCell rate={p.clutch} />
                                 </Td>
                             </Row>
                         ))}

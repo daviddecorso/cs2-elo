@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { useTableSort } from "../hooks/useTableSort.ts";
 import { columnOrder, rankOrder } from "../utils/tableSort.ts";
 import { rosterMatches } from "../utils/search.ts";
 import { DataTable, Row, SortHeader, TableBody, TableHead, Td } from "../components/DataTable.tsx";
-import { EmptyState, LoadingBar, PageHeader, Section, Segmented, TextInput, Tooltip } from "../components/ui.tsx";
+import { DataFreshness, EmptyState, HeaderHint, LoadingBar, PageHeader, Section, Segmented, TextInput, Tooltip } from "../components/ui.tsx";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
 import { TeamLink } from "../components/TeamLink.tsx";
-import { eloRankingsQuery } from "../data/queries.ts";
+import { RosterPlayers } from "../components/RosterPlayers.tsx";
+import { clutchQuery, eloRankingsQuery, tacticsQuery, teamDuelsQuery, teamStatsQuery } from "../data/queries.ts";
 import { TeamDuels } from "./TeamDuels.tsx";
 import { TeamRounds } from "./TeamRounds.tsx";
 import { TeamTactics } from "./TeamTactics.tsx";
@@ -82,13 +82,9 @@ const EloTable = ({ data, region, query }: { data: EloRankingsData; region: "Glo
 
     return (
         <Section
-            title={`${region} / map-level Elo vs. VRS`}
-            subtitle="Rosters with 15+ rated maps and a series in the last 90 days. Δ is VRS rank minus Elo rank."
-            actions={
-                <span className="text-xs font-mono text-muted">
-                    {query.trim() ? `${rosters.length} of ${regionRosters.length} rosters` : `${rosters.length} rosters`}
-                </span>
-            }
+            title={region}
+            subtitle="Rosters with 15+ rated maps and a series in the last 90 days."
+            actions={<span className="text-xs font-mono text-muted">{data.asOf}</span>}
         >
             <DataTable>
                 <TableHead>
@@ -102,16 +98,16 @@ const EloTable = ({ data, region, query }: { data: EloRankingsData; region: "Glo
                         Players
                     </SortHeader>
                     <SortHeader sortKey="rating" sort={sort} onSort={onSort}>
-                        Elo
+                        <HeaderHint hint="Our map-level Elo rating for this roster.">Elo</HeaderHint>
                     </SortHeader>
                     <SortHeader sortKey="vrsRank" sort={sort} onSort={onSort} ascending>
-                        VRS #
+                        <HeaderHint hint="Rank in the latest Valve Regional Standings.">VRS #</HeaderHint>
                     </SortHeader>
                     <SortHeader sortKey="gap" sort={sort} onSort={onSort}>
-                        Δ
+                        <HeaderHint hint="VRS rank minus Elo rank: positive means Elo rates the roster higher than VRS does.">Δ</HeaderHint>
                     </SortHeader>
                     <SortHeader sortKey="vrsPoints" sort={sort} onSort={onSort} className="hidden lg:table-cell">
-                        VRS pts
+                        <HeaderHint hint="Points in the latest Valve Regional Standings.">VRS pts</HeaderHint>
                     </SortHeader>
                 </TableHead>
                 <TableBody>
@@ -123,7 +119,7 @@ const EloTable = ({ data, region, query }: { data: EloRankingsData; region: "Glo
                         </tr>
                     ) : (
                         rosters.map((r) => {
-                            const players = r.players.map((p) => p.nick).join(", ");
+                            const players = <RosterPlayers players={r.players} />;
                             return (
                                 <Row key={r.rank}>
                                     <Td align="right" className="text-muted">
@@ -181,6 +177,12 @@ export const Rankings = () => {
     };
 
     const { data, isLoading, error } = useQuery(eloRankingsQuery);
+    // The stat tabs fetch these themselves; reading them here only adds the active tab's date to the header.
+    const duels = useQuery({ ...teamDuelsQuery, enabled: view === "duels" });
+    const rounds = useQuery({ ...teamStatsQuery, enabled: view === "rounds" });
+    const tactics = useQuery({ ...tacticsQuery, enabled: view === "tactics" });
+    const clutch = useQuery({ ...clutchQuery, enabled: view === "tactics" });
+    const statsBuilt = { elo: undefined, duels: duels.data, rounds: rounds.data, tactics: tactics.data ?? clutch.data }[view]?.generated_at;
 
     if (isLoading) return <LoadingBar label="Loading rankings…" />;
     if (error || !data) {
@@ -194,14 +196,16 @@ export const Rankings = () => {
     return (
         <div className="space-y-10">
             <PageHeader
-                title="CS2 Team Rankings"
+                title="Rankings"
                 subtitle={
-                    <>
-                        Elo through {data.asOf} / VRS snapshot {data.vrsSnapshot} /{" "}
-                        <Link to="/methodology" className="text-accent hover:underline">
-                            methodology
-                        </Link>
-                    </>
+                    <DataFreshness
+                        date={(statsBuilt ?? data.generatedAt).slice(0, 10)}
+                        items={[
+                            { label: "Elo", value: `matches through ${data.asOf}` },
+                            { label: "VRS", value: `snapshot ${data.vrsSnapshot}` },
+                            ...(statsBuilt ? [{ label: "Demo stats", value: `built ${statsBuilt.slice(0, 10)}` }] : []),
+                        ]}
+                    />
                 }
                 actions={
                     <div className="flex flex-wrap gap-2">

@@ -8,7 +8,9 @@ import { rosterMatches } from "../utils/search.ts";
 import { DataTable, Row, SortHeader, TableBody, TableHead, Td } from "../components/DataTable.tsx";
 import { EmptyState, Inset, Label, LoadingBar, PageHeader, Section, Segmented, TextInput, Tooltip } from "../components/ui.tsx";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
-import { TeamLogo } from "../components/TeamLogo.tsx";
+import { RosterPlayers } from "../components/RosterPlayers.tsx";
+import { TeamLink } from "../components/TeamLink.tsx";
+import { useVrsTeamPage } from "../hooks/useVrsTeamPage.ts";
 import { liquipediaUrl } from "../utils/liquipedia.ts";
 import { percent } from "../utils/format.ts";
 import { fetchSimJson } from "../sim/fetch.ts";
@@ -63,6 +65,7 @@ export const MajorInvites = ({ slug, switcher }: { slug: string; switcher?: Reac
         queryFn: () => fetchSimJson<InviteOdds>(`invites/${slug}.json`),
     });
     const data = oddsQuery.data;
+    const teamPageOf = useVrsTeamPage();
     const isLoading = oddsQuery.isLoading;
     const error = oddsQuery.error;
 
@@ -227,10 +230,7 @@ export const MajorInvites = ({ slug, switcher }: { slug: string; switcher?: Reac
                                         <RankRange rank={r.rank} />
                                     </Td>
                                     <Td className="font-sans">
-                                        <div className="inline-flex items-center gap-2">
-                                            <TeamLogo team={r.teamName} />
-                                            <span className="font-medium text-fg">{r.teamName}</span>
-                                        </div>
+                                        <TeamLink team={teamPageOf(r)} label={r.teamName} />
                                         {r.intact === false && (
                                             <Tooltip content="No current squad holds three of these players, so the invite passes down">
                                                 <span className="ml-1.5 text-[10px] font-mono text-heat">
@@ -245,7 +245,9 @@ export const MajorInvites = ({ slug, switcher }: { slug: string; switcher?: Reac
                                                 </span>
                                             </Tooltip>
                                         )}
-                                        <span className="block pl-[28px] text-[10px] font-mono text-muted whitespace-normal">{r.players.join(", ")}</span>
+                                        <span className="block pl-7 text-[10px] font-mono text-muted whitespace-normal">
+                                            <RosterPlayers players={r.players.map((nick) => ({ nick }))} />
+                                        </span>
                                     </Td>
                                     <Td align="right">
                                         <Pct p={invited(r)} strong />

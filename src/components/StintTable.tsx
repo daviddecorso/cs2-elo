@@ -104,7 +104,7 @@ export const StintTable = <T extends StintBase>({
                             )}
                             {columns.map((c) => (
                                 <Td key={c.key} align="right" className={hideOnSmall(c)}>
-                                    <RateCell rate={c.rate(t)} label={c.rateLabel} unit={c.unit} />
+                                    <RateCell rate={c.rate(t)} />
                                 </Td>
                             ))}
                         </Row>

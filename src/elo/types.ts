@@ -92,6 +92,13 @@ export interface EloHltvComparison {
     points?: EloHltvPoints;
 }
 
+/** `vrs` scores Elo and VRS on the slice's series where both rosters are VRS-ranked. */
+export interface EloCalibrationSplit {
+    label: string;
+    elo: EloScore;
+    vrs?: { n: number; elo: EloScore; vrs: EloScore };
+}
+
 export interface EloCalibration {
     generatedAt: string;
     testFrom: string;
@@ -101,6 +108,7 @@ export interface EloCalibration {
     maps: EloScore;
     crossRegion: { n: number; elo: EloScore; vrs: EloScore };
     bins: { elo: EloCalibrationBin[]; vrs: EloCalibrationBin[] };
+    splits?: Record<"year" | "tier" | "region" | "venue", EloCalibrationSplit[]>;
     hltv?: EloHltvComparison;
 }
 

@@ -1,26 +1,29 @@
-import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { rosterMatches } from "../utils/search.ts";
 import { DataTable, Row, TableBody, TableHead, Td, Th } from "../components/DataTable.tsx";
-import { Badge, EmptyState, Inset, LoadingBar, PageHeader, Section, Segmented, Select, TextInput, Tooltip } from "../components/ui.tsx";
+import { Badge, Button, DataFreshness, EmptyState, HeaderHint, Inset, LoadingBar, PageHeader, Section, Segmented, Select, TextInput, Tooltip } from "../components/ui.tsx";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
-import { TeamLogo } from "../components/TeamLogo.tsx";
 import { SeriesLineChart, type Series, type SeriesPoint } from "../components/charts/SeriesLineChart.tsx";
 import { liquipediaUrl } from "../utils/liquipedia.ts";
 import { percent } from "../utils/format.ts";
-import { teamFromParam, teamPath } from "../utils/teams.ts";
+import { teamFromParam } from "../utils/teams.ts";
 import { fetchSimJson } from "../sim/fetch.ts";
 import { conflicts, popcount } from "../sim/schedule.ts";
 import { NOISE_WORTH, defaultSchedule, scheduleRows, stale, timeline } from "../sim/plan.ts";
 import { planIndexQuery, planTeamQuery } from "../data/queries.ts";
 import { useEventPages } from "../hooks/useEventPages.ts";
+import { useVrsTeamPage } from "../hooks/useVrsTeamPage.ts";
+import { RosterPlayers } from "../components/RosterPlayers.tsx";
+import { TeamLink } from "../components/TeamLink.tsx";
 import { finishSummary, marginalGain, PART_LABEL, requiredMask, signed, soloGain } from "../sim/why.ts";
 import { WHY_PARTS } from "../sim/types.ts";
 import type {
     EventWhy,
     PlanEventRef,
+    PlanIndex,
     PlanOdds,
     PlanOptionKind,
     PlanSchedule,
@@ -37,20 +40,22 @@ import type {
     SeasonTeamSchedule,
 } from "../sim/types.ts";
 
-const VIEWS = ["calendar", "projections", "schedules", "plan"] as const;
+const VIEWS = ["events", "standings", "teams"] as const;
 type View = (typeof VIEWS)[number];
 const VIEW_OPTIONS: Array<{ value: View; label: string }> = [
-    { value: "calendar", label: "Calendar" },
-    { value: "projections", label: "Projections" },
-    { value: "schedules", label: "Schedules" },
-    { value: "plan", label: "Plan" },
+    { value: "events", label: "Events" },
+    { value: "standings", label: "Standings" },
+    { value: "teams", label: "Teams" },
 ];
+/** Old `view` values, kept so shared links still land on the right tab. */
+const LEGACY_VIEWS: Record<string, View> = { calendar: "events", projections: "standings", schedules: "teams", plan: "teams" };
+const ROW_LIMIT = 100;
+type PlanIndexTeam = PlanIndex["teams"][number];
 const VOLUME_LABEL: Record<ScheduleVolume, string> = { low: "low volume", average: "average volume", high: "high volume" };
 const GOAL_LABEL: Record<ScheduleGoal, string> = { points: "most points", invite: "best invite odds" };
 const REGIONS = ["Global", "Europe", "Americas", "Asia"] as const;
 type RegionFilter = (typeof REGIONS)[number];
 const SERIES_COLORS = ["var(--color-accent)", "var(--color-series-2)", "var(--color-series-3)", "var(--color-series-4)", "var(--color-violet)", "var(--color-heat)"];
-const FIELD_SHOWN = 10;
 const KINDS = [
     { value: "lan", label: "LANs" },
     { value: "all", label: "All" },
@@ -58,7 +63,6 @@ const KINDS = [
 ] as const;
 type KindFilter = (typeof KINDS)[number]["value"];
 const kindMatches = (e: SeasonEvent, kind: KindFilter) => (kind === "all" ? true : kind === "lan" ? e.kind === "lan" : e.projection !== undefined);
-const SOURCE_LABEL: Record<SeasonEvent["field"][number]["source"], string> = { announced: "announced", vrs: "VRS invite", qualifier: "qualifier (assumed)", open: "drawn like past editions (assumed)" };
 
 const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
 const monthLabel = (date: string) => new Date(`${date}T12:00:00Z`).toLocaleString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -98,7 +102,6 @@ const EventName = ({ slug, name, liquipedia, className = "text-fg" }: { slug: st
 };
 
 const EventRow = ({ event }: { event: SeasonEvent }) => {
-    const shown = event.field.slice(0, FIELD_SHOWN);
     const { projection } = event;
     return (
         <Row>
@@ -126,36 +129,10 @@ const EventRow = ({ event }: { event: SeasonEvent }) => {
                         </Tooltip>
                     ))}
                 </div>
+                {!event.simulated && <div className="mt-1 text-[11px] font-mono text-muted whitespace-normal">Not simulated: {event.reason}</div>}
             </Td>
             <Td align="right" className="font-mono whitespace-nowrap">
                 {event.prizePool > 0 ? usd(event.prizePool) : "—"}
-            </Td>
-            <Td className="font-mono text-[11px] whitespace-normal">
-                {!event.simulated ? (
-                    <span className="text-muted">Not simulated: {event.reason}</span>
-                ) : (
-                    <>
-                        <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-                            {shown.map((f) => (
-                                <Tooltip key={f.team} content={`${SOURCE_LABEL[f.source]}${f.win !== null ? `, wins ${percent(f.win)}` : ""}`}>
-                                    <span>
-                                        <Link to={teamPath(f.team)} className={`${f.source === "qualifier" || f.source === "open" ? "text-muted" : "text-fg"} hover:text-accent hover:underline`}>
-                                            {f.team}
-                                        </Link>
-                                        {f.attend < 1 && <span className="text-muted"> {percent(f.attend)}</span>}
-                                    </span>
-                                </Tooltip>
-                            ))}
-                            {event.field.length > shown.length && <span className="text-muted">+{event.field.length - shown.length} more</span>}
-                        </div>
-                        {event.fedBy && (
-                            <div className="text-muted">
-                                {event.fedBy.map((f) => `${f.slots} ${f.slots === 1 ? "slot" : "slots"} from ${f.name}`).join(", ")}
-                            </div>
-                        )}
-                        {event.shortRuns > 0 && <div className="text-heat">Field not filled in {event.shortRuns} runs</div>}
-                    </>
-                )}
             </Td>
         </Row>
     );
@@ -193,7 +170,6 @@ const Calendar = ({ index }: { index: SeasonIndex }) => {
                     </Th>
                     <Th align="left">Event</Th>
                     <Th>Prize pool</Th>
-                    <Th align="left">Field (attendance)</Th>
                 </TableHead>
                 <TableBody>
                     {months.map(([month, events]) => {
@@ -201,7 +177,7 @@ const Calendar = ({ index }: { index: SeasonIndex }) => {
                         if (visible.length === 0) return null;
                         return [
                             <tr key={month}>
-                                <td colSpan={4} className="pt-4 pb-1 text-[11px] font-mono uppercase tracking-wider text-muted">
+                                <td colSpan={3} className="pt-4 pb-1 text-[11px] font-mono uppercase tracking-wider text-muted">
                                     {monthLabel(`${month}-01`)}
                                 </td>
                             </tr>,
@@ -218,13 +194,20 @@ const Calendar = ({ index }: { index: SeasonIndex }) => {
 const rankOf = (r: SeasonRoster, cp: number, region: RegionFilter) =>
     (region === "Global" ? r.checkpoints[cp].globalRank.p50 : r.checkpoints[cp].regionalRank.p50) ?? Infinity;
 
-const Projections = ({ index, standings, query }: { index: SeasonIndex; standings: SeasonStandings; query: string }) => {
+const Projections = ({ index, standings }: { index: SeasonIndex; standings: SeasonStandings }) => {
     const [queryParams, setQueryParams] = useQueryParams();
+    const [query, setQuery] = useState(queryParams.get("q") ?? "");
+    const urlQuery = queryParams.get("q") ?? "";
+    useEffect(() => {
+        setQuery(urlQuery);
+    }, [urlQuery]);
+    const [expandedList, setExpandedList] = useState<string | null>(null);
     const requestedRegion = queryParams.get("region") as RegionFilter | null;
     const region: RegionFilter = requestedRegion && REGIONS.includes(requestedRegion) ? requestedRegion : "Global";
     const last = standings.checkpoints.length - 1;
     const requestedCheckpoint = standings.checkpoints.indexOf(queryParams.get("at") ?? "");
     const cp = requestedCheckpoint >= 0 ? requestedCheckpoint : last;
+    const teamPageOf = useVrsTeamPage();
 
     const rosters = useMemo(
         () =>
@@ -235,6 +218,10 @@ const Projections = ({ index, standings, query }: { index: SeasonIndex; standing
         [standings, region, query, cp]
     );
 
+    // Keyed by region and checkpoint so changing either collapses the list again.
+    const listKey = `${region}/${cp}`;
+    const truncated = !query.trim() && expandedList !== listKey && rosters.length > ROW_LIMIT;
+    const shown = truncated ? rosters.slice(0, ROW_LIMIT) : rosters;
     const charted = rosters.slice(0, SERIES_COLORS.length);
     const series: Series[] = charted.map((r, i) => ({ key: r.rosterKey, label: r.teamName, color: SERIES_COLORS[i] }));
     const points: SeriesPoint[] = [
@@ -249,9 +236,19 @@ const Projections = ({ index, standings, query }: { index: SeasonIndex; standing
     return (
         <div className="space-y-10">
             <Section
-                title={`${region === "Global" ? "Global" : region} standings at ${standings.checkpoints[cp]}`}
+                title={region}
                 actions={
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap justify-end gap-2">
+                        <TextInput
+                            value={query}
+                            onChange={(e) => {
+                                setQuery(e.target.value);
+                                setQueryParams({ q: e.target.value || null });
+                            }}
+                            placeholder="Team or player"
+                            aria-label="Filter rosters by team or player"
+                            className="w-44"
+                        />
                         <Select
                             aria-label="Checkpoint"
                             value={standings.checkpoints[cp]}
@@ -264,11 +261,19 @@ const Projections = ({ index, standings, query }: { index: SeasonIndex; standing
             >
                 <DataTable>
                     <TableHead>
-                        <Th className="w-px">Rank</Th>
+                        <Th className="w-px">
+                            <HeaderHint hint="Median projected rank, with the 10th–90th percentile range.">Rank</HeaderHint>
+                        </Th>
                         <Th align="left">Team</Th>
-                        <Th>Points</Th>
-                        <Th className="hidden sm:table-cell">Today</Th>
-                        <Th className="hidden sm:table-cell">Ranked</Th>
+                        <Th>
+                            <HeaderHint hint="Median projected VRS points, with the 10th–90th percentile range.">Points</HeaderHint>
+                        </Th>
+                        <Th className="hidden sm:table-cell">
+                            <HeaderHint hint="VRS points and rank today.">Today</HeaderHint>
+                        </Th>
+                        <Th className="hidden sm:table-cell">
+                            <HeaderHint hint="Share of simulations in which the roster is ranked at this date.">Ranked</HeaderHint>
+                        </Th>
                     </TableHead>
                     <TableBody>
                         {rosters.length === 0 ? (
@@ -278,7 +283,7 @@ const Projections = ({ index, standings, query }: { index: SeasonIndex; standing
                                 </td>
                             </tr>
                         ) : (
-                            rosters.map((r) => {
+                            shown.map((r) => {
                                 const at = r.checkpoints[cp];
                                 const todayRank = region === "Global" ? r.today?.globalRank : r.today?.regionalRank;
                                 return (
@@ -287,11 +292,10 @@ const Projections = ({ index, standings, query }: { index: SeasonIndex; standing
                                             <RangeCell range={region === "Global" ? at.globalRank : at.regionalRank} label={`${region.toLowerCase()} rank`} />
                                         </Td>
                                         <Td className="font-sans">
-                                            <div className="inline-flex items-center gap-2">
-                                                <TeamLogo team={r.teamName} />
-                                                <span className="font-medium text-fg">{r.teamName}</span>
-                                            </div>
-                                            <span className="block pl-[28px] text-[10px] font-mono text-muted whitespace-normal">{r.players.join(", ")}</span>
+                                            <TeamLink team={teamPageOf(r)} label={r.teamName} />
+                                            <span className="block pl-7 text-[10px] font-mono text-muted whitespace-normal">
+                                                <RosterPlayers players={r.players.map((nick) => ({ nick }))} />
+                                            </span>
                                         </Td>
                                         <Td align="right" className="font-mono">
                                             <RangeCell range={at.points} label="points" />
@@ -308,6 +312,11 @@ const Projections = ({ index, standings, query }: { index: SeasonIndex; standing
                         )}
                     </TableBody>
                 </DataTable>
+                {truncated && (
+                    <Button variant="ghost" size="sm" onClick={() => setExpandedList(listKey)}>
+                        Show all {rosters.length} teams
+                    </Button>
+                )}
                 <LiquipediaCredit what="Brackets, results, rosters, prize and team logo data" />
             </Section>
 
@@ -549,131 +558,108 @@ const Picker = ({ schedule, initial, names }: { schedule: SeasonTeamSchedule; in
     );
 };
 
-const Schedules = ({ index }: { index: SeasonIndex }) => {
-    const [queryParams, setQueryParams] = useQueryParams();
-    const entries = index.schedules ?? [];
-    const requested = teamFromParam(queryParams.get("team") ?? "");
-    const entry = entries.find((e) => e.team === requested) ?? entries[0];
-    const scheduleQuery = useQuery({
-        queryKey: ["sim", "season", "team", entry?.file],
-        queryFn: () => fetchSimJson<SeasonTeamSchedule>(`season/teams/${encodeURIComponent(entry!.file)}`),
-        enabled: !!entry,
-    });
-    const names = useMemo(() => new Map(index.events.map((e) => [e.slug, e])), [index]);
-    const planIndex = useQuery(planIndexQuery);
-    const hasPlan = !!entry && !!planIndex.data?.teams.some((t) => t.team === entry.team);
-
-    if (!entry) return <EmptyState>No team schedules in this simulation.</EmptyState>;
+/** The season simulation's recommended LAN schedules, for a team with no published plan. */
+const Schedules = ({
+    teamName,
+    target,
+    scheduleQuery,
+    names,
+    actions,
+}: {
+    teamName: string;
+    target: string;
+    scheduleQuery: UseQueryResult<SeasonTeamSchedule | null>;
+    names: Map<string, SeasonEvent>;
+    actions: ReactNode;
+}) => {
     const schedule = scheduleQuery.data;
-    const stats = index.optimizer;
-    const initial = schedule?.recommended.find((r) => r.volumes.includes("average") && r.goals.includes("points"))?.mask ?? (schedule ? requiredMask(schedule) : 0);
-
     return (
-        <div className="space-y-10">
-            <Section
-                title={`${entry.teamName}: recommended schedules`}
-                actions={
-                    <Select
-                        aria-label="Team"
-                        value={entry.team}
-                        options={entries.map((e) => ({ value: e.team, label: e.teamName }))}
-                        onChange={(e) => setQueryParams({ team: e.target.value.replace(/ /g, "_") })}
-                    />
-                }
-            >
-                {scheduleQuery.isLoading && <LoadingBar label="Loading schedules…" />}
-                {scheduleQuery.error && <EmptyState className="text-down">Error loading {entry.teamName}'s schedules.</EmptyState>}
-                {schedule && (
-                    <>
-                        <DataTable>
-                            <TableHead>
-                                <Th align="left">Schedule</Th>
-                                <Th align="left">Events</Th>
-                                <Th>Points at {schedule.target.date}</Th>
-                                <Th>Major invite</Th>
-                                <Th className="hidden sm:table-cell">One-team estimate</Th>
-                            </TableHead>
-                            <TableBody>
-                                <Row>
+        <Section title={teamName} subtitle={`Recommended LAN schedules for the ${target} invite.`} actions={actions}>
+            {scheduleQuery.isLoading && <LoadingBar label="Loading schedules…" />}
+            {scheduleQuery.error && <EmptyState className="text-down">Error loading {teamName}'s schedules.</EmptyState>}
+            {schedule && (
+                <>
+                    <DataTable>
+                        <TableHead>
+                            <Th align="left">Schedule</Th>
+                            <Th align="left">Events</Th>
+                            <Th>
+                                <HeaderHint hint="Mean VRS points at the invite snapshot from exact reruns of Valve's model, with the 10th–90th percentile range.">
+                                    Points at {schedule.target.date}
+                                </HeaderHint>
+                            </Th>
+                            <Th>
+                                <HeaderHint hint="Major invite odds from exact reruns of Valve's model.">Major invite</HeaderHint>
+                            </Th>
+                            <Th className="hidden sm:table-cell">
+                                <HeaderHint hint={`A quicker approximation of points over all ${schedule.n} simulations.`}>One-team estimate</HeaderHint>
+                            </Th>
+                        </TableHead>
+                        <TableBody>
+                            <Row>
+                                <Td className="font-sans whitespace-normal">
+                                    <Tooltip content="What the simulation does by default: accept invites as teams of its rank did in past editions, up to its usual volume. Includes events reached through qualifiers or drawn fields, which are assumed.">
+                                        <span className="text-muted">Season rules</span>
+                                    </Tooltip>
+                                </Td>
+                                <Td className="font-mono text-[11px] text-muted whitespace-normal">Whatever invites come</Td>
+                                <Td align="right" className="font-mono">
+                                    <SummaryCell summary={schedule.rules} muted />
+                                </Td>
+                                <Td align="right" className="font-mono text-muted">
+                                    {inviteText(schedule.rules)}
+                                </Td>
+                                <Td className="hidden sm:table-cell" />
+                            </Row>
+                            {schedule.recommended.map((rec) => (
+                                <Row key={rec.mask}>
                                     <Td className="font-sans whitespace-normal">
-                                        <Tooltip content="What the simulation does by default: accept invites as teams of its rank did in past editions, up to its usual volume. Includes events reached through qualifiers or drawn fields, which are assumed.">
-                                            <span className="text-muted">Season rules</span>
-                                        </Tooltip>
+                                        <div className="flex flex-wrap gap-1">
+                                            {rec.goals.map((g) => (
+                                                <Badge key={g} tone="accent">
+                                                    {GOAL_LABEL[g]}
+                                                </Badge>
+                                            ))}
+                                            {rec.volumes.map((v) => (
+                                                <Badge key={v}>{VOLUME_LABEL[v]}</Badge>
+                                            ))}
+                                        </div>
                                     </Td>
-                                    <Td className="font-mono text-[11px] text-muted whitespace-normal">Whatever invites come</Td>
+                                    <Td className="font-mono text-[11px] whitespace-normal">
+                                        <EventList slugs={slugsOf(rec.mask, schedule.candidates)} names={names} />
+                                        {rec.dropsAnnounced.length > 0 && (
+                                            <div className="text-heat">Drops announced: {rec.dropsAnnounced.map((s) => names.get(s)?.name ?? s).join(", ")}</div>
+                                        )}
+                                    </Td>
                                     <Td align="right" className="font-mono">
-                                        <SummaryCell summary={schedule.rules} muted />
+                                        <SummaryCell summary={rec.exact} />
                                     </Td>
-                                    <Td align="right" className="font-mono text-muted">
-                                        {inviteText(schedule.rules)}
-                                    </Td>
-                                    <Td className="hidden sm:table-cell" />
-                                </Row>
-                                {schedule.recommended.map((rec) => (
-                                    <Row key={rec.mask}>
-                                        <Td className="font-sans whitespace-normal">
-                                            <div className="flex flex-wrap gap-1">
-                                                {rec.goals.map((g) => (
-                                                    <Badge key={g} tone="accent">
-                                                        {GOAL_LABEL[g]}
-                                                    </Badge>
-                                                ))}
-                                                {rec.volumes.map((v) => (
-                                                    <Badge key={v}>{VOLUME_LABEL[v]}</Badge>
-                                                ))}
-                                            </div>
-                                        </Td>
-                                        <Td className="font-mono text-[11px] whitespace-normal">
-                                            <EventList slugs={slugsOf(rec.mask, schedule.candidates)} names={names} />
-                                            {rec.dropsAnnounced.length > 0 && (
-                                                <div className="text-heat">Drops announced: {rec.dropsAnnounced.map((s) => names.get(s)?.name ?? s).join(", ")}</div>
-                                            )}
-                                        </Td>
-                                        <Td align="right" className="font-mono">
-                                            <SummaryCell summary={rec.exact} />
-                                        </Td>
-                                        <Td align="right" className="font-mono">
-                                            {rec.exact.inviteCi ? (
-                                                <Tooltip content={`95% interval from ${schedule.rescoreN} exact reruns; the one-team estimate over all ${schedule.n} runs is tighter`}>
-                                                    <span>
-                                                        {inviteText(rec.exact)}
-                                                        <span className="text-muted text-[10px]">
-                                                            {" "}
-                                                            ({percent(rec.exact.inviteCi[0])}–{percent(rec.exact.inviteCi[1])})
-                                                        </span>
+                                    <Td align="right" className="font-mono">
+                                        {rec.exact.inviteCi ? (
+                                            <Tooltip content={`95% interval from ${schedule.rescoreN} exact reruns; the one-team estimate over all ${schedule.n} runs is tighter`}>
+                                                <span>
+                                                    {inviteText(rec.exact)}
+                                                    <span className="text-muted text-[10px]">
+                                                        {" "}
+                                                        ({percent(rec.exact.inviteCi[0])}–{percent(rec.exact.inviteCi[1])})
                                                     </span>
-                                                </Tooltip>
-                                            ) : (
-                                                inviteText(rec.exact)
-                                            )}
-                                        </Td>
-                                        <Td align="right" className="font-mono hidden sm:table-cell">
-                                            <SummaryCell summary={rec.estimate} muted />
-                                        </Td>
-                                    </Row>
-                                ))}
-                            </TableBody>
-                        </DataTable>
-                        <p className="mt-3 text-xs text-muted">
-                            Points and invite odds come from exact reruns of Valve's model over {schedule.rescoreN} simulations, the season rules
-                            included. The one-team estimate covers all {schedule.n}.
-                            {schedule.committed.length > 0 && ` Every schedule keeps ${schedule.committed.map((c) => c.name).join(", ")}, already under way.`} Volume
-                            caps: {schedule.volume.low} / {schedule.volume.average} / {schedule.volume.high} LANs.
-                            {stats && ` Nightly check: one-team estimates are off by ${stats.estimateError.mean.toFixed(1)} points on average (p95 ${stats.estimateError.p95.toFixed(1)}).`}
-                        </p>
-                        {hasPlan && (
-                            <p className="mt-2 text-xs">
-                                <Link to={`/vrs-sim?view=plan&team=${encodeURIComponent(entry.team.replace(/ /g, "_"))}`} className="text-accent hover:underline">
-                                    Full plan for {entry.teamName}, with online events and qualifier routes →
-                                </Link>
-                            </p>
-                        )}
-                        <LiquipediaCredit what="Event dates, locations, prize pools and participant data" />
-                    </>
-                )}
-            </Section>
-            {schedule && <Picker key={schedule.team} schedule={schedule} initial={initial} names={names} />}
-        </div>
+                                                </span>
+                                            </Tooltip>
+                                        ) : (
+                                            inviteText(rec.exact)
+                                        )}
+                                    </Td>
+                                    <Td align="right" className="font-mono hidden sm:table-cell">
+                                        <SummaryCell summary={rec.estimate} muted />
+                                    </Td>
+                                </Row>
+                            ))}
+                        </TableBody>
+                    </DataTable>
+                    <LiquipediaCredit what="Event dates, locations, prize pools and participant data" />
+                </>
+            )}
+        </Section>
     );
 };
 
@@ -755,49 +741,10 @@ const PlanRoute = ({ plan, schedule }: { plan: PlanTeamFile; schedule: PlanSched
     );
 };
 
-const CompareOptions = ({ plan }: { plan: PlanTeamFile }) => {
-    const rows = plan.options.filter((o) => o.alone).sort((a, b) => b.alone!.invite - a.alone!.invite || b.alone!.points - a.alone!.points);
-    return (
-        <ul className="space-y-1.5 text-xs font-mono">
-            {rows.map((o) => {
-                const route = ROUTE_LABEL[o.kind];
-                const access = o.kind === "event" ? `place ${percent(o.reached)}` : `place ${percent(o.reached)}, enters a qualifier ${percent(o.entered)}`;
-                return (
-                    <li key={o.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="text-muted whitespace-nowrap">{shortDate(o.event.startDate)}</span>
-                        <PlanEventName event={o.event} />
-                        <Badge>{o.event.kind === "lan" ? "LAN" : "Online"}</Badge>
-                        {route && <Badge tone="accent">{route}</Badge>}
-                        <span className="text-muted">{access}</span>
-                        {o.why && (
-                            <Tooltip content={`Likeliest finish when it plays the event; top 4 in ${percent(finishSummary(o.why).top4)} of those runs`}>
-                                <span className="text-muted">likely {finishSummary(o.why).likely}</span>
-                            </Tooltip>
-                        )}
-                        <Tooltip content="Mean change over every search simulation, reached or not: points at the target, and points of invite odds">
-                            <span className={o.alone!.invite >= 0 ? "text-fg" : "text-down"}>
-                                {signed(o.alone!.points)} pts, {signedPts(o.alone!.invite, 1)} invite
-                            </span>
-                        </Tooltip>
-                        {o.why && <WhyDetails why={o.why} />}
-                    </li>
-                );
-            })}
-        </ul>
-    );
-};
-
-const Plan = ({ index }: { index: SeasonIndex }) => {
+/** The focal planner's schedules and route, for a team near the invite line. */
+const Plan = ({ index, entry, actions }: { index: SeasonIndex; entry: PlanIndexTeam; actions: ReactNode }) => {
     const [queryParams, setQueryParams] = useQueryParams();
-    const planIndex = useQuery(planIndexQuery);
-    const entries = planIndex.data?.teams ?? [];
-    const requested = teamFromParam(queryParams.get("team") ?? "");
-    const entry = entries.find((e) => e.team === requested) ?? entries[0];
-    const planQuery = useQuery({ ...planTeamQuery(entry?.file ?? ""), enabled: !!entry });
-
-    if (planIndex.isLoading) return <LoadingBar label="Loading team plans…" />;
-    if (planIndex.error) return <EmptyState className="text-down">Error loading team plans.</EmptyState>;
-    if (!entry) return <EmptyState>No team plans published yet.</EmptyState>;
+    const planQuery = useQuery(planTeamQuery(entry.file));
     const plan = planQuery.data;
     const requestedPlan = Number(queryParams.get("plan") ?? NaN);
     const selected = plan && Number.isInteger(requestedPlan) && requestedPlan >= 0 && requestedPlan < plan.schedules.length ? requestedPlan : plan ? defaultSchedule(plan) : 0;
@@ -807,31 +754,21 @@ const Plan = ({ index }: { index: SeasonIndex }) => {
         s.bestFor.length === 0 ? <span className="text-muted">runner-up</span> : s.bestFor.map((v) => <Badge key={v}>{VOLUME_LABEL[v]}</Badge>);
 
     return (
-        <div className="space-y-10">
+        <>
             <Section
-                title={`${entry.teamName}: route to the ${entry.target.name} invite`}
+                title={entry.teamName}
                 subtitle={
-                    plan && (
-                        <>
-                            Elo and results as of {plan.asOf} / {plan.runs.search} search, {plan.runs.holdout} hold-out and {plan.runs.exact} exact simulations / LAN and
-                            online caps {(["low", "average", "high"] as const).map((v) => `${plan.caps[v].lan} + ${plan.caps[v].online}`).join(", ")}
-                            {stale(plan, index) && (
-                                <>
-                                    {" "}
-                                    <Badge tone="heat">older than the season simulation ({index.asOf})</Badge>
-                                </>
-                            )}
-                        </>
-                    )
+                    <>
+                        Schedules for the {entry.target.name} invite, with online events and qualifier routes.
+                        {plan && stale(plan, index) && (
+                            <>
+                                {" "}
+                                <Badge tone="heat">older than the season simulation ({index.asOf})</Badge>
+                            </>
+                        )}
+                    </>
                 }
-                actions={
-                    <Select
-                        aria-label="Team"
-                        value={entry.team}
-                        options={entries.map((e) => ({ value: e.team, label: e.teamName }))}
-                        onChange={(e) => setQueryParams({ team: e.target.value.replace(/ /g, "_"), plan: null })}
-                    />
-                }
+                actions={actions}
             >
                 {planQuery.isLoading && <LoadingBar label="Loading plan…" />}
                 {planQuery.error && <EmptyState className="text-down">Error loading {entry.teamName}'s plan.</EmptyState>}
@@ -841,10 +778,22 @@ const Plan = ({ index }: { index: SeasonIndex }) => {
                             <TableHead>
                                 <Th align="left">Schedule</Th>
                                 <Th align="left">Events</Th>
-                                <Th>Major invite</Th>
-                                <Th>vs season rules</Th>
-                                <Th className="hidden sm:table-cell">Exact</Th>
-                                <Th className="hidden sm:table-cell">Points at {plan.target.date}</Th>
+                                <Th>
+                                    <HeaderHint hint="Major invite odds on simulations the search never saw.">Major invite</HeaderHint>
+                                </Th>
+                                <Th>
+                                    <HeaderHint hint="Change in invite odds against taking whatever invites come, in points, with a 95% interval.">
+                                        vs season rules
+                                    </HeaderHint>
+                                </Th>
+                                <Th className="hidden sm:table-cell">
+                                    <HeaderHint hint="Invite odds from exact reruns of Valve's model.">Exact</HeaderHint>
+                                </Th>
+                                <Th className="hidden sm:table-cell">
+                                    <HeaderHint hint="Median VRS points at the invite snapshot, with the 10th–90th percentile range.">
+                                        Points at {plan.target.date}
+                                    </HeaderHint>
+                                </Th>
                             </TableHead>
                             <TableBody>
                                 {scheduleRows(plan).map((row) =>
@@ -935,130 +884,107 @@ const Plan = ({ index }: { index: SeasonIndex }) => {
                 </Section>
             )}
 
-            {plan && plan.options.some((o) => o.alone) && (
-                <Section title="Compare options" subtitle="Each option alone, against announced events only, on the search simulations">
-                    <CompareOptions plan={plan} />
-                </Section>
-            )}
+        </>
+    );
+};
 
-            {plan && (
-                <Inset className="text-xs space-y-2">
-                    <p>
-                        The search tried events, online series and qualifier routes for {plan.teamName} on {plan.runs.search} simulations of the season and kept
-                        the schedules with the best smoothed invite odds within each volume cap. The odds shown come from {plan.runs.holdout} other simulations
-                        the search never saw, and the interval is a paired 95% interval against the season rules on those same simulations. Exact odds rerun
-                        Valve's model on the first {plan.runs.exact}. Of {plan.options.length} options, the search covered the {plan.searched.length} reached in at
-                        least {percent(plan.minReach)} of simulations that were worth the most on their own.
-                    </p>
-                    <p>
-                        Rivals' seasons and later invites come from the season rules, so a schedule that lifts the team's rank doesn't earn it more invites
-                        here. Fields are partly assumed, as on the rest of this page. Plans are rerun weekly for teams near the invite line.
-                    </p>
-                </Inset>
+/** One team picker over every team with a plan or a season schedule; a plan, when there is one, supersedes the schedules table. */
+const Teams = ({ index }: { index: SeasonIndex }) => {
+    const [queryParams, setQueryParams] = useQueryParams();
+    const planIndex = useQuery(planIndexQuery);
+    const planEntries = planIndex.data?.teams ?? [];
+    const scheduleEntries = index.schedules ?? [];
+    const teams = useMemo(() => {
+        const out = new Map<string, string>();
+        for (const e of [...(planIndex.data?.teams ?? []), ...(index.schedules ?? [])]) if (!out.has(e.team)) out.set(e.team, e.teamName);
+        return [...out].map(([team, teamName]) => ({ team, teamName }));
+    }, [planIndex.data, index]);
+    const requested = teamFromParam(queryParams.get("team") ?? "");
+    const team = teams.find((t) => t.team === requested) ?? teams[0];
+    const planEntry = planEntries.find((e) => e.team === team?.team);
+    const scheduleEntry = scheduleEntries.find((e) => e.team === team?.team);
+    const scheduleQuery = useQuery({
+        queryKey: ["sim", "season", "team", scheduleEntry?.file],
+        queryFn: () => fetchSimJson<SeasonTeamSchedule>(`season/teams/${encodeURIComponent(scheduleEntry!.file)}`),
+        enabled: !!scheduleEntry,
+    });
+    const names = useMemo(() => new Map(index.events.map((e) => [e.slug, e])), [index]);
+
+    if (planIndex.isLoading) return <LoadingBar label="Loading teams…" />;
+    if (!team) return <EmptyState>No team schedules in this simulation.</EmptyState>;
+    const schedule = scheduleQuery.data;
+    const initial = schedule?.recommended.find((r) => r.volumes.includes("average") && r.goals.includes("points"))?.mask ?? (schedule ? requiredMask(schedule) : 0);
+    const select = (
+        <Select
+            aria-label="Team"
+            value={team.team}
+            options={teams.map((t) => ({ value: t.team, label: t.teamName }))}
+            onChange={(e) => setQueryParams({ team: e.target.value.replace(/ /g, "_"), plan: null })}
+        />
+    );
+
+    return (
+        <div className="space-y-10">
+            {planEntry ? (
+                <Plan index={index} entry={planEntry} actions={select} />
+            ) : (
+                <Schedules teamName={team.teamName} target={index.target.name} scheduleQuery={scheduleQuery} names={names} actions={select} />
             )}
+            {schedule && <Picker key={schedule.team} schedule={schedule} initial={initial} names={names} />}
         </div>
     );
 };
 
-const UNANNOUNCED_LABELS: Record<string, string> = { lan2: "tier 2 LANs", lan34: "tier 3–4 LANs", online: "online events", qualifier: "qualifiers" };
-
 export const VrsSim = () => {
     const [queryParams, setQueryParams] = useQueryParams();
-    const requestedView = queryParams.get("view") as View | null;
-    const view: View = requestedView && VIEWS.includes(requestedView) ? requestedView : "calendar";
-
-    const [query, setQuery] = useState(queryParams.get("q") ?? "");
-    const urlQuery = queryParams.get("q") ?? "";
-    useEffect(() => {
-        setQuery(urlQuery);
-    }, [urlQuery]);
+    const requestedView = queryParams.get("view") ?? "";
+    const view: View = VIEWS.find((v) => v === requestedView) ?? LEGACY_VIEWS[requestedView] ?? "events";
 
     const indexQuery = useQuery({ queryKey: ["sim", "season", "index"], queryFn: () => fetchSimJson<SeasonIndex>("season/index.json") });
     const standingsQuery = useQuery({
         queryKey: ["sim", "season", "standings"],
         queryFn: () => fetchSimJson<SeasonStandings>("season/standings.json"),
-        enabled: view === "projections",
+        enabled: view === "standings",
     });
     const index = indexQuery.data;
     const error = indexQuery.error ?? standingsQuery.error;
 
-    if (indexQuery.isLoading || (view === "projections" && standingsQuery.isLoading)) return <LoadingBar label="Loading season simulation…" />;
+    if (indexQuery.isLoading || (view === "standings" && standingsQuery.isLoading)) return <LoadingBar label="Loading season simulation…" />;
     if (index === null) return <EmptyState>The season simulation hasn't run yet.</EmptyState>;
     if (error || !index) {
         return <EmptyState className="text-down">Error loading the season simulation: {error instanceof Error ? error.message : "Unknown error"}</EmptyState>;
     }
-    const simulated = index.events.filter((e) => e.simulated);
-    const unannounced = (index.unannounced ?? [])
-        .filter((u) => Math.round(u.expected) > 0)
-        .map((u) => `${Math.round(u.expected)} ${UNANNOUNCED_LABELS[u.category] ?? u.category}`);
 
     return (
         <div className="space-y-10">
             <PageHeader
-                eyebrow="Includes assumed fields"
-                title="VRS season simulator"
+                title="Season simulator"
                 subtitle={
                     <>
-                        Through the {index.target.name} invite snapshot ({index.target.date}
-                        {index.target.estimated && ", estimated"}) / Elo and results as of {index.asOf} / {index.n.toLocaleString("en-US")} simulations /{" "}
-                        <Link to="/methodology" className="text-accent hover:underline">
-                            methodology
-                        </Link>
+                        Plays out the rest of the season {index.n.toLocaleString("en-US")} times to project VRS points and {index.target.name} invites.{" "}
+                        <Link to="/methodology#season-sim" className="text-accent hover:underline">
+                            How it works
+                        </Link>{" "}
+                        /{" "}
+                        <DataFreshness
+                            date={index.generatedAt.slice(0, 10)}
+                            items={[
+                                { label: "Elo and results", value: `as of ${index.asOf}` },
+                                { label: "Invite snapshot", value: `${index.target.date}${index.target.estimated ? " (estimated)" : ""}` },
+                                { label: "Simulations", value: index.n.toLocaleString("en-US") },
+                                { label: "Fields", value: "partly assumed where not yet announced" },
+                            ]}
+                        />
                     </>
                 }
                 actions={
-                    <div className="flex flex-wrap gap-2">
-                        {view === "projections" && (
-                            <TextInput
-                                value={query}
-                                onChange={(e) => {
-                                    setQuery(e.target.value);
-                                    setQueryParams({ q: e.target.value || null });
-                                }}
-                                placeholder="Team or player"
-                                aria-label="Filter rosters by team or player"
-                                className="w-44"
-                            />
-                        )}
-                        <Segmented aria-label="View" options={VIEW_OPTIONS} value={view} onChange={(v) => setQueryParams({ view: v === "calendar" ? null : v, q: null, team: null })} />
-                    </div>
+                    <Segmented aria-label="View" options={VIEW_OPTIONS} value={view} onChange={(v) => setQueryParams({ view: v === "events" ? null : v, q: null, team: null, plan: null })} />
                 }
             />
 
-            <Inset className="text-xs space-y-2">
-                <p>
-                    Each simulation plays the {simulated.length} upcoming LANs, online events and qualifiers it can, in date order, and reruns
-                    Valve's Regional Standings model at every publication date: {index.checkpoints.join(", ")}. Open invite slots go down
-                    each projected VRS list in rank order, and each team accepts as often as teams of its rank took that kind of invite in
-                    past editions. A qualifier the simulation plays sends its top finishers to the event it feeds. Fields with no invite
-                    rule, and the winners of qualifiers it doesn't play, are drawn by rank band and region the way past editions of the
-                    series filled. A team declines when the event clashes with one it's already attending (2 days to
-                    travel within a region, 4 across regions), when it has played as much as it usually does, or at its usual maximum
-                    (at least {index.volume.high} LANs).
-                </p>
-                <p>
-                    Recurring series also get the editions Liquipedia doesn't list yet, at their usual gap. Each is played in as many runs as past
-                    projections came true.
-                    {unannounced.length > 0 && (
-                        <>
-                            {" "}
-                            Events Liquipedia will list later are filled in at each region&apos;s usual rate, for rivals&apos; points only: about{" "}
-                            {unannounced.join(", ")} per simulation. They aren&apos;t shown or offered in schedules.
-                        </>
-                    )}{" "}
-                    Schedules also offer LANs with an assumed format and invite, marked as such. This page shows what-ifs from announced and assumed
-                    fields. The{" "}
-                    <Link to="/major" className="text-accent hover:underline">
-                        Major invite odds
-                    </Link>{" "}
-                    use announced events only.
-                </p>
-            </Inset>
-
-            {view === "calendar" && <Calendar index={index} />}
-            {view === "projections" && standingsQuery.data && <Projections index={index} standings={standingsQuery.data} query={query} />}
-            {view === "schedules" && <Schedules index={index} />}
-            {view === "plan" && <Plan index={index} />}
+            {view === "events" && <Calendar index={index} />}
+            {view === "standings" && standingsQuery.data && <Projections index={index} standings={standingsQuery.data} />}
+            {view === "teams" && <Teams index={index} />}
         </div>
     );
 };

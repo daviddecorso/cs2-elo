@@ -167,6 +167,10 @@
     "slug": "alter-ego",
     "hasDark": false
   },
+  "Animus Victoria": {
+    "slug": "animus-victoria",
+    "hasDark": true
+  },
   "Arch": {
     "slug": "ttg-esports",
     "hasDark": true
@@ -209,7 +213,7 @@
   },
   "Aunkere": {
     "slug": "team-aunkere",
-    "hasDark": true
+    "hasDark": false
   },
   "Aunkere Team": {
     "slug": "team-aunkere",
@@ -229,6 +233,14 @@
   },
   "aurora young blud 2025": {
     "slug": "aurora-young-blud",
+    "hasDark": false
+  },
+  "Australia": {
+    "slug": "team-australia-female-team",
+    "hasDark": false
+  },
+  "Australia (Female team)": {
+    "slug": "team-australia-female-team",
     "hasDark": false
   },
   "Austrian Force": {
@@ -267,6 +279,10 @@
     "slug": "baks-esports",
     "hasDark": true
   },
+  "balticpeek": {
+    "slug": "balticpeek",
+    "hasDark": false
+  },
   "Banda Chuya": {
     "slug": "los-kogutos",
     "hasDark": false
@@ -294,6 +310,10 @@
   "BASEMENT BOYS": {
     "slug": "basement-boys",
     "hasDark": true
+  },
+  "BB Team": {
+    "slug": "bb-team",
+    "hasDark": false
   },
   "BBL": {
     "slug": "bbl-esports",
@@ -344,11 +364,11 @@
     "hasDark": true
   },
   "BETBOOM": {
-    "slug": "betboom-team",
+    "slug": "bb-team",
     "hasDark": false
   },
   "BetBoom Team": {
-    "slug": "betboom-team",
+    "slug": "bb-team",
     "hasDark": false
   },
   "Betclic": {
@@ -435,6 +455,10 @@
     "slug": "team-bratishkin",
     "hasDark": false
   },
+  "Brazil": {
+    "slug": "mibr-female",
+    "hasDark": false
+  },
   "brazylijski luz": {
     "slug": "brazylijski-luz",
     "hasDark": false
@@ -508,7 +532,7 @@
     "hasDark": false
   },
   "Chinggis Warriors": {
-    "slug": "chinggis-warriors",
+    "slug": "team-mongolia",
     "hasDark": false
   },
   "Club 333": {
@@ -712,11 +736,11 @@
     "hasDark": false
   },
   "EMPIRE": {
-    "slug": "empire-american-team",
+    "slug": "empire",
     "hasDark": false
   },
   "empire (american team)": {
-    "slug": "empire-american-team",
+    "slug": "empire",
     "hasDark": false
   },
   "EMPIRE (American team)": {
@@ -825,6 +849,10 @@
   },
   "ex-Reign Above": {
     "slug": "reign-above",
+    "hasDark": false
+  },
+  "ex-VP.Prodigy": {
+    "slug": "vp-prodigy",
     "hasDark": false
   },
   "ex-Zero Tenacity": {
@@ -1013,6 +1041,14 @@
   },
   "Four Magic": {
     "slug": "four-magic",
+    "hasDark": false
+  },
+  "France": {
+    "slug": "team-france-female-team",
+    "hasDark": false
+  },
+  "France (Female team)": {
+    "slug": "team-france-female-team",
     "hasDark": false
   },
   "Fraternity": {
@@ -1331,6 +1367,14 @@
     "slug": "iowa-stormboar",
     "hasDark": false
   },
+  "Indonesia": {
+    "slug": "team-indonesia-female-team",
+    "hasDark": false
+  },
+  "Indonesia (Female team)": {
+    "slug": "team-indonesia-female-team",
+    "hasDark": false
+  },
   "INFINITE": {
     "slug": "infinite",
     "hasDark": false
@@ -1393,6 +1437,14 @@
   },
   "Iowa Stormboar": {
     "slug": "iowa-stormboar",
+    "hasDark": false
+  },
+  "Iran": {
+    "slug": "oxingame-esport",
+    "hasDark": false
+  },
+  "Iraq": {
+    "slug": "team-iraq",
     "hasDark": false
   },
   "Isurus": {
@@ -1475,13 +1527,17 @@
     "slug": "karolinerna",
     "hasDark": false
   },
+  "Kazakhstan": {
+    "slug": "omega",
+    "hasDark": false
+  },
   "Keyd Stars": {
     "slug": "keyd-stars",
     "hasDark": false
   },
   "Kitsune Esports": {
     "slug": "kitsune-esports",
-    "hasDark": true
+    "hasDark": false
   },
   "KLG": {
     "slug": "klg-ukrainian-team",
@@ -1494,6 +1550,10 @@
   "KODEX Esports": {
     "slug": "kodex-esports",
     "hasDark": true
+  },
+  "KOI": {
+    "slug": "koi",
+    "hasDark": false
   },
   "korya_mc": {
     "slug": "team-korya-mc",
@@ -1615,6 +1675,10 @@
     "slug": "team-liquid",
     "hasDark": true
   },
+  "Lithuania": {
+    "slug": "team-lithuania",
+    "hasDark": false
+  },
   "Lixxx Club": {
     "slug": "lixxx-club",
     "hasDark": false
@@ -1707,6 +1771,10 @@
     "slug": "magic-cape",
     "hasDark": false
   },
+  "MAGICOS": {
+    "slug": "magicos",
+    "hasDark": false
+  },
   "marsborne": {
     "slug": "marsborne",
     "hasDark": false
@@ -1734,6 +1802,10 @@
   "MASTER ONE": {
     "slug": "master-one",
     "hasDark": false
+  },
+  "MAYAK ARENA": {
+    "slug": "mayak-arena",
+    "hasDark": true
   },
   "MAYBE": {
     "slug": "maybe-ukrainian-team",
@@ -1777,11 +1849,11 @@
   },
   "MIBR fe": {
     "slug": "mibr-female",
-    "hasDark": true
+    "hasDark": false
   },
   "MIBR Female": {
     "slug": "mibr-female",
-    "hasDark": true
+    "hasDark": false
   },
   "Mindfreak": {
     "slug": "mindfreak-australian-team",
@@ -1801,6 +1873,10 @@
   },
   "mokrivskiy Club": {
     "slug": "mokrivskiy-club",
+    "hasDark": false
+  },
+  "Mongolia": {
+    "slug": "team-mongolia",
     "hasDark": false
   },
   "Monte": {
@@ -1838,6 +1914,10 @@
   "mouz nxt 2021": {
     "slug": "mouz-nxt",
     "hasDark": false
+  },
+  "MyHUD": {
+    "slug": "myhud",
+    "hasDark": true
   },
   "mYinsanity": {
     "slug": "myinsanity",
@@ -1877,6 +1957,14 @@
   },
   "Nemiga Gaming": {
     "slug": "nemiga-gaming",
+    "hasDark": false
+  },
+  "Netherlands": {
+    "slug": "team-netherlands-female-team",
+    "hasDark": false
+  },
+  "Netherlands (Female team)": {
+    "slug": "team-netherlands-female-team",
     "hasDark": false
   },
   "new vision": {
@@ -1996,8 +2084,8 @@
     "hasDark": true
   },
   "NuTorious": {
-    "slug": "f5-esports",
-    "hasDark": false
+    "slug": "nutorious",
+    "hasDark": true
   },
   "Oasis Gaming": {
     "slug": "oasis-gaming",
@@ -2037,11 +2125,11 @@
   },
   "Omega": {
     "slug": "omega",
-    "hasDark": true
+    "hasDark": false
   },
   "OMEGA": {
     "slug": "omega",
-    "hasDark": true
+    "hasDark": false
   },
   "Omemo": {
     "slug": "omemo",
@@ -2058,6 +2146,10 @@
   "Optibet": {
     "slug": "optibet",
     "hasDark": false
+  },
+  "Orbit Esports": {
+    "slug": "orbit-esports",
+    "hasDark": true
   },
   "Orda": {
     "slug": "team-orda",
@@ -2089,7 +2181,7 @@
   },
   "OxinGame Esport": {
     "slug": "oxingame-esport",
-    "hasDark": true
+    "hasDark": false
   },
   "oxuji esports": {
     "slug": "butterfly-russian-team",
@@ -2159,6 +2251,10 @@
     "slug": "wraith-pcific",
     "hasDark": false
   },
+  "Penguinss": {
+    "slug": "penguinss",
+    "hasDark": false
+  },
   "PENTA Club": {
     "slug": "penta-club",
     "hasDark": true
@@ -2189,6 +2285,26 @@
   },
   "Playing Ducks": {
     "slug": "playing-ducks",
+    "hasDark": false
+  },
+  "Poland": {
+    "slug": "team-poland-female-team",
+    "hasDark": false
+  },
+  "Poland (Female team)": {
+    "slug": "team-poland-female-team",
+    "hasDark": false
+  },
+  "POLteam RED": {
+    "slug": "polteam-red",
+    "hasDark": true
+  },
+  "Portugal": {
+    "slug": "team-portugal-female-team",
+    "hasDark": false
+  },
+  "Portugal (Female team)": {
+    "slug": "team-portugal-female-team",
     "hasDark": false
   },
   "Pressure Monsters": {
@@ -2342,6 +2458,10 @@
   "rhadamanthys": {
     "slug": "rhadamanthys",
     "hasDark": true
+  },
+  "Romania": {
+    "slug": "team-romania",
+    "hasDark": false
   },
   "rooster": {
     "slug": "rooster",
@@ -2515,8 +2635,20 @@
     "slug": "snitko-esports",
     "hasDark": false
   },
+  "South Africa": {
+    "slug": "team-south-africa-female-team",
+    "hasDark": false
+  },
+  "South Africa (Female team)": {
+    "slug": "team-south-africa-female-team",
+    "hasDark": false
+  },
   "South Korea": {
     "slug": "ataks",
+    "hasDark": false
+  },
+  "SPACE": {
+    "slug": "space",
     "hasDark": false
   },
   "Spain": {
@@ -2605,7 +2737,7 @@
   },
   "StRoGo": {
     "slug": "team-strogo",
-    "hasDark": true
+    "hasDark": false
   },
   "StRoGo Team": {
     "slug": "team-strogo",
@@ -2617,6 +2749,10 @@
   },
   "T.Beast": {
     "slug": "t-beast",
+    "hasDark": false
+  },
+  "Tai Chang Gui": {
+    "slug": "tai-chang-gui",
     "hasDark": false
   },
   "Team 100 thieves": {
@@ -2791,6 +2927,10 @@
     "slug": "alter-ego",
     "hasDark": false
   },
+  "Team Animus Victoria": {
+    "slug": "animus-victoria",
+    "hasDark": true
+  },
   "Team Arch": {
     "slug": "ttg-esports",
     "hasDark": true
@@ -2837,7 +2977,7 @@
   },
   "Team Aunkere": {
     "slug": "team-aunkere",
-    "hasDark": true
+    "hasDark": false
   },
   "Team Aunkere Team": {
     "slug": "team-aunkere",
@@ -2857,6 +2997,14 @@
   },
   "Team aurora young blud 2025": {
     "slug": "aurora-young-blud",
+    "hasDark": false
+  },
+  "Team Australia": {
+    "slug": "team-australia-female-team",
+    "hasDark": false
+  },
+  "Team Australia (Female team)": {
+    "slug": "team-australia-female-team",
     "hasDark": false
   },
   "Team Austrian Force": {
@@ -2895,6 +3043,10 @@
     "slug": "baks-esports",
     "hasDark": true
   },
+  "Team balticpeek": {
+    "slug": "balticpeek",
+    "hasDark": false
+  },
   "Team Banda Chuya": {
     "slug": "los-kogutos",
     "hasDark": false
@@ -2922,6 +3074,10 @@
   "Team BASEMENT BOYS": {
     "slug": "basement-boys",
     "hasDark": true
+  },
+  "Team BB Team": {
+    "slug": "bb-team",
+    "hasDark": false
   },
   "Team BBL": {
     "slug": "bbl-esports",
@@ -2972,11 +3128,11 @@
     "hasDark": true
   },
   "Team BETBOOM": {
-    "slug": "betboom-team",
+    "slug": "bb-team",
     "hasDark": false
   },
   "Team BetBoom Team": {
-    "slug": "betboom-team",
+    "slug": "bb-team",
     "hasDark": false
   },
   "Team Betclic": {
@@ -3063,6 +3219,10 @@
     "slug": "team-bratishkin",
     "hasDark": false
   },
+  "Team Brazil": {
+    "slug": "mibr-female",
+    "hasDark": false
+  },
   "Team brazylijski luz": {
     "slug": "brazylijski-luz",
     "hasDark": false
@@ -3136,7 +3296,7 @@
     "hasDark": false
   },
   "Team Chinggis Warriors": {
-    "slug": "chinggis-warriors",
+    "slug": "team-mongolia",
     "hasDark": false
   },
   "Team Club 333": {
@@ -3340,11 +3500,11 @@
     "hasDark": false
   },
   "Team EMPIRE": {
-    "slug": "empire-american-team",
+    "slug": "empire",
     "hasDark": false
   },
   "Team empire (american team)": {
-    "slug": "empire-american-team",
+    "slug": "empire",
     "hasDark": false
   },
   "Team EMPIRE (American team)": {
@@ -3453,6 +3613,10 @@
   },
   "Team ex-Reign Above": {
     "slug": "reign-above",
+    "hasDark": false
+  },
+  "Team ex-VP.Prodigy": {
+    "slug": "vp-prodigy",
     "hasDark": false
   },
   "Team ex-Zero Tenacity": {
@@ -3645,6 +3809,14 @@
   },
   "Team Four Magic": {
     "slug": "four-magic",
+    "hasDark": false
+  },
+  "Team France": {
+    "slug": "team-france-female-team",
+    "hasDark": false
+  },
+  "Team France (Female team)": {
+    "slug": "team-france-female-team",
     "hasDark": false
   },
   "Team Fraternity": {
@@ -3963,6 +4135,14 @@
     "slug": "iowa-stormboar",
     "hasDark": false
   },
+  "Team Indonesia": {
+    "slug": "team-indonesia-female-team",
+    "hasDark": false
+  },
+  "Team Indonesia (Female team)": {
+    "slug": "team-indonesia-female-team",
+    "hasDark": false
+  },
   "Team INFINITE": {
     "slug": "infinite",
     "hasDark": false
@@ -4025,6 +4205,14 @@
   },
   "Team Iowa Stormboar": {
     "slug": "iowa-stormboar",
+    "hasDark": false
+  },
+  "Team Iran": {
+    "slug": "oxingame-esport",
+    "hasDark": false
+  },
+  "Team Iraq": {
+    "slug": "team-iraq",
     "hasDark": false
   },
   "Team Isurus": {
@@ -4107,13 +4295,17 @@
     "slug": "karolinerna",
     "hasDark": false
   },
+  "Team Kazakhstan": {
+    "slug": "omega",
+    "hasDark": false
+  },
   "Team Keyd Stars": {
     "slug": "keyd-stars",
     "hasDark": false
   },
   "Team Kitsune Esports": {
     "slug": "kitsune-esports",
-    "hasDark": true
+    "hasDark": false
   },
   "Team KLG": {
     "slug": "klg-ukrainian-team",
@@ -4126,6 +4318,10 @@
   "Team KODEX Esports": {
     "slug": "kodex-esports",
     "hasDark": true
+  },
+  "Team KOI": {
+    "slug": "koi",
+    "hasDark": false
   },
   "Team korya_mc": {
     "slug": "team-korya-mc",
@@ -4251,6 +4447,10 @@
     "slug": "team-liquid",
     "hasDark": true
   },
+  "Team Lithuania": {
+    "slug": "team-lithuania",
+    "hasDark": false
+  },
   "Team Lixxx Club": {
     "slug": "lixxx-club",
     "hasDark": false
@@ -4343,6 +4543,10 @@
     "slug": "magic-cape",
     "hasDark": false
   },
+  "Team MAGICOS": {
+    "slug": "magicos",
+    "hasDark": false
+  },
   "Team marsborne": {
     "slug": "marsborne",
     "hasDark": false
@@ -4370,6 +4574,10 @@
   "Team MASTER ONE": {
     "slug": "master-one",
     "hasDark": false
+  },
+  "Team MAYAK ARENA": {
+    "slug": "mayak-arena",
+    "hasDark": true
   },
   "Team MAYBE": {
     "slug": "maybe-ukrainian-team",
@@ -4413,11 +4621,11 @@
   },
   "Team MIBR fe": {
     "slug": "mibr-female",
-    "hasDark": true
+    "hasDark": false
   },
   "Team MIBR Female": {
     "slug": "mibr-female",
-    "hasDark": true
+    "hasDark": false
   },
   "Team Mindfreak": {
     "slug": "mindfreak-australian-team",
@@ -4437,6 +4645,10 @@
   },
   "Team mokrivskiy Club": {
     "slug": "mokrivskiy-club",
+    "hasDark": false
+  },
+  "Team Mongolia": {
+    "slug": "team-mongolia",
     "hasDark": false
   },
   "Team Monte": {
@@ -4478,6 +4690,10 @@
   "Team mouz nxt 2021": {
     "slug": "mouz-nxt",
     "hasDark": false
+  },
+  "Team MyHUD": {
+    "slug": "myhud",
+    "hasDark": true
   },
   "Team mYinsanity": {
     "slug": "myinsanity",
@@ -4521,6 +4737,14 @@
   },
   "Team Nemiga Gaming": {
     "slug": "nemiga-gaming",
+    "hasDark": false
+  },
+  "Team Netherlands": {
+    "slug": "team-netherlands-female-team",
+    "hasDark": false
+  },
+  "Team Netherlands (Female team)": {
+    "slug": "team-netherlands-female-team",
     "hasDark": false
   },
   "Team new vision": {
@@ -4640,8 +4864,8 @@
     "hasDark": true
   },
   "Team NuTorious": {
-    "slug": "f5-esports",
-    "hasDark": false
+    "slug": "nutorious",
+    "hasDark": true
   },
   "Team Oasis Gaming": {
     "slug": "oasis-gaming",
@@ -4681,11 +4905,11 @@
   },
   "Team Omega": {
     "slug": "omega",
-    "hasDark": true
+    "hasDark": false
   },
   "Team OMEGA": {
     "slug": "omega",
-    "hasDark": true
+    "hasDark": false
   },
   "Team Omemo": {
     "slug": "omemo",
@@ -4702,6 +4926,10 @@
   "Team Optibet": {
     "slug": "optibet",
     "hasDark": false
+  },
+  "Team Orbit Esports": {
+    "slug": "orbit-esports",
+    "hasDark": true
   },
   "Team Orda": {
     "slug": "team-orda",
@@ -4733,7 +4961,7 @@
   },
   "Team OxinGame Esport": {
     "slug": "oxingame-esport",
-    "hasDark": true
+    "hasDark": false
   },
   "Team oxuji esports": {
     "slug": "butterfly-russian-team",
@@ -4803,6 +5031,10 @@
     "slug": "wraith-pcific",
     "hasDark": false
   },
+  "Team Penguinss": {
+    "slug": "penguinss",
+    "hasDark": false
+  },
   "Team PENTA Club": {
     "slug": "penta-club",
     "hasDark": true
@@ -4833,6 +5065,26 @@
   },
   "Team Playing Ducks": {
     "slug": "playing-ducks",
+    "hasDark": false
+  },
+  "Team Poland": {
+    "slug": "team-poland-female-team",
+    "hasDark": false
+  },
+  "Team Poland (Female team)": {
+    "slug": "team-poland-female-team",
+    "hasDark": false
+  },
+  "Team POLteam RED": {
+    "slug": "polteam-red",
+    "hasDark": true
+  },
+  "Team Portugal": {
+    "slug": "team-portugal-female-team",
+    "hasDark": false
+  },
+  "Team Portugal (Female team)": {
+    "slug": "team-portugal-female-team",
     "hasDark": false
   },
   "Team Pressure Monsters": {
@@ -4986,6 +5238,10 @@
   "Team rhadamanthys": {
     "slug": "rhadamanthys",
     "hasDark": true
+  },
+  "Team Romania": {
+    "slug": "team-romania",
+    "hasDark": false
   },
   "Team rooster": {
     "slug": "rooster",
@@ -5159,8 +5415,20 @@
     "slug": "snitko-esports",
     "hasDark": false
   },
+  "Team South Africa": {
+    "slug": "team-south-africa-female-team",
+    "hasDark": false
+  },
+  "Team South Africa (Female team)": {
+    "slug": "team-south-africa-female-team",
+    "hasDark": false
+  },
   "Team South Korea": {
     "slug": "ataks",
+    "hasDark": false
+  },
+  "Team SPACE": {
+    "slug": "space",
     "hasDark": false
   },
   "Team Spain": {
@@ -5261,7 +5529,7 @@
   },
   "Team StRoGo": {
     "slug": "team-strogo",
-    "hasDark": true
+    "hasDark": false
   },
   "Team StRoGo Team": {
     "slug": "team-strogo",
@@ -5273,6 +5541,10 @@
   },
   "Team T.Beast": {
     "slug": "t-beast",
+    "hasDark": false
+  },
+  "Team Tai Chang Gui": {
+    "slug": "tai-chang-gui",
     "hasDark": false
   },
   "Team team abyssal": {
@@ -5495,6 +5767,14 @@
     "slug": "upgrade-team",
     "hasDark": false
   },
+  "Team USA": {
+    "slug": "team-usa-female-team",
+    "hasDark": false
+  },
+  "Team USA (Female team)": {
+    "slug": "team-usa-female-team",
+    "hasDark": false
+  },
   "Team Välgu Mihkel": {
     "slug": "v-lgu-mihkel",
     "hasDark": false
@@ -5505,6 +5785,10 @@
   },
   "Team Vanir Quick": {
     "slug": "vanir-quick",
+    "hasDark": false
+  },
+  "Team Västerås Esport": {
+    "slug": "v-ster-s-esport",
     "hasDark": false
   },
   "Team vexar": {
@@ -5571,6 +5855,10 @@
     "slug": "vp-future-3",
     "hasDark": false
   },
+  "Team VP.Prodigy": {
+    "slug": "vp-prodigy",
+    "hasDark": false
+  },
   "Team Walczaki": {
     "slug": "walczaki",
     "hasDark": true
@@ -5609,7 +5897,7 @@
   },
   "Team Wept Xyloid Melancholy": {
     "slug": "wept-xyloid-melancholy",
-    "hasDark": true
+    "hasDark": false
   },
   "Team WhiteBIT Academy": {
     "slug": "whitebit-academy",
@@ -5669,7 +5957,7 @@
   },
   "Team WXM": {
     "slug": "wept-xyloid-melancholy",
-    "hasDark": true
+    "hasDark": false
   },
   "Team WYDO": {
     "slug": "wydo-esports",
@@ -5731,6 +6019,10 @@
     "slug": "young-ninjas",
     "hasDark": true
   },
+  "Team Young sharks": {
+    "slug": "young-sharks",
+    "hasDark": false
+  },
   "Team young tigeres": {
     "slug": "young-tigeres",
     "hasDark": false
@@ -5744,7 +6036,7 @@
     "hasDark": false
   },
   "Team your end": {
-    "slug": "oddik-academy",
+    "slug": "magicos",
     "hasDark": false
   },
   "Team Zetta": {
@@ -5931,6 +6223,14 @@
     "slug": "upgrade-team",
     "hasDark": false
   },
+  "USA": {
+    "slug": "team-usa-female-team",
+    "hasDark": false
+  },
+  "USA (Female team)": {
+    "slug": "team-usa-female-team",
+    "hasDark": false
+  },
   "Välgu Mihkel": {
     "slug": "v-lgu-mihkel",
     "hasDark": false
@@ -5941,6 +6241,10 @@
   },
   "Vanir Quick": {
     "slug": "vanir-quick",
+    "hasDark": false
+  },
+  "Västerås Esport": {
+    "slug": "v-ster-s-esport",
     "hasDark": false
   },
   "vexar": {
@@ -5999,6 +6303,10 @@
     "slug": "vp-future-3",
     "hasDark": false
   },
+  "VP.Prodigy": {
+    "slug": "vp-prodigy",
+    "hasDark": false
+  },
   "Walczaki": {
     "slug": "walczaki",
     "hasDark": true
@@ -6037,7 +6345,7 @@
   },
   "Wept Xyloid Melancholy": {
     "slug": "wept-xyloid-melancholy",
-    "hasDark": true
+    "hasDark": false
   },
   "WhiteBIT Academy": {
     "slug": "whitebit-academy",
@@ -6093,7 +6401,7 @@
   },
   "WXM": {
     "slug": "wept-xyloid-melancholy",
-    "hasDark": true
+    "hasDark": false
   },
   "WYDO": {
     "slug": "wydo-esports",
@@ -6151,6 +6459,10 @@
     "slug": "young-ninjas",
     "hasDark": true
   },
+  "Young sharks": {
+    "slug": "young-sharks",
+    "hasDark": false
+  },
   "young tigeres": {
     "slug": "young-tigeres",
     "hasDark": false
@@ -6164,7 +6476,7 @@
     "hasDark": false
   },
   "your end": {
-    "slug": "oddik-academy",
+    "slug": "magicos",
     "hasDark": false
   },
   "Zetta": {

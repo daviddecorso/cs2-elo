@@ -2,8 +2,8 @@ import numpy as np
 import polars as pl
 import pytest
 
-from cs2wp.duels import (BASE, DUEL_WINDOW, FEATURES, FLASH, POSITION, duels, event_folds, fit, oriented, predict,
-                         side_totals)
+from cs2wp.duels import (BASE, DUEL_WINDOW, FEATURES, FLASH, POSITION, aim_off, duels, event_folds, exchanges, fit,
+                         oriented, predict, share_fit, side_totals)
 from cs2wp.duels import opening as duels_opening
 from cs2wp.states import CT, T
 
@@ -114,3 +114,70 @@ def test_build_fails_fast_without_role_rounds(monkeypatch, tmp_path):
     monkeypatch.setattr(duels_mod, "ROLE_ROUNDS", tmp_path / "missing.parquet")
     with pytest.raises(FileNotFoundError, match="cs2wp baselines"):
         duels_mod.build()
+
+
+def _aim_ticks(a_yaw=0.0, v_yaw=180.0, velocity=0.0):
+    """A walks 50 units per 4 Hz sample along +x until tick 640, ending at the origin; V stands at x 1,000 and scopes
+    in at tick 800."""
+    rows = []
+    for tick in range(0, 1001, 16):
+        common = {"tick": tick, "round_num": 1, "health": 100, "armor": 100, "has_helmet": True, "active_weapon": "ak47",
+                  "z": 0.0, "pitch": 0.0, "is_crouched": False, "velocity": velocity}
+        rows.append({**common, "steamid": A, "x": min(tick, 640) / 16 * 50.0 - 2000.0, "y": 0.0, "yaw": a_yaw,
+                     "is_scoped": False})
+        rows.append({**common, "steamid": V, "x": 1000.0, "y": 0.0, "yaw": v_yaw, "is_scoped": tick >= 800})
+    return pl.DataFrame(rows, schema_overrides={"steamid": pl.UInt64})
+
+
+def test_aim_off_is_zero_on_target_and_180_facing_away():
+    assert aim_off(0.0, 0.0, 0.0, False, 0.0, 0.0, 1000.0, 0.0, 0.0, False) == pytest.approx(0.0, abs=1e-6)
+    assert aim_off(0.0, 0.0, 0.0, False, 0.0, 180.0, 1000.0, 0.0, 0.0, False) == pytest.approx(180.0)
+    assert aim_off(0.0, 0.0, 0.0, False, 10.0, 0.0, 1000.0, 0.0, 0.0, False) == pytest.approx(10.0)
+    assert aim_off(0.0, 0.0, 0.0, False, 0.0, 0.0, 1000.0, 0.0, 0.0, True) == pytest.approx(np.degrees(np.arctan(18 / 1000)))
+
+
+def test_aim_is_read_at_the_lag_from_one_sample():
+    d = duels(_kill(), _damages([900]), _flashes(0, 0.1), _aim_ticks(v_yaw=90.0)).row(0, named=True)
+    assert d["a_aim_off"] == pytest.approx(0.0, abs=1e-4) and d["v_aim_off"] == pytest.approx(90.0)
+    assert d["a_dz"] == 0.0 and d["v_scoped"] and d["v_scoped0"]
+    # Start 830: the lagged read is the sample at 784, before V scoped; the last sample, 816, is after.
+    early = duels(_kill(), _damages([830]), _flashes(0, 0.1), _aim_ticks()).row(0, named=True)
+    assert not early["v_scoped"] and early["v_scoped0"]
+
+
+def test_speed_from_positions_only_where_the_demo_has_no_velocity():
+    still = duels(_kill(), _damages([900]), _flashes(0, 0.1), _aim_ticks()).row(0, named=True)
+    assert still["a_speed"] == 0.0 and still["a_speed_pos"] == 0.0 and still["a_speed_fix"] == 0.0
+    moving = duels(_kill(tick=750), _damages([700]), _flashes(0, 0.1), _aim_ticks()).row(0, named=True)
+    assert moving["a_speed_pos"] == pytest.approx(200.0) and moving["a_speed_fix"] == pytest.approx(200.0)
+    real = duels(_kill(tick=750), _damages([700]), _flashes(0, 0.1), _aim_ticks(velocity=5.0)).row(0, named=True)
+    assert real["a_speed_fix"] == 5.0 and real["a_speed_pos"] == pytest.approx(200.0)
+
+
+def _hits(rows):
+    """(tick, attacker, victim, damage) rows; A is T, V is CT."""
+    side = {A: "terrorist", V: "counter-terrorist"}
+    return pl.DataFrame({"tick": [r[0] for r in rows], "round_num": [1] * len(rows),
+                         "attacker_steamid": [r[1] for r in rows], "victim_steamid": [r[2] for r in rows],
+                         "attacker_side": [side[r[1]] for r in rows], "victim_side": [side[r[2]] for r in rows],
+                         "weapon": ["ak47"] * len(rows), "dmg_health": [r[3] for r in rows],
+                         **{f"{w}_{c}": [0.0] * len(rows) for w in ("attacker", "victim") for c in "xyz"}},
+                        schema_overrides={"tick": pl.Int64, "attacker_steamid": pl.UInt64, "victim_steamid": pl.UInt64})
+
+
+def test_exchanges_cluster_by_gap_and_drop_those_ending_in_a_kill():
+    hits = _hits([(100, A, V, 27), (150, V, A, 10), (150 + DUEL_WINDOW, A, V, 5), (900, V, A, 30)])
+    ex = exchanges(_kill(tick=5000), hits, _flashes(0, 0.1), _aim_ticks())
+    assert ex.select("start", "dmg_a", "dmg_v").rows() == [(100, 27, 10), (150 + DUEL_WINDOW, 5, 0), (900, 0, 30)]
+    assert ex["attacker"].to_list() == [A] * 3 and ex["attacker_side"].to_list() == [T] * 3
+    # A kills V at 1,000, within DUEL_WINDOW of the last cluster's last hit, so that cluster was a duel.
+    assert exchanges(_kill(), hits, _flashes(0, 0.1), _aim_ticks())["start"].to_list() == [100, 150 + DUEL_WINDOW]
+
+
+def test_share_fit_is_symmetric():
+    rng = np.random.default_rng(0)
+    p = rng.uniform(0.05, 0.95, 4000)
+    share = np.clip(p + rng.normal(0, 0.1, 4000), 0, 1)
+    s = share_fit(share, p, np.ones(4000), np.arange(4000) % 2)
+    assert s[np.abs(p - 0.5) < 0.01] == pytest.approx(0.5, abs=0.01)
+    assert np.corrcoef(s, p)[0, 1] > 0.99

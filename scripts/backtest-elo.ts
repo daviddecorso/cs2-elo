@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { EloEngine, makeSkillLookup, type LuckLookup, type LuckRow, type PlayerSkill, type SeriesPrediction } from "./lib/elo/engine.ts";
+import { ASIA, EloEngine, FINE_OCEANIA, isOceaniaInternal, makeSkillLookup, type LuckLookup, type LuckRow, type PlayerSkill, type SeriesPrediction, type SkillLookup } from "./lib/elo/engine.ts";
+import { liveEngine } from "./lib/elo/adjustments.ts";
 import { clusterCi, clusterWeights, lambdaCi, lcg } from "./lib/elo/encompassing.ts";
 import { loadFeed } from "./lib/elo/history.ts";
 import { countryRegion } from "./lib/elo/region.ts";
@@ -17,16 +18,23 @@ import {
     calibration,
     calibrationSlope,
     expectedCalibrationError,
+    fitOffsetLogit,
     logit,
     score,
     type CalibrationBin,
     type Forecast,
     type Score,
 } from "./lib/elo/metrics.ts";
-import { DEFAULT_PARAMS, TUNED_PARAMS_PATH, type EloParams } from "./lib/elo/params.ts";
+import { applySets, DEFAULT_PARAMS, TUNED_PARAMS_PATH, type EloParams } from "./lib/elo/params.ts";
+import { playerBreaks } from "./lib/elo/breaks.ts";
+import { breaksReport, compareReport, debutsReport, rankedReport, type VrsRanks } from "./lib/elo/rosterDiagnostics.ts";
+import { belowTierReport, readBracketIndex, rematchReport, stageReport, turnoverReport } from "./lib/elo/tier1Diagnostics.ts";
 import { findVrsRoster, makeNickLookup, readGlobalSnapshots, snapshotBefore, vrsProbability } from "./lib/elo/vrsBaseline.ts";
 import type { Overrides } from "./lib/vrs/buildMatchdata.ts";
 import { saveJson } from "./lib/writeJson.ts";
+
+// luck-maps.jsonl suffixes `cs2wp luck` writes after `cs2wp duels --aim`; which ones exist depends on the aim gate.
+const PHASE2_SUFFIXES = ["ValueSpd", "ValueAim", ...["Value", "ValueSpd", "ValueAim"].flatMap((b) => ["Adv", "Dmg", "All"].map((t) => b + t))];
 
 const args = process.argv.slice(2);
 const flag = (name: string) => args.includes(`--${name}`);
@@ -49,8 +57,27 @@ const isTest = (p: SeriesPrediction) =>
 const feed = loadFeed(undefined, { csgo: !flag("no-csgo") });
 console.log(`Feed: ${feed.matches.length} series, ${dayOf(feed.matches[0]?.t ?? 0)} to ${dayOf(feed.matches.at(-1)?.t ?? 0)}.`);
 
-const run = (params: EloParams) => new EloEngine(params, feed.players).run(feed.matches);
-const trainLoss = (params: EloParams) => score(run(params).filter(isTrain)).logLoss;
+const run = (params: EloParams) => liveEngine(params, feed.players).run(feed.matches);
+// `--train-halflife <days>`: weight each training series by its age back from `--train-to` (0 = unweighted).
+const trainHalflife = Number(option("train-halflife", "0"));
+const trainEnd = Date.parse(`${trainTo}T23:59:59Z`) / 1000;
+// Oceania-internal series are played but left out of the fit objective unless `--train-include-oceania` (2026-11-24 rule in elo-experiments.md).
+const includeOceania = flag("train-include-oceania");
+const isFit = (p: SeriesPrediction) => isTrain(p) && (includeOceania || !isOceaniaInternal(p));
+const trainLoss = (params: EloParams) => fitLoss(run(params));
+const fitLoss = (predictions: SeriesPrediction[]) => {
+    const train = predictions.filter(isFit);
+    if (!trainHalflife) return score(train).logLoss;
+    let total = 0;
+    let weight = 0;
+    for (const { p, y, t } of train) {
+        const w = 0.5 ** ((trainEnd - t) / 86400 / trainHalflife);
+        const q = Math.min(1 - 1e-9, Math.max(1e-9, y ? p : 1 - p));
+        total -= w * Math.log(q);
+        weight += w;
+    }
+    return total / weight;
+};
 
 interface Step {
     key: keyof EloParams;
@@ -69,14 +96,18 @@ const STEPS: Step[] = [
     { key: "tierK", step: 0.05, min: 0.5, max: 1.2 },
     { key: "crossRegionK", step: 0.25, min: 0.5, max: 4 },
     { key: "provisionalK", step: 0.5, min: 0, max: 5 },
-    { key: "provisionalMaps", step: 10, min: 5, max: 100, integer: true },
+    { key: "provisionalMaps", step: 10, min: 5, max: 400, integer: true },
     { key: "regress", step: 0.1, min: 0, max: 1 },
     { key: "gameRegress", step: 0.1, min: 0, max: 1 },
     { key: "newRosterRegress", step: 0.1, min: 0, max: 1 },
-    { key: "kMap", step: 2, min: 0, max: 30 },
+    { key: "debutOffset", step: 50, min: 0, max: 600 },
+    { key: "debutMaps", step: 5, min: 5, max: 60, integer: true },
+    { key: "newLanOffset", step: 20, min: 0, max: 300 },
+    { key: "newLanMaps", step: 10, min: 10, max: 150, integer: true },
+    { key: "kMap", step: 2, min: 0, max: 80 },
     { key: "mapShrink", step: 0.01, min: 0, max: 0.2 },
     { key: "coreWindow", step: 1, min: 3, max: 12, integer: true },
-    { key: "tierGap", step: 25, min: 0, max: 800 },
+    { key: "tierGap", step: 25, min: 0, max: 1200 },
     { key: "standInK", step: 0.2, min: 0.2, max: 1.6 },
     { key: "seriesMapTemp", step: 0.05, min: 0.5, max: 1.2 },
     { key: "seriesMapTempOnline", step: 0.05, min: 0.5, max: 1.2 },
@@ -84,15 +115,30 @@ const STEPS: Step[] = [
     { key: "burstDays", step: 2, min: 1, max: 30 },
     { key: "regionPriorOceania", step: 25, min: -500, max: 0 },
     { key: "oceaniaTemp", step: 0.1, min: 0.5, max: 3 },
+    { key: "playerBlend", step: 0.05, min: 0, max: 0.8 },
+    { key: "playerTemp", step: 0.05, min: 0.4, max: 1.2 },
+    { key: "playerK", step: 2, min: 2, max: 40 },
+    { key: "playerTierGap", step: 50, min: 0, max: 1200 },
+    { key: "playerProvisionalK", step: 0.5, min: 0, max: 12 },
+    { key: "playerProvisionalMaps", step: 10, min: 10, max: 200, integer: true },
+    { key: "playerMarginWeight", step: 0.25, min: 0, max: 2 },
+    { key: "playerTierK", step: 0.05, min: 0.6, max: 1.2 },
 ];
+
+// `--tune-keys k1,k2,…` tunes only those keys; the rest hold their starting values.
+const tuneKeys = option("tune-keys", "").split(",").filter(Boolean);
+for (const key of tuneKeys) if (!STEPS.some((s) => s.key === key)) throw new Error(`--tune-keys: ${key} isn't a tuning step`);
+const tuneSteps = tuneKeys.length ? STEPS.filter((s) => tuneKeys.includes(s.key)) : STEPS;
 
 const tune = (start: EloParams): EloParams => {
     let best = { ...start };
-    let bestLoss = trainLoss(best);
-    console.log(`Tuning on ${trainFrom} to ${trainTo}; start log loss ${bestLoss.toFixed(5)}`);
+    const startRun = run(best);
+    let bestLoss = fitLoss(startRun);
+    const skipped = startRun.filter((p) => isTrain(p) && !isFit(p)).length;
+    console.log(`Tuning on ${trainFrom} to ${trainTo} (${skipped} Oceania-internal series left out); start log loss ${bestLoss.toFixed(5)}`);
     for (let pass = 1; pass <= 4; pass++) {
         let improved = false;
-        for (const s of STEPS) {
+        for (const s of tuneSteps) {
             for (const dir of [1, -1]) {
                 let moved = false;
                 while (true) {
@@ -116,17 +162,7 @@ const tune = (start: EloParams): EloParams => {
 };
 
 // `--set key=value` (repeatable) overrides a parameter for one run, before any tuning.
-// `seriesMapTemp` carries to `seriesMapTempOnline` unless that's set too, so commands from before the split behave as they did.
-let params: EloParams = { ...DEFAULT_PARAMS };
-const setKeys = new Set<string>();
-args.forEach((arg, i) => {
-    if (arg !== "--set") return;
-    const [key, value] = (args[i + 1] ?? "").split("=");
-    if (!(key in params) || value === undefined || Number.isNaN(Number(value))) throw new Error(`Bad --set ${args[i + 1]}`);
-    params = { ...params, [key]: Number(value) };
-    setKeys.add(key);
-});
-if (setKeys.has("seriesMapTemp") && !setKeys.has("seriesMapTempOnline")) params.seriesMapTempOnline = params.seriesMapTemp;
+let params: EloParams = applySets(args, DEFAULT_PARAMS);
 if (flag("tune")) {
     params = tune(params);
     if (flag("write")) {
@@ -143,11 +179,13 @@ const snapshots = readGlobalSnapshots();
 const nicksOf = makeNickLookup(feed.players, overrides.playerAliases);
 const vrsDiff = new Map<string, number>();
 const vrsRanks = new Map<string, [number, number]>();
+const sideRanks: VrsRanks = new Map();
 for (const p of predictions) {
     const snapshot = snapshotBefore(snapshots, p.t);
     if (!snapshot) continue;
     const a = findVrsRoster(snapshot, p.lineups[0], nicksOf);
     const b = findVrsRoster(snapshot, p.lineups[1], nicksOf);
+    if (a !== b || !a) sideRanks.set(p.id, [a?.rank ?? null, b?.rank ?? null]);
     if (a && b && a !== b) {
         vrsDiff.set(p.id, a.points - b.points);
         vrsRanks.set(p.id, [a.rank, b.rank]);
@@ -172,9 +210,13 @@ const maps = (ps: SeriesPrediction[]): Forecast[] => ps.flatMap((p) => p.maps);
 const fmt = (label: string, s: Score) =>
     `  ${label.padEnd(28)} n=${String(s.n).padStart(6)}  logloss=${s.logLoss.toFixed(4)}  brier=${s.brier.toFixed(4)}  acc=${(s.accuracy * 100).toFixed(1)}%`;
 
-const train = predictions.filter(isTrain);
+const train = predictions.filter(isFit);
 const test = predictions.filter(isTest);
 const gateSet = test.filter((p) => vrsDiff.has(p.id));
+/** The decision set for shared-param levers: the gate without Oceania-internal series. */
+const gateExOceania = gateSet.filter((p) => !isOceaniaInternal(p));
+// `--dump-gate <path>`: gate series ids, for offline challengers scored against the same set.
+if (flag("dump-gate")) fs.writeFileSync(option("dump-gate", ""), JSON.stringify(gateSet.map((p) => p.id)));
 const crossGate = gateSet.filter((p) => p.crossRegion);
 
 console.log(`\nParams: ${JSON.stringify(params)}`);
@@ -188,6 +230,7 @@ console.log(fmt("Elo maps, all", score(maps(test))));
 console.log(fmt("Elo series, stand-in", score(elo(test.filter((p) => p.standIn)))));
 console.log(fmt("Elo series, gate set", score(elo(gateSet))));
 console.log(fmt("VRS series, gate set", score(vrs(gateSet))));
+console.log(fmt("Elo series, gate ex-Oceania", score(elo(gateExOceania))));
 console.log(fmt("Elo series, cross-region", score(elo(crossGate))));
 console.log(fmt("VRS series, cross-region", score(vrs(crossGate))));
 
@@ -261,7 +304,53 @@ const eloGate = score(elo(gateSet));
 const vrsGate = score(vrs(gateSet));
 const passed = gateSet.length > 0 && eloGate.logLoss < vrsGate.logLoss;
 console.log(`\nGate: Elo ${eloGate.logLoss.toFixed(4)} vs VRS ${vrsGate.logLoss.toFixed(4)} on ${gateSet.length} series → ${passed ? "PASS" : "FAIL"}`);
+console.log(
+    `Gate ex-Oceania (decision set for shared params): Elo ${score(elo(gateExOceania)).logLoss.toFixed(4)} vs VRS ${score(vrs(gateExOceania)).logLoss.toFixed(4)} on ${gateExOceania.length} series`
+);
 
+if (flag("debuts")) {
+    debutsReport(predictions);
+    process.exit(0);
+}
+if (flag("breaks")) {
+    breaksReport(predictions, playerBreaks(feed.matches), new Set(gateSet.map((p) => p.id)));
+    process.exit(0);
+}
+if (flag("compare")) {
+    const gateIds = new Set(gateSet.map((p) => p.id));
+    compareReport(
+        run(DEFAULT_PARAMS),
+        predictions,
+        [
+            ["gate ex-Oceania (decision)", (p) => gateIds.has(p.id) && !isOceaniaInternal(p)],
+            ["gate", (p) => gateIds.has(p.id)],
+            ["tier-1 LAN", (p) => isTest(p) && p.tier === 1 && p.lan],
+            ["all test series", isTest],
+            ["unranked (test, not gate)", (p) => isTest(p) && !gateIds.has(p.id)],
+            ["Oceania-internal", (p) => isTest(p) && isOceaniaInternal(p)],
+            ["Oceania cross-region", (p) => isTest(p) && p.fineRegions.includes(FINE_OCEANIA) && !isOceaniaInternal(p)],
+            ["Asia ex-Oceania involved", (p) => isTest(p) && p.fineRegions.includes(ASIA)],
+            ["train series (fit objective)", isFit],
+        ],
+        new Map(feed.matches.map((m) => [m.id, m.event])),
+    );
+    process.exit(0);
+}
+if (flag("turnover") || flag("below-tier") || flag("rematch") || flag("stage")) {
+    const eventOf = new Map(feed.matches.map((m) => [m.id, m.event]));
+    if (flag("turnover")) turnoverReport(predictions, run({ ...params, playerBlend: 1 }), eventOf);
+    if (flag("below-tier")) belowTierReport(predictions, eventOf);
+    if (flag("rematch")) rematchReport(predictions, eventOf);
+    if (flag("stage")) stageReport(predictions, eventOf, readBracketIndex());
+    process.exit(0);
+}
+if (flag("ranked")) {
+    rankedReport(predictions, sideRanks, new Map(feed.matches.map((m) => [m.id, m.event])), [
+        ["Train", isTrain],
+        ["Test", isTest],
+    ]);
+    process.exit(0);
+}
 if (flag("residual-lead")) {
     residualLead();
     process.exit(0);
@@ -285,6 +374,10 @@ if (flag("walk")) {
 
 const eventOf = new Map(feed.matches.map((m) => [m.id, m.event]));
 
+if (flag("luck-form")) {
+    luckFormExperiment();
+    process.exit(0);
+}
 if (flag("luck") || flag("skill")) {
     adjustmentExperiment(flag("skill") ? "skillWeight" : "luckWeight");
     process.exit(0);
@@ -441,6 +534,44 @@ if (hltvRanks) {
     hltvBlock = existingCal.hltv as HltvBlock;
 }
 
+/** `vrs` scores Elo and VRS on the slice's series where both rosters are VRS-ranked; omitted under 30 of them. */
+interface SplitRow {
+    label: string;
+    elo: Score;
+    vrs?: { n: number; elo: Score; vrs: Score };
+}
+const MIN_SPLIT = 30;
+const splitRow = (label: string, ps: SeriesPrediction[]): SplitRow[] => {
+    if (ps.length < MIN_SPLIT) return [];
+    const ranked = ps.filter((p) => vrsDiff.has(p.id));
+    return [
+        {
+            label,
+            elo: score(elo(ps)),
+            ...(ranked.length >= MIN_SPLIT ? { vrs: { n: ranked.length, elo: score(elo(ranked)), vrs: score(vrs(ranked)) } } : {}),
+        },
+    ];
+};
+const bothIn = (region: number) => (p: SeriesPrediction) => p.fineRegions[0] === region && p.fineRegions[1] === region;
+const splitYears = [...new Set(predictions.map((p) => dayOf(p.t).slice(0, 4)))].filter((y) => y >= "2024").sort();
+const splits = {
+    year: splitYears.flatMap((year) =>
+        splitRow(
+            year >= trainFrom.slice(0, 4) && year <= trainTo.slice(0, 4) ? `${year} (tuning year)` : year,
+            predictions.filter((p) => dayOf(p.t).startsWith(year))
+        )
+    ),
+    tier: [1, 2, 3, 4, 5].flatMap((tier) => splitRow(`Tier ${tier}`, test.filter((p) => p.tier === tier))),
+    region: [
+        ...splitRow("Cross-region", test.filter((p) => p.crossRegion)),
+        ...splitRow("Within Europe", test.filter(bothIn(0))),
+        ...splitRow("Within Americas", test.filter(bothIn(1))),
+        ...splitRow("Within Asia", test.filter(bothIn(2))),
+        ...splitRow("Within Oceania", test.filter(bothIn(FINE_OCEANIA))),
+    ],
+    venue: [...splitRow("LAN", test.filter((p) => p.lan)), ...splitRow("Online", test.filter((p) => !p.lan))],
+};
+
 saveJson(
     CAL_PATH,
     JSON.stringify({
@@ -452,6 +583,7 @@ saveJson(
         maps: score(maps(test)),
         crossRegion: { n: crossGate.length, elo: score(elo(crossGate)), vrs: score(vrs(crossGate)) },
         bins: { elo: calibration(elo(test)), vrs: calibration(vrs(gateSet)) },
+        splits,
         ...(hltvBlock ? { hltv: hltvBlock } : {}),
     })
 );
@@ -616,12 +748,274 @@ function headToHead(): void {
 // Flags `--luck-variant` (docs/war.md, Luck-adjusted Elo) and, with `--skill`, `--luck-weight w` held fixed; the baseline is unadjusted.
 // `--skill-weight w` (with `--skill`) or `--luck-weight w` (with `--luck`) scores that weight with no grid.
 // `--test-from` / `--test-to` / `--test-years 2024,2026` set the scored window; `--simulate n` adds the gate power simulation on 2025 treated series.
+// `--scope wide` scores only tier-1 online and tier-2 treated series, the registered tier-2 holdout. `--exclude-file` drops
+// the listed match2ids from the scored set; `--save-treated` writes the scored set's match2ids.
+/** Series where both lineages have 5+ maps with a luck row in the 120 days before: the registered treated rule. */
+function treatedSeries(preds: SeriesPrediction[], lookup: LuckLookup): Set<string> {
+    const WINDOW = 120 * 86400;
+    const history = new Map<number, number[]>();
+    const treated = new Set<string>();
+    for (const p of preds) {
+        const recent = (l: number) => (history.get(l) ?? []).filter((t) => t >= p.t - WINDOW && t < p.t).length;
+        if (p.lineages.every((l) => recent(l) >= 5)) treated.add(p.id);
+        p.maps.forEach((_, index) => {
+            if (!lookup(p.id, index)) return;
+            for (const l of p.lineages) history.set(l, [...(history.get(l) ?? []), p.t]);
+        });
+    }
+    return treated;
+}
+
+function seriesLoss(p: SeriesPrediction): number {
+    return -Math.log(Math.min(1 - 1e-6, Math.max(1e-6, p.y ? p.p : 1 - p.p)));
+}
+
+// `--luck-form` (exploratory): changes to the live skill + luck term, each scored against it on treated series,
+// tuned on 2024–25 and checked on 2026. Needs luck-maps.jsonl from `cs2wp luck`; variants whose columns are missing are skipped.
+function luckFormExperiment(): void {
+    const raw = new Map<string, Record<string, number>>();
+    for (const line of fs.readFileSync(path.resolve("data/elo/luck-maps.jsonl"), "utf8").split("\n")) {
+        if (!line) continue;
+        const r = JSON.parse(line) as { match2id: string; index: number } & Record<string, number>;
+        raw.set(`${r.match2id}:${r.index}`, r);
+    }
+    const columns = new Set(Object.keys(raw.values().next().value ?? {}));
+    const lookups = new Map<string, LuckLookup>();
+    const lookupFor = (suffix: string): LuckLookup => {
+        let lookup = lookups.get(suffix);
+        if (!lookup) {
+            const rows = new Map([...raw].map(([k, r]) => [k, { xMargin: r[`xMargin${suffix}`], yHat: r[`yHat${suffix}`], reliability: r.reliability }]));
+            lookups.set(suffix, (lookup = (id, index) => rows.get(`${id.slice(id.lastIndexOf(":") + 1)}:${index}`)));
+        }
+        return lookup;
+    };
+    const skillData = JSON.parse(fs.readFileSync(path.resolve("data/elo/player-skill.json"), "utf8")) as PlayerSkill;
+    const skills = new Map<number, SkillLookup>();
+    const skillFor = (h: number) => {
+        if (!skills.has(h)) skills.set(h, makeSkillLookup(skillData, h));
+        return skills.get(h)!;
+    };
+    const runWith = (adjust: Partial<EloParams>, suffix = "Value", skill?: SkillLookup) => {
+        const p = { ...params, ...adjust };
+        return new EloEngine(p, feed.players, lookupFor(suffix), skill ?? skillFor(p.skillHalfLife)).run(feed.matches);
+    };
+
+    const none = runWith({ luckWeight: 0, skillWeight: 0 });
+    const live = runWith({});
+    const shipped = predictions.every((p, i) => p.p === live[i].p);
+    const treated = treatedSeries(none, lookupFor("Value"));
+    const year = (p: SeriesPrediction) => dayOf(p.t).slice(0, 4);
+    const isTune = (p: SeriesPrediction) => treated.has(p.id) && (year(p) === "2024" || year(p) === "2025");
+    const isCheck = (p: SeriesPrediction) => treated.has(p.id) && year(p) === "2026";
+    const meanLoss = (preds: SeriesPrediction[], keep: (p: SeriesPrediction) => boolean) => {
+        const kept = preds.filter(keep);
+        return kept.reduce((s, p) => s + seriesLoss(p), 0) / Math.max(1, kept.length);
+    };
+    const gainCi = (from: SeriesPrediction[], to: SeriesPrediction[], keep: (i: number) => boolean) => {
+        const idx = from.map((_, i) => i).filter(keep);
+        const gains = idx.map((i) => seriesLoss(from[i]) - seriesLoss(to[i]));
+        const [lo, hi] = clusterCi(gains, idx.map((i) => eventOf.get(from[i].id)!));
+        return { n: idx.length, gain: gains.reduce((s, g) => s + g, 0) / Math.max(1, gains.length), lo, hi };
+    };
+    const fmtGain = (g: { n: number; gain: number; lo: number; hi: number }) =>
+        `${g.gain >= 0 ? "+" : ""}${g.gain.toFixed(4)} (${g.lo.toFixed(4)}, ${g.hi.toFixed(4)}) on ${g.n}`;
+
+    console.log(`\nLuck form (exploratory): ${raw.size} luck maps; live run matches the shipped engine: ${shipped ? "yes" : "NO"}`);
+    console.log(`Treated series: ${none.filter(isTune).length} in 2024–25 (tune), ${none.filter(isCheck).length} in 2026 (check)`);
+    console.log(`  none  tune ${meanLoss(none, isTune).toFixed(5)}  check ${meanLoss(none, isCheck).toFixed(5)}`);
+    console.log(`  live  tune ${meanLoss(live, isTune).toFixed(5)}  check ${meanLoss(live, isCheck).toFixed(5)}`);
+
+    // Where the live gain sits, on every treated series 2024–26.
+    const isTreated = (i: number) => treated.has(none[i].id) && year(none[i]) >= "2024";
+    const newest = (p: SeriesPrediction) => Math.min(...p.mapsSinceCoreChange.map((m) => m ?? Infinity));
+    const ages: Array<[string, (p: SeriesPrediction) => boolean]> = [
+        ["under 30 maps", (p) => newest(p) < 30],
+        ["30–99 maps", (p) => newest(p) >= 30 && newest(p) < 100],
+        ["100+ maps or never", (p) => newest(p) >= 100],
+    ];
+    console.log(`\nLive gain over none by the newer side's maps since its core changed (treated 2024–26):`);
+    for (const [label, keep] of ages) console.log(`  ${label.padEnd(20)} ${fmtGain(gainCi(none, live, (i) => isTreated(i) && keep(none[i])))}`);
+    const gaps = none.filter((_, i) => isTreated(i)).map((p) => Math.abs(p.skillGap)).sort((a, b) => a - b);
+    const [q1, q2] = [gaps[Math.floor(gaps.length / 3)], gaps[Math.floor((2 * gaps.length) / 3)]];
+    console.log(`By |skill gap| tercile (cuts ${q1.toFixed(4)}, ${q2.toFixed(4)} θ):`);
+    const terciles: Array<[string, (g: number) => boolean]> = [["low", (g) => g < q1], ["mid", (g) => g >= q1 && g < q2], ["high", (g) => g >= q2]];
+    for (const [label, keep] of terciles) console.log(`  ${label.padEnd(20)} ${fmtGain(gainCi(none, live, (i) => isTreated(i) && keep(Math.abs(none[i].skillGap))))}`);
+
+    // Each family: pick on tune, report the check against live.
+    const family = (title: string, candidates: Array<{ label: string; adjust: Partial<EloParams>; suffix?: string; skill?: SkillLookup }>) => {
+        console.log(`\n${title}`);
+        let best: { label: string; preds: SeriesPrediction[]; loss: number } | undefined;
+        for (const c of candidates) {
+            const preds = runWith(c.adjust, c.suffix, c.skill);
+            const loss = meanLoss(preds, isTune);
+            console.log(`  ${c.label.padEnd(34)} tune ${loss.toFixed(5)}  check ${meanLoss(preds, isCheck).toFixed(5)}`);
+            if (!best || loss < best.loss) best = { label: c.label, preds, loss };
+        }
+        if (!best) return;
+        const tuneGain = gainCi(live, best.preds, (i) => isTune(live[i]));
+        const checkGain = gainCi(live, best.preds, (i) => isCheck(live[i]));
+        const keep = tuneGain.gain > 0 && checkGain.gain > 0;
+        console.log(`  best on tune: ${best.label}; gain over live, tune ${fmtGain(tuneGain)}, check ${fmtGain(checkGain)} → ${keep ? "KEEP" : "drop"}`);
+        return best;
+    };
+
+    // A decayed θ has a different spread, so each half-life gets the live weight in points per SD of the 2024–25 treated gap, times 0.75–1.25.
+    const sdOf = (preds: SeriesPrediction[]) => {
+        const g = preds.filter(isTune).map((p) => p.skillGap);
+        const m = g.reduce((s, x) => s + x, 0) / g.length;
+        return Math.sqrt(g.reduce((s, x) => s + (x - m) ** 2, 0) / (g.length - 1));
+    };
+    const liveSd = sdOf(live);
+    const skillCandidates = [180, 365, 730].flatMap((h) => {
+        const weight = (params.skillWeight * liveSd) / sdOf(runWith({ skillHalfLife: h }));
+        return [0.75, 1, 1.25].map((x) => ({ label: `half-life ${h}d, ${x}× live pts/SD`, adjust: { skillHalfLife: h, skillWeight: weight * x } }));
+    });
+    family("Skill θ half-life (skill term only; luck stays live)", skillCandidates);
+
+    if (columns.has("reliability")) {
+        family("Reliability-scaled luck weight", [0.6, 0.8, 1].map((w) => ({ label: `luckWeight ${w} × reliability`, adjust: { luckWeight: w, luckReliability: 1 } })));
+    } else console.log("\nReliability-scaled luck weight: skipped, luck-maps.jsonl has no `reliability` (rerun `cs2wp luck`)");
+
+    const decay = [180, 365, 730].filter((h) => columns.has(`xMarginValueH${h}`));
+    if (decay.length) family("Luck θ half-life (value variant)", decay.map((h) => ({ label: `value, θ half-life ${h}d`, adjust: {}, suffix: `ValueH${h}` })));
+    else console.log("Luck θ half-life: skipped, luck-maps.jsonl has no `xMarginValueH*` (rerun `cs2wp luck`)");
+
+    const ADJ_SKILL_PATH = path.resolve("data/elo/player-skill-adj.json");
+    if (columns.has("xMarginValueAdj") && fs.existsSync(ADJ_SKILL_PATH)) {
+        const adjSkill = makeSkillLookup(JSON.parse(fs.readFileSync(ADJ_SKILL_PATH, "utf8")) as PlayerSkill);
+        const weight = (params.skillWeight * liveSd) / sdOf(runWith({}, "Value", adjSkill));
+        family("Opponent-adjusted θ", [
+            { label: "luck only", adjust: {}, suffix: "ValueAdj" },
+            ...[0.75, 1, 1.25].flatMap((x) => [
+                { label: `skill only, ${x}× live pts/SD`, adjust: { skillWeight: weight * x }, skill: adjSkill },
+                { label: `luck + skill, ${x}× live pts/SD`, adjust: { skillWeight: weight * x }, suffix: "ValueAdj", skill: adjSkill },
+            ]),
+        ]);
+    } else console.log("Opponent-adjusted θ: skipped, no `xMarginValueAdj` or player-skill-adj.json (rerun `cs2wp luck`)");
+
+    // Phase 2: luck on a cleaner duel expectation plus new terms. θ for the skill term stays on production `p`, so
+    // its weight scales the live one directly. Today's value luck on the same grid is the control for tuning gain.
+    const phase2 = PHASE2_SUFFIXES.filter((s) => columns.has(`xMargin${s}`));
+    if (phase2.length) {
+        const grid = (suffix: string) =>
+            Array.from({ length: 10 }, (_, i) => (i + 1) / 10).flatMap((w) =>
+                [0.75, 1, 1.25].map((x) => ({ label: `luckWeight ${w.toFixed(1)}, skill ${x}× live`, adjust: { luckWeight: w, skillWeight: params.skillWeight * x }, suffix })),
+            );
+        console.log("\nLuck form, phase 2 (each variant tuned on 2024–25, checked on 2026, against live)");
+        for (const s of ["Value", ...phase2]) family(`  ${s}${s === "Value" ? " (control: today's luck on the same grid)" : ""}`, grid(s));
+    } else console.log("Luck form, phase 2: skipped, luck-maps.jsonl has no phase-2 columns (rerun `cs2wp duels --aim`, then `cs2wp luck`)");
+
+    // Phase 3: is the live luck gain luck, or the smaller updates a soft target makes? Arms are read as a share of
+    // live's luck gain over skill only on tune.
+    const skillOnly = runWith({ luckWeight: 0 });
+    const luckOnly = runWith({ skillWeight: 0 });
+    const tuneOf = (preds: SeriesPrediction[]) => meanLoss(preds, isTune);
+    const luckShare = (loss: number) => (tuneOf(skillOnly) - loss) / (tuneOf(skillOnly) - tuneOf(live));
+    const isScored = (p: SeriesPrediction) => isTune(p) || isCheck(p);
+    const meanChange = (preds: SeriesPrediction[]) => {
+        const kept = preds.filter(isScored);
+        return kept.reduce((s, p) => s + Math.abs(p.after[0] - p.ratings[0]), 0) / Math.max(1, kept.length);
+    };
+    console.log(`\nLuck form, phase 3 (base: skill only; share = arm's tune gain over skill only / live's)`);
+    console.log(`  skill only  tune ${tuneOf(skillOnly).toFixed(5)}  |Δ rating| per treated series ${meanChange(skillOnly).toFixed(2)}`);
+    console.log(`  live        tune ${tuneOf(live).toFixed(5)}  |Δ rating| ${meanChange(live).toFixed(2)}`);
+
+    const shrink = family(
+        "Shrink-only control (skill only, K × luckK on luck maps, no luck)",
+        [0.5, 0.6, 0.7, 0.8, 0.9].map((m) => ({ label: `luckK ${m}`, adjust: { luckWeight: 0, luckK: m } })),
+    );
+    for (const m of [0.5, 0.6, 0.7, 0.8, 0.9]) console.log(`    luckK ${m}: |Δ rating| ${meanChange(runWith({ luckWeight: 0, luckK: m })).toFixed(2)}`);
+    if (shrink) console.log(`  shrink-only best: ${shrink.label}, luck share ${(100 * luckShare(shrink.loss)).toFixed(0)}%`);
+
+    // σ(s · margin) on the real margin, with s the no-intercept slope of logit(yHat) on xMargin in the value rows.
+    const valueRows = [...raw.values()].filter((r) => Number.isFinite(r.xMarginValue) && Number.isFinite(r.yHatValue));
+    const logitOf = (q: number) => Math.log(Math.min(1 - 1e-6, Math.max(1e-6, q)) / (1 - Math.min(1 - 1e-6, Math.max(1e-6, q))));
+    const slope = valueRows.reduce((s, r) => s + r.xMarginValue * logitOf(r.yHatValue), 0) / valueRows.reduce((s, r) => s + r.xMarginValue ** 2, 0);
+    const marginOf = new Map(none.flatMap((p) => p.maps.map((m, i) => [`${p.id}#${i}`, m.margin] as const)));
+    const valueLookup = lookupFor("Value");
+    lookups.set("Margin", (id, index) => {
+        const margin = marginOf.get(`${id}#${index}`);
+        return valueLookup(id, index) && margin !== undefined ? { xMargin: margin, yHat: 1 / (1 + Math.exp(-slope * margin)) } : undefined;
+    });
+    const soft = runWith({}, "Margin");
+    const softGain = { tune: gainCi(live, soft, (i) => isTune(live[i])), check: gainCi(live, soft, (i) => isCheck(live[i])) };
+    console.log(`\nSoft-target control (luckWeight ${params.luckWeight}, yHat = σ(${slope.toFixed(3)} · real margin), no luck)`);
+    console.log(`  tune ${tuneOf(soft).toFixed(5)}  check ${meanLoss(soft, isCheck).toFixed(5)}  |Δ rating| ${meanChange(soft).toFixed(2)}  luck share ${(100 * luckShare(tuneOf(soft))).toFixed(0)}%`);
+    console.log(`  gain over live: tune ${fmtGain(softGain.tune)}, check ${fmtGain(softGain.check)}`);
+
+    const controlBest = Math.min(shrink?.loss ?? Infinity, tuneOf(soft));
+    for (const suffix of ["Value", "ValueSpd"].filter((s) => columns.has(`xMargin${s}`))) {
+        const best = family(
+            `Luck + K on luck maps (${suffix}, skill at live)`,
+            [1, 1.25, 1.5, 2].flatMap((m) => [0.6, 0.8, 1].map((w) => ({ label: `luckK ${m}, luckWeight ${w}`, adjust: { luckK: m, luckWeight: w }, suffix }))),
+        );
+        if (best) console.log(`  beats both controls on tune: ${best.loss < controlBest ? "yes" : "no"}; pick has luckK > 1: ${best.label.startsWith("luckK 1,") ? "no" : "yes"}`);
+    }
+
+    // Where the gain lives, split into its luck and skill parts.
+    console.log(`\nGain over none by the newer side's maps since its core changed (treated 2024–26):`);
+    for (const [label, keep] of ages) {
+        const arms = ([["live", live], ["luck only", luckOnly], ["skill only", skillOnly]] as const).map(
+            ([arm, preds]) => `${arm} ${fmtGain(gainCi(none, preds, (i) => isTreated(i) && keep(none[i])))}`,
+        );
+        console.log(`  ${label.padEnd(20)} ${arms.join("; ")}`);
+    }
+    const WINDOW = 120 * 86400;
+    const seen = new Map<number, Array<{ t: number; luck: boolean }>>();
+    const coverage = new Map<string, number>();
+    for (const p of none) {
+        const share = (l: number) => {
+            const recent = (seen.get(l) ?? []).filter((x) => x.t >= p.t - WINDOW);
+            return recent.length ? recent.filter((x) => x.luck).length / recent.length : 0;
+        };
+        coverage.set(p.id, Math.min(...p.lineages.map(share)));
+        p.maps.forEach((_, index) => {
+            const luck = valueLookup(p.id, index) !== undefined;
+            for (const l of p.lineages) {
+                if (!seen.has(l)) seen.set(l, []);
+                seen.get(l)!.push({ t: p.t, luck });
+            }
+        });
+    }
+    const shares = none.filter((_, i) => isTreated(i)).map((p) => coverage.get(p.id)!).sort((a, b) => a - b);
+    const [c1, c2] = [shares[Math.floor(shares.length / 3)], shares[Math.floor((2 * shares.length) / 3)]];
+    console.log(`By luck coverage (lower side's share of its maps in the prior 120 days with a luck row; cuts ${c1.toFixed(2)}, ${c2.toFixed(2)}):`);
+    const covBins: Array<[string, (c: number) => boolean]> = [["low", (c) => c < c1], ["mid", (c) => c >= c1 && c < c2], ["high", (c) => c >= c2]];
+    for (const [label, keep] of covBins) {
+        const arms = ([["live", live], ["luck only", luckOnly]] as const).map(
+            ([arm, preds]) => `${arm} ${fmtGain(gainCi(none, preds, (i) => isTreated(i) && keep(coverage.get(none[i].id)!)))}`,
+        );
+        console.log(`  ${label.padEnd(20)} ${arms.join("; ")}`);
+    }
+
+    // Power for the tier-2 holdout: treated series outside tier-1 LAN if every tier 1–2 map since 2023-10 had a luck row.
+    const lookup = lookupFor("Value");
+    const inScope = (p: SeriesPrediction) => p.tier <= 2 && dayOf(p.t) >= "2023-10-01";
+    const scoped = new Map(none.filter(inScope).map((p) => [p.id, p.maps.length]));
+    const wider: LuckLookup = (id, index) => lookup(id, index) ?? (index < (scoped.get(id) ?? 0) ? { xMargin: 0, yHat: 0.5 } : undefined);
+    const widerTreated = treatedSeries(none, wider);
+    const isNew = (p: SeriesPrediction) => widerTreated.has(p.id) && inScope(p) && !(p.tier === 1 && p.lan);
+    console.log(`\nWider scope, with full HLTV coverage of tier 1–2 assumed: treated series outside tier-1 LAN by year`);
+    for (const y of ["2024", "2025", "2026"]) {
+        const kept = none.filter((p) => isNew(p) && year(p) === y);
+        const t1 = kept.filter((p) => p.tier === 1).length;
+        console.log(`  ${y}: ${kept.length} (tier-1 online ${t1}, tier 2 ${kept.length - t1}); tier-1 LAN treated now ${none.filter((p) => treated.has(p.id) && year(p) === y && p.tier === 1 && p.lan).length}`);
+    }
+}
+
 function adjustmentExperiment(key: "luckWeight" | "skillWeight"): void {
     const LUCK_PATH = path.resolve("data/elo/luck-maps.jsonl");
     const SKILL_PATH = path.resolve("data/elo/player-skill.json");
     const MIN_TREATED_MAPS = 5;
-    const WINDOW = 120 * 86400;
-    const SUFFIX: Record<string, string> = { raw: "", skill: "Skill", value: "Value", full: "Full", skillonly: "SkillOnly" };
+    const SUFFIX: Record<string, string> = {
+        raw: "",
+        skill: "Skill",
+        value: "Value",
+        valueadj: "ValueAdj",
+        full: "Full",
+        skillonly: "SkillOnly",
+        ...Object.fromEntries(PHASE2_SUFFIXES.map((s) => [s.toLowerCase(), s])),
+    };
     const variant = option("luck-variant", "skill");
     if (!(variant in SUFFIX)) throw new Error(`Bad --luck-variant ${variant}`);
     const rows = new Map<string, LuckRow>();
@@ -636,24 +1030,23 @@ function adjustmentExperiment(key: "luckWeight" | "skillWeight"): void {
     const runWith = (adjust: Partial<EloParams>) =>
         new EloEngine({ ...params, luckWeight: 0, skillWeight: 0, ...adjust }, feed.players, lookup, skill).run(feed.matches);
 
-    const history = new Map<number, number[]>();
-    const treated = new Set<string>();
     const base = runWith({});
-    for (const p of base) {
-        const recent = (l: number) => (history.get(l) ?? []).filter((t) => t >= p.t - WINDOW && t < p.t).length;
-        if (p.lineages.every((l) => recent(l) >= MIN_TREATED_MAPS)) treated.add(p.id);
-        p.maps.forEach((_, index) => {
-            if (!lookup(p.id, index)) return;
-            for (const l of p.lineages) history.set(l, [...(history.get(l) ?? []), p.t]);
-        });
-    }
+    const treated = treatedSeries(base, lookup);
     const inYear = (year: string) => (p: SeriesPrediction) => treated.has(p.id) && dayOf(p.t).startsWith(year);
     const isTreatedTrain = inYear("2025");
-    const isTreatedTest = (p: SeriesPrediction) => treated.has(p.id) && isTest(p);
+    const scope = option("scope", "all");
+    if (scope !== "all" && scope !== "wide") throw new Error(`Bad --scope ${scope}`);
+    const inScope = (p: SeriesPrediction) => scope === "all" || (p.tier !== null && p.tier <= 2 && !(p.tier === 1 && p.lan));
+    const matchId = (p: SeriesPrediction) => p.id.slice(p.id.lastIndexOf(":") + 1);
+    const excludePath = option("exclude-file", "");
+    const excluded = new Set<string>(excludePath ? (JSON.parse(fs.readFileSync(path.resolve(excludePath), "utf8")) as string[]) : []);
+    const isTreatedTest = (p: SeriesPrediction) => treated.has(p.id) && isTest(p) && inScope(p) && !excluded.has(matchId(p));
+    const savePath = option("save-treated", "");
+    if (savePath) saveJson(path.resolve(savePath), `${JSON.stringify(base.filter(isTreatedTest).map(matchId).sort(), null, 1)}\n`);
 
     const fixedLabel = Object.entries(fixed).filter(([, v]) => v).map(([k, v]) => ` ${k}=${v}`).join("");
     console.log(`\n${key} experiment (luck variant ${variant}${fixedLabel}): ${rows.size} luck maps; treated series (both sides ` +
-        `${MIN_TREATED_MAPS}+ luck maps in 120 days): ${base.filter(isTreatedTrain).length} in 2025, ${base.filter(isTreatedTest).length} from ${testFrom}`);
+        `${MIN_TREATED_MAPS}+ luck maps in 120 days): ${base.filter(isTreatedTrain).length} in 2025, ${base.filter(isTreatedTest).length} from ${testFrom}${scope === "wide" ? " outside tier-1 LAN" : ""}`);
 
     const pinned = key === "skillWeight" ? option("skill-weight", "") : option("luck-weight", "");
     let grid: Array<{ w: number; label: string }>;
@@ -708,8 +1101,7 @@ function adjustmentExperiment(key: "luckWeight" | "skillWeight"): void {
     report("gate set series", (p) => gateIds.has(p.id));
     report("all series", isTest);
 
-    const loss = (p: SeriesPrediction) => -Math.log(Math.min(1 - 1e-6, Math.max(1e-6, p.y ? p.p : 1 - p.p)));
-    const gains = b.map((p, i) => loss(p) - loss(t[i]));
+    const gains = b.map((p, i) => seriesLoss(p) - seriesLoss(t[i]));
     const [lo, hi] = clusterCi(gains, b.map((p) => eventOf.get(p.id)!));
     const gain = gains.reduce((s, g) => s + g, 0) / Math.max(1, gains.length);
     const pass = tuned !== base && lo > 0;
@@ -757,41 +1149,6 @@ function adjustmentExperiment(key: "luckWeight" | "skillWeight"): void {
         console.log(`  ${labelOf.get(w)}  mse=${mean(errors.map((e) => e.se)).toFixed(4)}  gain ${g.toFixed(4)} (${((100 * g) / baseMse).toFixed(2)}%), ` +
             `90% CI (${mLo.toFixed(4)}, ${mHi.toFixed(4)})`);
     }
-}
-
-/** Logistic regression with offset logit(p) and no intercept, by Newton steps on a 1- or 2-feature design. */
-function fitOffsetLogit(rs: Array<{ offset: number; y: 0 | 1 }>, xs: number[][]): { beta: number[]; se: number[] } {
-    const invert = (m: number[][]) => {
-        const n = m.length;
-        const a = m.map((row, i) => [...row, ...row.map((_, j) => (i === j ? 1 : 0))]);
-        for (let c = 0; c < n; c++) {
-            const pivot = a.slice(c).reduce((best, row, i) => (Math.abs(row[c]) > Math.abs(a[best][c]) ? c + i : best), c);
-            [a[c], a[pivot]] = [a[pivot], a[c]];
-            const d = a[c][c];
-            a[c] = a[c].map((v) => v / d);
-            for (let r = 0; r < n; r++) if (r !== c) a[r] = a[r].map((v, j) => v - a[r][c] * a[c][j]);
-        }
-        return a.map((row) => row.slice(n));
-    };
-    const kf = xs[0]?.length ?? 0;
-    const beta = new Array<number>(kf).fill(0);
-    let H: number[][] = [];
-    for (let iter = 0; iter < 25; iter++) {
-        const g = new Array<number>(kf).fill(0);
-        H = Array.from({ length: kf }, () => new Array<number>(kf).fill(0));
-        rs.forEach((r, i) => {
-            const x = xs[i];
-            const q = 1 / (1 + Math.exp(-(r.offset + x.reduce((s, v, j) => s + v * beta[j], 0))));
-            for (let j = 0; j < kf; j++) {
-                g[j] += (r.y - q) * x[j];
-                for (let l = 0; l < kf; l++) H[j][l] += q * (1 - q) * x[j] * x[l];
-            }
-        });
-        const inv = invert(H);
-        for (let j = 0; j < kf; j++) beta[j] += inv[j].reduce((s, v, l) => s + v * g[l], 0);
-    }
-    const inv = invert(H);
-    return { beta, se: beta.map((_, j) => Math.sqrt(inv[j][j])) };
 }
 
 // `--region-residual`: on cross-region maps, does one Valve region beat its ratings against another (a closed-pool
@@ -998,7 +1355,7 @@ function regionResidual(): void {
     }
 
     // Seeding too high in a closed pool hands the excess to that pool's incumbents as the newcomer loses it.
-    const engine = new EloEngine(params, feed.players);
+    const engine = liveEngine(params, feed.players);
     engine.run(feed.matches);
     const born = engine.lineages.filter((l) => l.seed !== undefined && l.rating30 !== undefined && l.region !== null);
     const SEED_GROUPS: Array<[string, (n: number) => boolean]> = [
@@ -1142,6 +1499,8 @@ function regionWalk(): void {
             const gateIds = new Set(gateSet.map((s) => s.id));
             const g = test.filter((s) => gateIds.has(s.id));
             console.log(`  2026 gate: ${g.length}, log loss ${mean(g.map((s) => loss(baseById.get(s.id)!.p, s.y))).toFixed(4)} → ${mean(g.map((s) => loss(s.p, s.y))).toFixed(4)}`);
+            const gx = g.filter((s) => !isOceaniaInternal(baseById.get(s.id)!));
+            console.log(`  2026 gate ex-Oceania: ${gx.length}, log loss ${mean(gx.map((s) => loss(baseById.get(s.id)!.p, s.y))).toFixed(4)} → ${mean(gx.map((s) => loss(s.p, s.y))).toFixed(4)}`);
             const oce = (ss: SeriesPrediction[]) => ss.filter((s) => fine(s).includes(3));
             const gateGain = (keep: (s: SeriesPrediction) => boolean) => {
                 const ss = g.filter((s) => keep(baseById.get(s.id)!));
@@ -1193,8 +1552,12 @@ function walkForward(): void {
     for (const combo of combos) {
         const preds = run({ ...params, ...combo });
         folds.forEach(([trainYears, testYear], f) => {
-            const fitLoss = mean(preds.filter((s) => trainYears.includes(yearOf(s)) && slices[fitSlice](s)).map((s) => loss(s.p, s.y)));
-            if (fitLoss < best[f].loss) best[f] = { loss: fitLoss, combo, test: preds.filter((s) => yearOf(s) === testYear && baseById.has(s.id)) };
+            const foldLoss = mean(
+                preds
+                    .filter((s) => trainYears.includes(yearOf(s)) && slices[fitSlice](s) && (includeOceania || !isOceaniaInternal(s)))
+                    .map((s) => loss(s.p, s.y))
+            );
+            if (foldLoss < best[f].loss) best[f] = { loss: foldLoss, combo, test: preds.filter((s) => yearOf(s) === testYear && baseById.has(s.id)) };
         });
     }
     const t1Gains: number[] = [];
@@ -1217,15 +1580,15 @@ function walkForward(): void {
         t1Events.push(...t1.map((s) => eventOfId.get(s.id)!));
         if (testYear === "2026") {
             const gate = test.filter((s) => gateIds.has(s.id));
-            const gains = report("gate", gate);
-            gate2026 = mean(gains);
+            report("gate", gate);
+            gate2026 = mean(report("gate ex-Oceania", gate.filter((s) => !isOceaniaInternal(baseById.get(s.id)!))));
         }
     }
     const [lo, hi] = clusterCi(t1Gains, t1Events);
     const pass = lo > 0 && gate2026 >= -0.0002;
     console.log(
         `\nPooled tier-1 LAN gain ${mean(t1Gains).toFixed(4)} on ${t1Gains.length} series (90% CI ${lo.toFixed(4)} to ${hi.toFixed(4)}); ` +
-            `2026 gate ${gate2026.toFixed(4)} → ${pass ? "PASS" : "FAIL"}`
+            `2026 gate ex-Oceania ${gate2026.toFixed(4)} → ${pass ? "PASS" : "FAIL"}`
     );
 }
 

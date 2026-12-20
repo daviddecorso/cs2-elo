@@ -1,20 +1,10 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { CalibrationChart, type CalibrationSeries } from "../components/charts/CalibrationChart.tsx";
 import { DataTable, Row, TableBody, TableHead, Td, Th } from "../components/DataTable.tsx";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
-import {
-    Badge,
-    Card,
-    EmptyState,
-    Inset,
-    Label,
-    LoadingBar,
-    PageHeader,
-    Section,
-    StatTile,
-    Tooltip,
-} from "../components/ui.tsx";
-import type { EloCalibration, EloScore } from "../elo/types.ts";
+import { Card, EmptyState, LoadingBar, PageHeader, Section, Segmented, StatTile, Tooltip } from "../components/ui.tsx";
+import type { EloCalibration, EloCalibrationSplit, EloScore } from "../elo/types.ts";
 
 const fetchCalibration = async (): Promise<EloCalibration> => {
     const res = await fetch(`${import.meta.env.BASE_URL}data/elo/calibration.json`);
@@ -22,47 +12,117 @@ const fetchCalibration = async (): Promise<EloCalibration> => {
     return res.json();
 };
 
-const ScoreTableHead = ({ firstCol, countCol }: { firstCol: string; countCol: string }) => (
+const COIN_FLIP_LOG_LOSS = Math.LN2;
+const COIN_FLIP_BRIER = 0.25;
+
+const LogLossHeader = ({ children = "Log loss" }: { children?: React.ReactNode }) => (
+    <Tooltip content="Penalizes confident misses heavily. Lower is better; a coin flip scores 0.693.">{children}</Tooltip>
+);
+const BrierHeader = () => (
+    <Tooltip content="Mean squared error of the win probability. Lower is better; a coin flip scores 0.250.">Brier</Tooltip>
+);
+const FavoritesHeader = () => <Tooltip content="Share of series the predicted favorite won.">Favorites won</Tooltip>;
+
+const ScoreTableHead = ({ firstCol }: { firstCol: string }) => (
     <TableHead>
         <Th align="left">{firstCol}</Th>
-        <Th>{countCol}</Th>
+        <Th>Series</Th>
         <Th>
-            <Tooltip content="Binary cross-entropy loss. Heavily penalizes confident incorrect forecasts. Lower is better.">
-                Log loss
-            </Tooltip>
+            <LogLossHeader />
         </Th>
         <Th>
-            <Tooltip content="Mean squared error of probabilities. 0 is perfect prediction. Lower is better.">
-                Brier
-            </Tooltip>
+            <BrierHeader />
         </Th>
         <Th>
-            <Tooltip content="Raw percentage of favorites that won the match.">
-                Accuracy
-            </Tooltip>
+            <FavoritesHeader />
         </Th>
     </TableHead>
 );
 
-const signed = (v: number) => `${v >= 0 ? "+" : ""}${v.toFixed(4)}`;
+const pct = (v: number) => `${(v * 100).toFixed(1)}%`;
 
-const ScoreRow = ({
-    label,
-    s,
-    highlight = false,
-}: {
-    label: string;
-    s: EloScore;
-    highlight?: boolean;
-}) => (
+const ScoreRow = ({ label, s, highlight = false }: { label: string; s: EloScore; highlight?: boolean }) => (
     <Row highlighted={highlight}>
         <Td className="font-sans font-medium">{label}</Td>
         <Td align="right">{s.n.toLocaleString()}</Td>
-        <Td align="right" className="font-semibold">{s.logLoss.toFixed(4)}</Td>
+        <Td align="right" className="font-semibold">
+            {s.logLoss.toFixed(4)}
+        </Td>
         <Td align="right">{s.brier.toFixed(4)}</Td>
-        <Td align="right">{(s.accuracy * 100).toFixed(1)}%</Td>
+        <Td align="right">{pct(s.accuracy)}</Td>
     </Row>
 );
+
+type SplitKey = keyof NonNullable<EloCalibration["splits"]>;
+const SPLIT_OPTIONS: Array<{ value: SplitKey; label: string }> = [
+    { value: "year", label: "Year" },
+    { value: "tier", label: "Tier" },
+    { value: "region", label: "Region" },
+    { value: "venue", label: "LAN / online" },
+];
+
+const SplitTable = ({ rows }: { rows: EloCalibrationSplit[] }) => (
+    <DataTable>
+        <TableHead>
+            <Th align="left">Split</Th>
+            <Th>Series</Th>
+            <Th>
+                <LogLossHeader />
+            </Th>
+            <Th className="hidden sm:table-cell">
+                <BrierHeader />
+            </Th>
+            <Th className="hidden sm:table-cell">
+                <FavoritesHeader />
+            </Th>
+            <Th className="hidden md:table-cell">
+                <Tooltip content="Series where both rosters are VRS-ranked, scored for Elo and VRS on the same set.">
+                    Both VRS-ranked
+                </Tooltip>
+            </Th>
+            <Th>
+                <LogLossHeader>Elo</LogLossHeader>
+            </Th>
+            <Th>
+                <LogLossHeader>VRS</LogLossHeader>
+            </Th>
+        </TableHead>
+        <TableBody>
+            {rows.map((r) => (
+                <Row key={r.label}>
+                    <Td className="font-sans font-medium">{r.label}</Td>
+                    <Td align="right">{r.elo.n.toLocaleString()}</Td>
+                    <Td align="right" className="font-semibold">
+                        {r.elo.logLoss.toFixed(4)}
+                    </Td>
+                    <Td align="right" className="hidden sm:table-cell">
+                        {r.elo.brier.toFixed(4)}
+                    </Td>
+                    <Td align="right" className="hidden sm:table-cell">
+                        {pct(r.elo.accuracy)}
+                    </Td>
+                    <Td align="right" className="hidden md:table-cell text-muted">
+                        {r.vrs ? r.vrs.n.toLocaleString() : "–"}
+                    </Td>
+                    <Td align="right">{r.vrs ? r.vrs.elo.logLoss.toFixed(4) : "–"}</Td>
+                    <Td align="right">{r.vrs ? r.vrs.vrs.logLoss.toFixed(4) : "–"}</Td>
+                </Row>
+            ))}
+        </TableBody>
+    </DataTable>
+);
+
+const AccuracySplits = ({ splits }: { splits: NonNullable<EloCalibration["splits"]> }) => {
+    const [key, setKey] = useState<SplitKey>("year");
+    return (
+        <Section
+            title="Accuracy splits"
+            actions={<Segmented aria-label="Split by" options={SPLIT_OPTIONS} value={key} onChange={setKey} />}
+        >
+            <SplitTable rows={splits[key]} />
+        </Section>
+    );
+};
 
 export const Model = () => {
     const { data, isLoading, error } = useQuery({
@@ -70,7 +130,7 @@ export const Model = () => {
         queryFn: fetchCalibration,
     });
 
-    if (isLoading) return <LoadingBar label="Loading model validation data…" />;
+    if (isLoading) return <LoadingBar label="Loading model accuracy…" />;
     if (error || !data) {
         return (
             <EmptyState className="text-down">
@@ -79,142 +139,61 @@ export const Model = () => {
         );
     }
 
-    const gateDiff = (data.gate.vrs.logLoss - data.gate.elo.logLoss).toFixed(4);
     const hltvPoints = data.hltv?.points;
     const chartSeries: CalibrationSeries[] = [
-        { label: "Elo (all series)", color: "var(--color-accent)", shape: "circle", bins: data.bins.elo },
-        { label: "VRS (ranked pairs)", color: "var(--color-series-2)", shape: "square", bins: data.bins.vrs },
-        ...(hltvPoints
-            ? [{ label: "HLTV points (tier-1 LAN)", color: "var(--color-series-3)", bins: hltvPoints.bins }]
-            : []),
+        { label: "Elo", color: "var(--color-accent)", shape: "circle", bins: data.bins.elo },
+        { label: "VRS", color: "var(--color-series-2)", shape: "square", bins: data.bins.vrs },
+        ...(hltvPoints ? [{ label: "HLTV", color: "var(--color-series-3)", bins: hltvPoints.bins }] : []),
     ];
 
     return (
         <div className="space-y-10">
-            <PageHeader
-                title="Model Performance & Validation"
-                subtitle={`Out-of-sample backtest evaluated on series from ${data.testFrom} onwards`}
-                eyebrow="Empirical Verification"
-                actions={
-                    <Badge tone={data.gate.passed ? "up" : "down"} className="text-xs px-2.5 py-1">
-                        {data.gate.passed ? "Gate Passed: Elo beats VRS" : "Gate Failed"}
-                    </Badge>
-                }
-            />
+            <PageHeader title="Model accuracy" />
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Card className="p-4">
                     <StatTile
-                        label="Gate Series"
-                        value={data.gate.n.toLocaleString()}
-                        caption="Both rosters VRS-ranked"
+                        label="Favorites won"
+                        value={pct(data.all.accuracy)}
+                        caption={`${data.all.n.toLocaleString()} series since ${data.testFrom}`}
                     />
                 </Card>
                 <Card className="p-4">
                     <StatTile
-                        label="Log Loss Advantage"
-                        value={`+${gateDiff}`}
-                        caption="Elo vs. VRS baseline"
+                        label="Brier score"
+                        value={data.all.brier.toFixed(3)}
+                        caption={`Coin flip ${COIN_FLIP_BRIER.toFixed(3)}`}
                     />
                 </Card>
                 <Card className="p-4">
                     <StatTile
-                        label="Total 2026 Series"
-                        value={data.all.n.toLocaleString()}
-                        caption={`${data.maps.n.toLocaleString()} maps rated`}
-                    />
-                </Card>
-                <Card className="p-4">
-                    <StatTile
-                        label="Elo Match Accuracy"
-                        value={`${(data.all.accuracy * 100).toFixed(1)}%`}
-                        caption={`Brier ${(data.all.brier).toFixed(4)}`}
+                        label="Log loss"
+                        value={data.all.logLoss.toFixed(3)}
+                        caption={`Coin flip ${COIN_FLIP_LOG_LOSS.toFixed(3)}`}
                     />
                 </Card>
             </div>
 
-            <Section
-                title="Elo vs. Valve Regional Standings (VRS)"
-                subtitle={`The VRS baseline predicts series from points differences in the latest pre-match snapshot (scale: ${data.vrsScale}). Lower log loss indicates superior predictive calibration.`}
-                actions={
-                    <span className={`text-xs font-mono font-medium ${data.gate.passed ? "text-up" : "text-down"}`}>
-                        {data.gate.passed ? "✓ Gate passed" : "✕ Gate failed"}
-                    </span>
-                }
-            >
-                <DataTable>
-                    <ScoreTableHead firstCol="Evaluation slice" countCol="Series / Maps" />
-                    <TableBody>
-                        <ScoreRow label="Elo: both rosters VRS-ranked (gate test)" s={data.gate.elo} highlight />
-                        <ScoreRow label="VRS baseline: both rosters VRS-ranked" s={data.gate.vrs} />
-                        <ScoreRow label="Elo: cross-region series" s={data.crossRegion.elo} highlight />
-                        <ScoreRow label="VRS baseline: cross-region series" s={data.crossRegion.vrs} />
-                        <ScoreRow label="Elo: all 2026 series" s={data.all} />
-                        <ScoreRow label="Elo: all 2026 individual maps" s={data.maps} />
-                    </TableBody>
-                </DataTable>
-            </Section>
-
-            {data.hltv && (
-                <Section
-                    title="Elo vs. HLTV world ranking"
-                    subtitle={
-                        hltvPoints
-                            ? `Tier-1 LAN series only where both teams are ranked in HLTV's weekly table and VRS (${data.hltv.n.toLocaleString()} series through ${data.hltv.through}). HLTV points uses ${hltvPoints.link} (β=${hltvPoints.beta.toFixed(2)}); Elo − HLTV points gain: ${signed(hltvPoints.gain.mean)} (90% CI ${signed(hltvPoints.gain.lo)} to ${signed(hltvPoints.gain.hi)}). HLTV rank only β=${data.hltv.rankBeta.toFixed(2)} (Elo gain ${signed(data.hltv.gain.mean)}), VRS rank β=${data.hltv.vrsRankBeta.toFixed(2)}.`
-                            : `Tier-1 LAN series only where both teams are ranked in HLTV's weekly table and VRS (${data.hltv.n.toLocaleString()} series through ${data.hltv.through}). HLTV is rank only (β=${data.hltv.rankBeta.toFixed(2)}); VRS rank is shown alongside (β=${data.hltv.vrsRankBeta.toFixed(2)}). Elo − HLTV log-loss gain: ${signed(data.hltv.gain.mean)} (90% CI ${signed(data.hltv.gain.lo)} to ${signed(data.hltv.gain.hi)}).`
-                    }
-                >
-                    <DataTable>
-                        <ScoreTableHead firstCol="Model" countCol="Series" />
-                        <TableBody>
-                            <ScoreRow label="Elo" s={data.hltv.elo} highlight />
-                            {hltvPoints && <ScoreRow label="HLTV world ranking (points)" s={hltvPoints.score} />}
-                            <ScoreRow label="HLTV world ranking (rank only)" s={data.hltv.hltv} />
-                            <ScoreRow label="VRS baseline (points)" s={data.hltv.vrs} />
-                            <ScoreRow label="VRS baseline (rank only)" s={data.hltv.vrsRank} />
-                        </TableBody>
-                    </DataTable>
-                    <div className="text-xs text-muted">
-                        World rankings sourced from{" "}
-                        <a
-                            href="https://www.hltv.org/ranking/teams"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="underline hover:text-fg transition-colors"
-                        >
-                            HLTV.org
-                        </a>
-                        .
-                    </div>
-                </Section>
-            )}
-
             <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-8 items-start">
-                <Section
-                    title="Calibration Curves"
-                    subtitle="Forecasts folded onto the favorite and binned by predicted win rate. Points on the diagonal represent perfect probabilistic calibration."
-                >
+                <Section title="Calibration">
                     <Card className="p-4">
                         <CalibrationChart series={chartSeries} />
                     </Card>
                 </Section>
 
-                <Section
-                    title="Calibration Bins Breakdown"
-                    subtitle="Favorite win rates by predicted probability band. Bins with sample size under 20 are omitted."
-                >
+                <Section title="Calibration by band">
                     <DataTable className="[&_th]:px-2 [&_td]:px-2">
                         <TableHead>
-                            <Th align="left">Favorite Band</Th>
-                            <Th>Elo Pred.</Th>
-                            <Th>Elo Won</Th>
-                            <Th>Elo N</Th>
-                            <Th>VRS Won</Th>
-                            <Th>VRS N</Th>
+                            <Th align="left">Favorite band</Th>
+                            <Th>Elo pred.</Th>
+                            <Th>Elo won</Th>
+                            <Th>Elo n</Th>
+                            <Th>VRS won</Th>
+                            <Th>VRS n</Th>
                             {hltvPoints && (
                                 <>
-                                    <Th>HLTV Won</Th>
-                                    <Th>HLTV N</Th>
+                                    <Th>HLTV won</Th>
+                                    <Th>HLTV n</Th>
                                 </>
                             )}
                         </TableHead>
@@ -227,22 +206,20 @@ export const Model = () => {
                                         <Td className="font-mono text-muted">
                                             {(eb.lo * 100).toFixed(0)}%–{(eb.hi * 100).toFixed(0)}%
                                         </Td>
-                                        <Td align="right">{(eb.predicted * 100).toFixed(1)}%</Td>
+                                        <Td align="right">{pct(eb.predicted)}</Td>
                                         <Td align="right" className="font-semibold text-fg">
-                                            {(eb.actual * 100).toFixed(1)}%
+                                            {pct(eb.actual)}
                                         </Td>
-                                        <Td align="right" className="text-muted">{eb.n.toLocaleString()}</Td>
-                                        <Td align="right">
-                                            {vb && vb.n > 0 ? `${(vb.actual * 100).toFixed(1)}%` : "–"}
+                                        <Td align="right" className="text-muted">
+                                            {eb.n.toLocaleString()}
                                         </Td>
+                                        <Td align="right">{vb && vb.n > 0 ? pct(vb.actual) : "–"}</Td>
                                         <Td align="right" className="text-muted">
                                             {vb && vb.n > 0 ? vb.n.toLocaleString() : "–"}
                                         </Td>
                                         {hltvPoints && (
                                             <>
-                                                <Td align="right">
-                                                    {hb && hb.n >= 20 ? `${(hb.actual * 100).toFixed(1)}%` : "–"}
-                                                </Td>
+                                                <Td align="right">{hb && hb.n >= 20 ? pct(hb.actual) : "–"}</Td>
                                                 <Td align="right" className="text-muted">
                                                     {hb && hb.n >= 20 ? hb.n.toLocaleString() : "–"}
                                                 </Td>
@@ -256,33 +233,42 @@ export const Model = () => {
                 </Section>
             </div>
 
-            <Section
-                title="Model Parameters & Architecture"
-                subtitle="Parameters tuned via coordinate descent on 2025 series (20,921 series) and validated out-of-sample on 2026 matches."
-            >
-                <Inset className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 text-xs font-mono">
-                    <div className="space-y-1">
-                        <Label>Base K-Factor</Label>
-                        <div className="text-sm font-semibold text-fg">12 per map</div>
-                        <div className="text-muted">Scaled by round margin and provisional boost</div>
-                    </div>
-                    <div className="space-y-1">
-                        <Label>Series Softening</Label>
-                        <div className="text-sm font-semibold text-fg">0.8 exponent</div>
-                        <div className="text-muted">Accounts for intra-series map correlation in Bo3/Bo5</div>
-                    </div>
-                    <div className="space-y-1">
-                        <Label>Round Margin Weight</Label>
-                        <div className="text-sm font-semibold text-fg">0.75 (log margin)</div>
-                        <div className="text-muted">Overtime wins fixed at 1-round effective margin</div>
-                    </div>
-                    <div className="space-y-1">
-                        <Label>VRS Baseline Scale</Label>
-                        <div className="text-sm font-semibold text-fg">880 points</div>
-                        <div className="text-muted">Fitted logistic scale for 10:1 win probability odds</div>
-                    </div>
-                </Inset>
+            <Section title="Elo vs. VRS" subtitle="Lower log loss is better.">
+                <DataTable>
+                    <ScoreTableHead firstCol="Model" />
+                    <TableBody>
+                        <ScoreRow label="Elo" s={data.gate.elo} highlight />
+                        <ScoreRow label="VRS" s={data.gate.vrs} />
+                    </TableBody>
+                </DataTable>
             </Section>
+
+            {data.hltv && (
+                <Section title="Elo vs. HLTV">
+                    <DataTable>
+                        <ScoreTableHead firstCol="Model" />
+                        <TableBody>
+                            <ScoreRow label="Elo" s={data.hltv.elo} highlight />
+                            <ScoreRow label="HLTV" s={hltvPoints ? hltvPoints.score : data.hltv.hltv} />
+                            <ScoreRow label="VRS" s={data.hltv.vrs} />
+                        </TableBody>
+                    </DataTable>
+                    <div className="text-xs text-muted">
+                        World rankings from{" "}
+                        <a
+                            href="https://www.hltv.org/ranking/teams"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline hover:text-fg transition-colors"
+                        >
+                            HLTV.org
+                        </a>
+                        .
+                    </div>
+                </Section>
+            )}
+
+            {data.splits && <AccuracySplits splits={data.splits} />}
 
             <LiquipediaCredit what="Match, map, and roster data" />
         </div>

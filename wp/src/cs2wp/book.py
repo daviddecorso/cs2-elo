@@ -25,7 +25,7 @@ def file_version(name: str, rel: str, root: Path) -> str:
 def economy_patches(path: Path = PATCHES) -> list[str]:
     if not path.exists():
         return []
-    return sorted(p["date"] for p in json.loads(path.read_text())["patches"] if p.get("type") == "economy")
+    return sorted(p["date"] for p in json.loads(path.read_text(encoding="utf-8"))["patches"] if p.get("type") == "economy")
 
 
 def recal_on(day: str, patches: list[str]) -> bool:
@@ -62,7 +62,7 @@ class ModelBook:
         if not path.exists():
             raise SystemExit(f"{path} is missing; run `cs2wp walk-forward --model {name}` and "
                              f"`cs2wp cross-fit --model {name}` first")
-        self.index = json.loads(path.read_text())
+        self.index = json.loads(path.read_text(encoding="utf-8"))
         self.patches = economy_patches()
         self._models: dict[str, object] = {}
         self._shifts: dict[str, float] = {}

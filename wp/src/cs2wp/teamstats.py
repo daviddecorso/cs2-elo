@@ -549,7 +549,7 @@ def export_public(est: pl.DataFrame, side_est: pl.DataFrame, res: dict, side: di
         "teams": sorted(records.values(), key=lambda r: -r["rounds"]),
     }
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "team-stats.json").write_text(json.dumps(payload, indent=1) + "\n")
+    (out_dir / "team-stats.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {len(records)} stints to {out_dir / 'team-stats.json'}")
     return 0
 
@@ -580,7 +580,7 @@ def build(min_rounds: int = ds.MIN_TEAM_ROUNDS, resamples: int = tf.DEFAULT_RESA
     side_est.write_parquet(TEAM_SIDE_RATINGS)
     lines = report_lines(rounds, info, maps, res, side, est, side_est, g, min_rounds)
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
-    (WAR_REPORTS / "team-stats.md").write_text("\n".join(lines) + "\n")
+    (WAR_REPORTS / "team-stats.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print(f"\nwrote {TEAM_ROUNDS}, {TEAM_STAT_MAPS}, {TEAM_STATS}, {TEAM_SIDE_RATINGS}")
     return export_public(est, side_est, res, side, g, min_rounds) if publish else 0

@@ -352,7 +352,7 @@ def build(use_subpositions: bool = True, write_sub_copy: bool = False, blend: bo
     stamp = dt.date.fromtimestamp((CREDITS / "neutral-base.parquet").stat().st_mtime).isoformat()
     lines = report(rows, cells, ks, stamp)
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
-    out_report.write_text("\n".join(lines) + "\n")
+    out_report.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print(f"\nwrote {out_baselines} ({cells.height} cells) and {out_rounds} ({rows.height} player-map-sides)")
     return 0

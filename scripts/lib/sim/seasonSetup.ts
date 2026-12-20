@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { Region, Roster, Standings } from "../../../src/vrs/types.ts";
-import { EloEngine } from "../elo/engine.ts";
+import { liveEngine } from "../elo/adjustments.ts";
 import { loadFeed } from "../elo/history.ts";
 import type { RawRow } from "../elo/normalize.ts";
 import { DEFAULT_PARAMS } from "../elo/params.ts";
@@ -156,7 +156,7 @@ export const loadSeasonSetup = ({
     const cutoff = hindcast ? Date.parse(`${hindcastAsOf}T23:59:59Z`) / 1000 : Infinity;
     const feed = loadFeed();
     const feedMatches = feed.matches.filter((m) => m.t <= cutoff);
-    const engine = new EloEngine(DEFAULT_PARAMS, feed.players);
+    const engine = liveEngine(DEFAULT_PARAMS, feed.players);
     const predictions = engine.run(feedMatches);
     const lastT = feedMatches.at(-1)!.t;
     const asOf = dayOf(lastT);
@@ -335,7 +335,14 @@ export const loadSeasonSetup = ({
             const team = teamOfRoster(r);
             if (!team || seen.has(team)) continue;
             seen.add(team);
-            out.push({ team, globalRank: r.globalRank, regionalRank: r.regionalRank, region: r.region, subregion: r.region === "Americas" ? subregionOf(team) : null });
+            out.push({
+                team,
+                globalRank: r.globalRank,
+                regionalRank: r.regionalRank,
+                region: r.region,
+                subregion: r.region === "Americas" ? subregionOf(team) : null,
+                points: r.points,
+            });
         }
         return out;
     };
@@ -676,13 +683,16 @@ export const loadSeasonSetup = ({
         const team = teamOfRoster(r);
         const lineup = team ? lineups.get(resolveTeamId(team)) : undefined;
         if (!team || !lineup || r.globalRank === null) return null;
+        const latestPublishedMonth = publishedDates.at(-1)?.slice(0, 7) ?? "";
         // Without a known rule an open slot is an assumed invitation: only where it would plausibly be given, and the rules allow it.
         const canEnter = (e: SeasonEvent) => {
             const model = models.get(e.config.slug);
             if (e.field.invites || !model) return true;
-            if (isLowerTier(e.field) && r.globalRank! <= LOWER_TIER_TOP_RANK) return false;
+            const future = e.config.startDate > asOf && (e.listMonth === null || e.listMonth > latestPublishedMonth);
+            if (isLowerTier(e.field) && r.globalRank! <= (future ? 7 : LOWER_TIER_TOP_RANK)) return false;
             if (model.region && model.sameRegion !== null && model.region !== r.region && 1 - model.sameRegion < MIN_CROSS_REGION) return false;
-            return welcomes(model.open, bandOf(r.globalRank));
+            const band = bandOf(r.globalRank);
+            return welcomes(model.open, future ? Math.max(0, band - 1) : band);
         };
         const optimizerTeam: OptimizerTeam = {
             team,
@@ -690,6 +700,7 @@ export const loadSeasonSetup = ({
             rosterKey: r.rosterKey,
             teamName: r.teamName,
             region: r.region,
+            subregion: r.region === "Americas" ? subregionOf(team) : null,
             playerIds: lineup.players.map((p) => String(p.playerId)),
             nicks: lineup.players.map((p) => p.nick),
             ...teamUniverse(events, team, asOf, volume, canEnter),

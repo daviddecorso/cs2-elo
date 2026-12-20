@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import { Suspense, lazy, useMemo } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { DataTable, Row, TableBody, TableHead, Td, Th } from "../components/DataTable.tsx";
@@ -26,8 +26,13 @@ import {
 import { getRosterKey } from "../vrs/types.ts";
 import type { EloGameLog, EloRoster } from "../elo/types.ts";
 import { TeamLink } from "../components/TeamLink.tsx";
+import { RosterPlayers } from "../components/RosterPlayers.tsx";
+import { VrsRosterDetails } from "../components/VrsRosterDetails.tsx";
+import { matchEloRoster, standingsQuery } from "../data/standings.ts";
 import type { EventIndexEntry, EventOdds, InviteIndexEntry, InviteOdds, InviteOddsRoster, SeasonIndex } from "../sim/types.ts";
 import type { WarPlayer } from "../war/types.ts";
+
+const TeamProtocols = lazy(() => import("../components/protocols/TeamProtocols.tsx"));
 
 
 const signed = (n: number, digits = 0) => (n > 0 ? `+${n.toFixed(digits)}` : n.toFixed(digits));
@@ -39,14 +44,7 @@ const RosterCard = ({ roster }: { roster: EloRoster }) => {
             <div className="space-y-1">
                 <Label>Roster</Label>
                 <div className="font-sans text-fg whitespace-normal">
-                    {roster.players.map((p, i) => (
-                        <React.Fragment key={p.page}>
-                            {i > 0 && ", "}
-                            <a href={liquipediaUrl(p.page)} target="_blank" rel="noopener noreferrer" className="hover:text-accent hover:underline">
-                                {p.nick}
-                            </a>
-                        </React.Fragment>
-                    ))}
+                    <RosterPlayers players={roster.players} />
                 </div>
                 <dl className="space-y-0.5 pt-1">
                     <DataRow label="Elo rank">
@@ -373,6 +371,17 @@ export const TeamPage = () => {
         })),
     });
 
+    const liveStandings = useQuery(standingsQuery("live"));
+    const publishedStandings = useQuery(standingsQuery("latest"));
+    const standings = liveStandings.data ?? publishedStandings.data;
+    const vrsRosters = useMemo(
+        () =>
+            (standings?.rosters ?? []).filter(
+                (v) => (matchEloRoster(v, elo.data?.rosters ?? [])?.team ?? v.teamName) === team
+            ),
+        [standings, elo.data, team]
+    );
+
     const rosters = useMemo(() => (elo.data?.rosters ?? []).filter((r) => r.team === team), [elo.data, team]);
     const rosterKeys = useMemo(() => new Set(rosters.map((r) => getRosterKey(r.players.map((p) => p.nick)))), [rosters]);
     const duelRows = useMemo(() => (duels.data?.teams ?? []).filter((t) => t.lp_team === team), [duels.data, team]);
@@ -422,19 +431,11 @@ export const TeamPage = () => {
                         <a href={liquipediaUrl(team)} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
                             Liquipedia
                         </a>
-                        {hasSchedule && (
+                        {(hasSchedule || hasPlan) && (
                             <>
                                 {" / "}
-                                <Link to={`/vrs-sim?view=schedules&team=${encodeURIComponent(team.replace(/ /g, "_"))}`} className="text-accent hover:underline">
-                                    LAN schedule planner
-                                </Link>
-                            </>
-                        )}
-                        {hasPlan && (
-                            <>
-                                {" / "}
-                                <Link to={`/vrs-sim?view=plan&team=${encodeURIComponent(team.replace(/ /g, "_"))}`} className="text-accent hover:underline">
-                                    Major invite plan
+                                <Link to={`/vrs-sim?view=teams&team=${encodeURIComponent(team.replace(/ /g, "_"))}`} className="text-accent hover:underline">
+                                    Season schedules
                                 </Link>
                             </>
                         )}
@@ -453,6 +454,24 @@ export const TeamPage = () => {
                         ))}
                     </div>
                     <LiquipediaCredit what="Match, roster, map and team logo data" />
+                </Section>
+            )}
+
+            {standings && vrsRosters.length > 0 && (
+                <Section
+                    title="Valve Regional Standings"
+                    actions={
+                        <Link to="/vrs" className="text-xs font-mono text-accent hover:underline">
+                            {standings.asOf ? `Live as of ${standings.asOf}` : `Snapshot ${standings.snapshotDate}`}
+                        </Link>
+                    }
+                >
+                    <div className="space-y-3">
+                        {vrsRosters.map((v) => (
+                            <VrsRosterDetails key={v.rosterKey} roster={v} />
+                        ))}
+                    </div>
+                    <LiquipediaCredit what="Standings and roster data" />
                 </Section>
             )}
 
@@ -483,6 +502,10 @@ export const TeamPage = () => {
                     </div>
                 </Section>
             )}
+
+            <Suspense fallback={null}>
+                <TeamProtocols team={team} />
+            </Suspense>
 
             <PlayersSection players={players} />
         </div>

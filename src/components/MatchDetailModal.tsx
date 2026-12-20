@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import type { MatchSide, ScheduledMatch } from "../elo/types.ts";
 import { useEventPages } from "../hooks/useEventPages.ts";
@@ -8,6 +8,7 @@ import { teamPath } from "../utils/teams.ts";
 import { DataTable, ProbabilityBar, Row, TableBody, TableHead, Td, Th } from "./DataTable.tsx";
 import { LiquipediaCredit } from "./LiquipediaCredit.tsx";
 import { ProbBar } from "./ProbBar.tsx";
+import { RosterPlayers } from "./RosterPlayers.tsx";
 import { TeamLogo } from "./TeamLogo.tsx";
 import { Badge, Inset, Label, Modal } from "./ui.tsx";
 import { VetoForecast } from "./VetoForecast.tsx";
@@ -305,21 +306,7 @@ export const MatchDetailModal = ({ match, onClose, onPrev, onNext }: MatchDetail
                             <div key={side.team} className="space-y-1">
                                 <Label>{side.team}</Label>
                                 <div className="text-fg">
-                                    {side.players && side.players.length > 0
-                                        ? side.players.map((p, i) => (
-                                              <React.Fragment key={p.page}>
-                                                  {i > 0 && ", "}
-                                                  <a
-                                                      href={liquipediaUrl(p.page)}
-                                                      target="_blank"
-                                                      rel="noopener noreferrer"
-                                                      className="hover:text-accent hover:underline"
-                                                  >
-                                                      {p.nick}
-                                                  </a>
-                                              </React.Fragment>
-                                          ))
-                                        : "—"}
+                                    {side.players && side.players.length > 0 ? <RosterPlayers players={side.players} /> : "—"}
                                 </div>
                             </div>
                         ))}

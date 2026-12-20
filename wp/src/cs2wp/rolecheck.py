@@ -88,6 +88,6 @@ def report(roles: pl.DataFrame, positions: pl.DataFrame, labels: pl.DataFrame) -
 def build() -> int:
     lines = report(pl.read_parquet(T_ROLES), pl.read_parquet(CT_POSITIONS), load_labels())
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
-    (WAR_REPORTS / "role-validation.md").write_text("\n".join(lines) + "\n")
+    (WAR_REPORTS / "role-validation.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     return 0

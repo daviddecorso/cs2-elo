@@ -7,7 +7,11 @@ const { n, seed, focal, exactRuns } = workerData as { n: number; seed: number; f
 const setup = loadSeasonSetup({ n, seed, focal });
 const shard = createPlanShard(setup, focalOptions(setup), new Set(exactRuns));
 
-type Request = { kind: "play"; runs: number[] } | { kind: "score"; k: number; schedules: number[][]; runs: number[] } | { kind: "exact"; k: number; jobs: ExactJob[] };
+type Request =
+    | { kind: "play"; runs: number[] }
+    | { kind: "score"; k: number; schedules: number[][]; runs: number[] }
+    | { kind: "branches"; k: number; schedules: number[][]; runs: number[] }
+    | { kind: "exact"; k: number; jobs: ExactJob[] };
 
 parentPort!.on("message", (msg: Request) => {
     try {
@@ -16,6 +20,8 @@ parentPort!.on("message", (msg: Request) => {
             parentPort!.postMessage({ kind: "done", result: played });
         } else if (msg.kind === "score") {
             parentPort!.postMessage({ kind: "done", result: shard.score(msg.k, msg.schedules, msg.runs) });
+        } else if (msg.kind === "branches") {
+            parentPort!.postMessage({ kind: "done", result: shard.branches(msg.k, msg.schedules, msg.runs) });
         } else {
             parentPort!.postMessage({ kind: "done", result: shard.exact(msg.k, msg.jobs) });
         }

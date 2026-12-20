@@ -28,7 +28,7 @@ class AmbiguousIGL(Exception):
 
 
 def load_table(path: Path = IGL_TABLE) -> dict[str, list[dict]]:
-    table = json.loads(path.read_text())
+    table = json.loads(path.read_text(encoding="utf-8"))
     for team, stints in table.items():
         if not isinstance(stints, list):
             raise ValueError(f"{team}: stints must be a list")
@@ -55,11 +55,11 @@ def local_liquipedia_signals(squads_path: Path = RAW_SQUADS, players_path: Path 
     """Reads `data/raw/` without API calls; returns empty sets if the gitignored raw store is absent."""
     captains: set[tuple[str, str]] = set()
     if squads_path.exists():
-        rows = json.loads(squads_path.read_text()).get("rows", [])
+        rows = json.loads(squads_path.read_text(encoding="utf-8")).get("rows", [])
         captains = {(r["pagename"].replace("_", " "), r["link"]) for r in rows if r.get("role") == "Captain"}
     player_igls: set[str] = set()
     if players_path.exists():
-        for p in json.loads(players_path.read_text()):
+        for p in json.loads(players_path.read_text(encoding="utf-8")):
             ed = p.get("extradata")
             roles = list((ed.get("roles") or {}).values()) if isinstance(ed, dict) and isinstance(ed.get("roles"), dict) else []
             if any(str(v).lower() == "igl" for v in roles):
@@ -184,7 +184,7 @@ def build() -> int:
     igls.write_parquet(IGLS)
     lines = report(rr, igls, captains, player_igls)
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
-    (WAR_REPORTS / "igls.md").write_text("\n".join(lines) + "\n")
+    (WAR_REPORTS / "igls.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print(f"\nwrote {IGLS} ({igls.height:,} player-maps)")
     return 0

@@ -47,9 +47,10 @@ Decision: HLTV has no API for demos, and its terms don't allow automated access.
 - **A challenge stops the run.** It never retries or works around the challenge. Run `login` again.
 - **Slow.** At least 15 s plus up to 10 s of jitter between requests, one download at a time, and `--max-pages` per run (default 30). An event costs one match page and one download per series.
 - **Every match page is cached** in `data/demos/hltv-cache/`, so reruns don't refetch it. The cache is the only copy of pages that cost requests, so `run` and `auto` back it up to R2 at the end, gzipped (about 120 KB a page). `cs2demos cache --restore` brings back whatever is missing locally.
+  - A page without HLTV's `<footer>` counts as a server error: it's not cached, and a cached one is refetched. A proxy 502 mid-load still leaves the browser a parseable partial page. FURIA vs NiP (YaLLa Compass 2024) was cut inside the first lineup, so its series table had one team.
 - **Liquipedia supplies the HLTV match ID** (`links.hltv`).
   - The hot store has it on every row.
-  - The archive (`data/raw/archive/`) was fetched without `links`. `npm run backfill-hltv-links` fills that gap once, with one links-only `/match` query for tier-1 offline matches from 2025-01 to the hot store's start (2 requests). It writes the committed `data/demos/hltv-links.json`. On 2026-10-22 it linked 919/919 series, so every tier-1 LAN map since 2025 has an ID.
+  - The archive (`data/raw/archive/`) was fetched without `links`. `npm run backfill-hltv-links` fills that gap once, with one links-only `/match` query for tier-1 offline matches from 2025-01 to the hot store's start (2 requests). It writes the committed `data/demos/hltv-links.json`. On 2026-10-22 it linked 919/919 series, so every tier-1 LAN map since 2025 has an ID. `--wide` queries tier 1 and 2, LAN and online, for `auto --wide`.
 - **Fallback for a series without a link:** HLTV's results for its day, then the days either side (`/results?startDate=D&endDate=D`, 1–3 pages per day, cached once the day is two days old).
   - It picks the one result where both team names match the opponent's name, short name or page (case and punctuation ignored, a leading "Team" dropped) and the score matches. The score is maps won, or rounds for a Bo1.
   - Zero or several candidates skip the series.
@@ -67,7 +68,7 @@ Local, gitignored, under `data/demos/`:
 | `hltv-cache/` | HLTV match pages (`match-*.html`), weekly rankings (`ranking-*.html`) and per-day results. |
 | `hltv/{veto,series}/<hltvMatchId>.parquet` | Tables from the match page (see Match page data). |
 | `hltv/ranks.jsonl` | Pre-match HLTV ranks exported from `series/` for the Elo backtest. |
-| `lp/lan-series.json` | Recent tier-1 LAN rows from the nightly CI artifact. |
+| `lp/lan-series.json` | Recent tier-1 and tier-2 rows from the nightly CI artifact. |
 | `manifest.json` | Mirror of the R2 manifest. |
 
 Committed:
@@ -118,7 +119,7 @@ Displaying any of this on the site needs Liquipedia attribution beside it, becau
 
 ## Round rebuild
 
-`rounds.py`. demoparser2 reads each team's clan name and `team_rounds_total` 32 ticks after every round end in awpy's `rounds`. The rule: **a round end with total score T replaces everything from round T on.**
+`rounds.py`. demoparser2 reads each team's clan name and `team_rounds_total` 32 ticks after every round end in awpy's `rounds`. A server hitch can skip that exact tick, which used to drop the round silently and fail the rebuild with a score jump of 2. The read now falls back through +16, +48, +8, +64, +1 and +0 ticks. This fixed MongolZ vs Astralis map 1 and MongolZ vs NiP map 3 (YaLLa Compass 2024). The rule: **a round end with total score T replaces everything from round T on.**
 
 - Warmup and knife rounds drop out, because the real round 1 has T = 1.
 - Backup restores and replayed rounds drop out the same way.
@@ -135,6 +136,10 @@ Each kept round must add exactly one round to exactly one team.
 - awpy drops every round before the last `begin_new_match`. When a part ends on one (a match restart at the cut-over), awpy finds no rounds in it. That part's rounds are then rebuilt from demoparser2's raw round events, mapped to awpy's columns and reason codes, and the manifest notes it. The event tables aren't affected. This happened on map 2 of Aurora vs 9z and G2 vs NAVI (ESL Pro League S24).
 - 2023 CS2 builds give `round_end`'s `winner` as a team number (2 = T, 3 = CT) and its `reason` as awpy's numeric code, so that rebuild read no rounds from them. Both forms are accepted since 2026-11-15, found on Vitality vs BetBoom (IEM Sydney 2023, Mirage), whose part 1 ends on a restart at 3–0. Maps parsed before the fix are unaffected; no parser version bump.
 - awpy can also lose every round before a backup restore. Its table then starts at the restored round (a `still_in_progress` stub), and the rebuild fails with a score jump. When that happens, the rebuild is retried from the raw round events, and the manifest notes it. Each event round starts at the latest `round_start` before its end, so a match restart or a restore replaces the attempts before it. This happened on map 3 of G2 vs BIG (FISSURE Playground 3), restored during round 13.
+- Some recordings cap a packet's payload at exactly 750,000 bytes, cutting its last message in half. awpy fails with "packet message at bit N ... unexpected end of data" (N ≈ 6,000,000), and demoparser2 fails too. `demofile.py` rewrites the work copy with every packet of at least N bits trimmed before its half-written message, stored uncompressed, with the header's file-info offsets shifted. The manifest notes it. When the overflow was only `svc_UserCmds` spam the map parses and validates: MongolZ vs NiP map 2 (YaLLa Compass 2024). When entity updates were lost past the cap, awpy then fails on a bad entity index and the map stays quarantined: NiP vs Sashi (same event), with five capped packets.
+- A restarted server can bring the teams back under each other's clan names. Each later part's teams are renamed after part 1's team with most of the same players, and the manifest notes it. MongolZ vs Astralis map 1 (YaLLa Compass 2024) came back 7–13 under swapped names after part 1 ended 13–7.
+- A restarted server can also leave both clan names empty. Each unnamed side is then named after the part 1 team that most of its players were on at the score read, and so is each unnamed roster row. FURIA vs BIG map 1 (YaLLa Compass 2024) read as `team3`/`team2` from round 6 on.
+- A round played between two recordings is lost. Sashi vs MongolZ map 1 (YaLLa Compass 2024) has part 1 ending 8–7 and part 2 starting 8–8, so it stays quarantined. HLTV's archive for MongolZ vs Astralis map 2 holds only the first 6,866 ticks, with no rounds.
 
 Halves are 12 rounds each in regulation and 3 in overtime.
 
@@ -169,15 +174,17 @@ awpy, demoparser2 and polars are pinned exactly in `demos/pyproject.toml`. After
 2. `cs2demos reparse --event <page> --all` for events whose raw demos are still on disk (under the retention cap).
 3. Everything else needs a fresh download. `auto` does this on its own, because a map counts as done only at the current parser version.
 
-The parser version also carries `SCHEMA_VERSION` from `parse.py` (`awpy3.1.1-dp0.42.0-s2`). Bump it whenever the stored columns change. Schema 2 (2026-10-22) added the utility counts, `is_defusing` and `equipment_value_round_start` to `ticks` for the win-probability model. Thunderpick 2026 was reparsed from raw demos on disk. The `-s1` tree stays in R2 next to it.
+The parser version also carries `SCHEMA_VERSION` from `parse.py` (`awpy3.1.1-dp0.42.0-s2`). Bump it whenever the stored columns change. The `dp` part is `DEMOPARSER_OUTPUT_VERSION`, not the installed demoparser2: a version bump requeues every stored map for HLTV downloads, so a demoparser2 upgrade that only reads new game builds leaves it alone. demoparser2 0.42.0 fails every `parse_event` on patch 14200 demos (November 2026) with `EntityNotFound`, `IllegalPathOp` or `ClassNotFound`; 0.42.2 reads them and gives identical tables on an older demo (Legacy vs ProDigy, Cobblestone), so it runs under the `dp0.42.0` label. Schema 2 (2026-10-22) added the utility counts, `is_defusing` and `equipment_value_round_start` to `ticks` for the win-probability model. Thunderpick 2026 was reparsed from raw demos on disk. The `-s1` tree stays in R2 next to it.
 
 ## Scheduling and backfill
 
-`cs2demos auto` is the scheduled entry point. Its scope is every tier-1 (`liquipediatier` 1) offline event since 2025-01-01, grouped by parent page: 38 events, 1,360 series and 3,043 maps as of 2026-10-22. Once those were done, the scope was extended back to 2024-01-01 (`AUTO_SINCE`): another 19 events and 684 series, 682 of them already linked in `hltv-links.json`. Ordering newest first keeps 2024 behind any newer event. `status` and `match-pages` still start at 2025. Each run:
+`cs2demos auto` is the scheduled entry point. Its scope is every tier-1 (`liquipediatier` 1) offline event since 2025-01-01, grouped by parent page: 38 events, 1,360 series and 3,043 maps as of 2026-10-22. Once those were done, the scope was extended back to 2024-01-01 (`AUTO_SINCE`): another 19 events and 684 series, 682 of them already linked in `hltv-links.json`. On 2026-11-26 it moved back to 2023-10-01, adding the 4 Q4 2023 events (about 72 series) that the registered 2024 Elo test needs as history ([roadmap.md](roadmap.md)). Ordering newest first keeps 2024 behind any newer event. `status` and `match-pages` still start at 2025.
+
+`auto --wide` adds tier-1 online and tier-2 events, LAN or online, from the same start (`liquipedia.in_scope`). That's 8,437 maps in all, 4,805 of them already parsed, as of 2026-11-27. These maps feed the tier-2 Elo holdout, registered 2026-11-27 ([elo-experiments.md](elo-experiments.md)). Its wide `luck-live.jsonl` and `player-skill.json` aren't committed until the result is read. wp fits and publishes on tier-1 LAN only: `catalog()` drops the other maps unless asked for them with `wide=True`. `status --wide` counts the wide scope. The archive has no HLTV links for these rows, so run `npm run backfill-hltv-links -- --wide --from 2023-10-01` once before the first `--wide` run. Each run:
 
 1. Takes a lock (`data/demos/auto.lock`). A second run exits.
-2. Pulls the `lan-series` artifact from the latest successful `Update data` run on main with `gh`. CI's `export-lan-series` step writes it from `data/raw/matches.json`: tier-1 offline rows from the last 30 days, with no extra API calls. This machine has no fresh `data/raw/`, so new events reach it this way. If the pull fails, it uses the copy on disk.
-3. Orders events newest first, dropping events with every map parsed at the current parser version. A just-finished event goes ahead of the backfill.
+2. Pulls the `lan-series` artifact from the latest successful `Update data` run on main with `gh`. CI's `export-lan-series` step writes it from `data/raw/matches.json`: tier-1 and tier-2 rows from the last 30 days, with no extra API calls. Without `--wide`, the loader drops everything but tier-1 LAN. This machine has no fresh `data/raw/`, so new events reach it this way. If the pull fails, it uses the copy on disk.
+3. Orders events tier 1 first, then newest first, dropping events with every map parsed at the current parser version. A just-finished event goes ahead of the backfill.
 4. Works through them in one browser session with a 60-request budget, about 30 series a night. That puts the full backfill at about 45 nights.
 5. Stops on the budget, low disk or a challenge, prunes raw demos, and prints maps parsed and quarantined, requests used and series left.
 

@@ -5,24 +5,23 @@ import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { useTableSort } from "../hooks/useTableSort.ts";
 import { columnOrder, rankOrder } from "../utils/tableSort.ts";
 import { textMatches } from "../utils/search.ts";
-import { DataTable, Row, SortHeader, TableBody, TableHead, Td, Th } from "../components/DataTable.tsx";
-import { Badge, EmptyState, Inset, LoadingBar, PageHeader, Section, Segmented, TextInput } from "../components/ui.tsx";
+import { DataTable, Row, SortHeader, TableBody, TableHead, Td } from "../components/DataTable.tsx";
+import { Badge, EmptyState, HeaderHint, LoadingBar, PageHeader, Section, Segmented, TextInput } from "../components/ui.tsx";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
 import { TeamLogo } from "../components/TeamLogo.tsx";
 import { TeamLink } from "../components/TeamLink.tsx";
 import { HltvGapValue, MapWinsValue, PlayerLink, RateValue, WaaRateValue } from "../components/WarValues.tsx";
-import { CONVERSION_LABEL, USAGE_LABEL, WAA_CREDIT, rankPlayers, signed, type RankedPlayer } from "../war/players.ts";
+import { WAA_CREDIT, rankPlayers, signed, type RankedPlayer } from "../war/players.ts";
 import { teamPath } from "../utils/teams.ts";
 import { playerWarQuery } from "../data/queries.ts";
 import { PlayerClutch } from "./PlayerClutch.tsx";
 import type { PlayerWarData, WarPlayer } from "../war/types.ts";
 
-const VIEWS = ["war", "clutch", "validation"] as const;
+const VIEWS = ["war", "clutch"] as const;
 type View = (typeof VIEWS)[number];
 const VIEW_OPTIONS: Array<{ value: View; label: string }> = [
     { value: "war", label: "WAA" },
     { value: "clutch", label: "Clutch" },
-    { value: "validation", label: "Validation" },
 ];
 
 const ROLE_FILTERS = ["all", "awp", "entry", "rifle"] as const;
@@ -39,7 +38,8 @@ const SORT_KEYS = [
     "rank",
     "player",
     "team",
-    "role",
+    "tRole",
+    "ctRole",
     "rounds",
     "per100",
     "waa",
@@ -50,7 +50,7 @@ const SORT_KEYS = [
     "hltvGap",
 ] as const;
 type SortKey = (typeof SORT_KEYS)[number];
-const COLUMN_COUNT = 12;
+const COLUMN_COUNT = 13;
 
 const matchesRole = (p: WarPlayer, role: RoleFilter): boolean => {
     switch (role) {
@@ -83,8 +83,9 @@ const sortRankedRows = (list: RankedPlayer[], sort: { key: SortKey; reversed: bo
                 return columnOrder(a.player.name, b.player.name, opts(true));
             case "team":
                 return columnOrder(a.player.lpTeam, b.player.lpTeam, opts(true));
-            case "role":
-                return columnOrder(`${a.player.tRole} ${a.player.ctRole}`, `${b.player.tRole} ${b.player.ctRole}`, opts(true));
+            case "tRole":
+            case "ctRole":
+                return columnOrder(a.player[sort.key], b.player[sort.key], opts(true));
             case "rounds":
                 return columnOrder(a.player.rounds, b.player.rounds, opts(false));
             case "waa":
@@ -116,14 +117,12 @@ const LeaderboardTable = ({
     sort,
     onSort,
     metric,
-    intervalBound,
 }: {
     rows: RankedPlayer[];
     emptyMessage: string;
     sort: { key: SortKey; reversed: boolean };
     onSort: (key: SortKey) => void;
     metric: "WAA" | "WAR";
-    intervalBound: number;
 }) => (
     <DataTable stickyHeader>
         <TableHead>
@@ -136,32 +135,39 @@ const LeaderboardTable = ({
             <SortHeader sortKey="team" sort={sort} onSort={onSort} ascending align="left" className="hidden md:table-cell">
                 Team
             </SortHeader>
-            <SortHeader sortKey="role" sort={sort} onSort={onSort} ascending align="left" className="hidden sm:table-cell">
-                Role
+            <SortHeader sortKey="tRole" sort={sort} onSort={onSort} ascending align="left" className="hidden sm:table-cell">
+                <HeaderHint hint="Role on the T side, from positions and duels.">T role</HeaderHint>
+            </SortHeader>
+            <SortHeader sortKey="ctRole" sort={sort} onSort={onSort} ascending align="left" className="hidden sm:table-cell">
+                <HeaderHint hint="Role on the CT side, from positions and duels.">CT role</HeaderHint>
             </SortHeader>
             <SortHeader sortKey="rounds" sort={sort} onSort={onSort}>
-                Rds
+                <HeaderHint hint="Rounds played in the window.">Rds</HeaderHint>
             </SortHeader>
             <SortHeader sortKey="per100" sort={sort} onSort={onSort}>
-                {metric} / 100
+                <HeaderHint hint="Round wins added over an average player in the same role per 100 rounds, adjusted for sample size.">
+                    {metric} / 100
+                </HeaderHint>
             </SortHeader>
             <SortHeader sortKey="waa" sort={sort} onSort={onSort} className="hidden md:table-cell">
-                Map wins (90% CI)
+                <HeaderHint hint="Total map wins added over an average player across the window.">Map wins</HeaderHint>
             </SortHeader>
             <SortHeader sortKey="usage" sort={sort} onSort={onSort} className="hidden lg:table-cell">
-                Usage
+                <HeaderHint hint="Round wins per 100 rounds expected from the player's own equipment and utility.">Usage</HeaderHint>
             </SortHeader>
             <SortHeader sortKey="conversion" sort={sort} onSort={onSort} className="hidden lg:table-cell">
-                Conversion
+                <HeaderHint hint="Round wins per 100 rounds above what the same resources usually earn.">Conversion</HeaderHint>
             </SortHeader>
             <SortHeader sortKey="killsAbove" sort={sort} onSort={onSort} className="hidden xl:table-cell">
-                Kills +/−
+                <HeaderHint hint="Duel wins above what the duel matchups predict.">Kills +/−</HeaderHint>
             </SortHeader>
             <SortHeader sortKey="rating3" sort={sort} onSort={onSort} className="hidden xl:table-cell">
-                HLTV 3.0
+                <HeaderHint hint="HLTV Rating 3.0 over the same maps.">HLTV 3.0</HeaderHint>
             </SortHeader>
             <SortHeader sortKey="hltvGap" sort={sort} onSort={onSort} className="hidden xl:table-cell">
-                vs HLTV
+                <HeaderHint hint="How much higher (+) or lower (−) the player ranks on WAA than on HLTV 3.0, in standard deviations.">
+                    vs HLTV
+                </HeaderHint>
             </SortHeader>
         </TableHead>
         <TableBody>
@@ -192,9 +198,8 @@ const LeaderboardTable = ({
                                 )}
                             </Td>
                             <Td className="hidden md:table-cell font-sans text-muted">{p.lpTeam ? <TeamLink team={p.lpTeam} /> : "–"}</Td>
-                            <Td className="hidden sm:table-cell text-muted">
-                                {p.tRole} / {p.ctRole}
-                            </Td>
+                            <Td className="hidden sm:table-cell text-muted">{p.tRole}</Td>
+                            <Td className="hidden sm:table-cell text-muted">{p.ctRole}</Td>
                             <Td align="right" className="text-muted tabular-nums">
                                 {p.rounds.toLocaleString("en-US")}
                             </Td>
@@ -202,13 +207,13 @@ const LeaderboardTable = ({
                                 <WaaRateValue player={p} />
                             </Td>
                             <Td align="right" className="hidden md:table-cell">
-                                <MapWinsValue est={est} bound={intervalBound} />
+                                <MapWinsValue est={est} />
                             </Td>
                             <Td align="right" className="hidden lg:table-cell">
-                                <RateValue est={est.usage} label={USAGE_LABEL} />
+                                <RateValue est={est.usage} />
                             </Td>
                             <Td align="right" className="hidden lg:table-cell">
-                                <RateValue est={est.conversion} label={CONVERSION_LABEL} />
+                                <RateValue est={est.conversion} />
                             </Td>
                             <Td align="right" className="hidden xl:table-cell text-muted tabular-nums">
                                 {signed(p.killsAbove, 1)}
@@ -239,39 +244,13 @@ const WarTables = ({ data, role, query }: { data: PlayerWarData; role: RoleFilte
         () => sortRankedRows(ranked.igls.filter(({ player }) => matchesQuery(player, query)), sort),
         [ranked, query, sort]
     );
-    const intervalBound = useMemo(() => {
-        let maxAbs = 1;
-        for (const p of data.players) {
-            const m = p.metrics[WAA_CREDIT];
-            maxAbs = Math.max(maxAbs, Math.abs(m.waaP5), Math.abs(m.waaP95));
-        }
-        return maxAbs;
-    }, [data]);
-
-    const metric = data.metric;
-    const adj = data.iglAdjustmentPer100[WAA_CREDIT];
-    const table = { sort, onSort, metric, intervalBound };
+    const table = { sort, onSort, metric: data.metric };
 
     return (
         <>
-            {data.provisional && (
-                <Inset className="text-xs space-y-1.5">
-                    <p>
-                        <strong className="font-mono uppercase text-heat mr-1.5">Provisional:</strong>
-                        Round win-probability credits currently come from the 2026 dry-run split ({data.model ?? "unverified"}) while the
-                        2025 tier-1 LAN demo backfill completes for the Phase 5 gate.
-                    </p>
-                    <p className="text-muted">
-                        Values report <strong>Wins Above Average (WAA)</strong> against Tier-1 LAN role baselines plus a zero-sum IGL
-                        positional adjustment (CT {signed(adj.ct)} / T {signed(adj.t)} round-wins per 100 rounds). Replacement level will
-                        be anchored once Tier-2 demos enter the archive.
-                    </p>
-                </Inset>
-            )}
-
             <Section
-                title="Players / round-wins above role average per 100 rounds"
-                subtitle={`Ranked by ${metric} per 100 rounds, shrunk toward the league average for sample size: a player with ${data.shrinkRounds[WAA_CREDIT]?.toLocaleString("en-US") ?? "n/a"} rounds keeps half their raw rate (split-half reliability, recomputed on every update). Map wins is the unshrunk total. The unshrunk rate splits into team context + usage (what the player's own equipment, utility and drops are worth) + conversion (what they made of them), so receiving resources is never penalized.`}
+                title="Players"
+                subtitle="Round wins a player adds over an average player in the same role, per 100 rounds."
                 actions={
                     <span className="text-xs font-mono text-muted">
                         {query.trim() || role !== "all" ? `${rows.length} of ${ranked.nonIgls.length} players` : `${rows.length} players`}
@@ -286,8 +265,8 @@ const WarTables = ({ data, role, query }: { data: PlayerWarData; role: RoleFilte
             </Section>
 
             <Section
-                title="IGLs / separate leaderboard"
-                subtitle={`Callers on 50%+ of rounds, ranked separately while the zero-sum IGL positional adjustment (CT ${signed(adj.ct)} / T ${signed(adj.t)} round-wins per 100 rounds) is tuned.`}
+                title="IGLs"
+                subtitle="In-game leaders, taken from each team's known caller over time, ranked separately."
                 actions={
                     <span className="text-xs font-mono text-muted">
                         {query.trim() ? `${iglRows.length} of ${ranked.igls.length} IGLs` : `${iglRows.length} IGLs`}
@@ -302,65 +281,6 @@ const WarTables = ({ data, role, query }: { data: PlayerWarData; role: RoleFilte
                 </div>
             </Section>
         </>
-    );
-};
-
-const ValidationTable = ({ data }: { data: PlayerWarData }) => {
-    const valKey = `${WAA_CREDIT}_waa_r`;
-    const m100 = data.validation.monthToMonth100[valKey];
-    const m200 = data.validation.monthToMonth200[valKey];
-    const splitHalf = data.validation.splitHalf[valKey];
-    const kdCorr = data.validation.withKd[valKey];
-    const r3Kd = data.validation.withKd.rating3;
-    const r = (s?: { r: number | null }) => (s?.r !== null && s?.r !== undefined ? s.r.toFixed(3) : "–");
-
-    return (
-        <Section
-            title="Validation diagnostics"
-            subtitle="Out-of-role skill stability and independence from raw kill/death ratio on qualified players, before shrinkage."
-        >
-            <DataTable>
-                <TableHead>
-                    <Th align="left">Check</Th>
-                    <Th>{data.metric}</Th>
-                    <Th>Reference</Th>
-                </TableHead>
-                <TableBody>
-                    <Row>
-                        <Td className="font-sans">Month-to-month Pearson r (100+ rounds / month)</Td>
-                        <Td align="right">{r(m100)}</Td>
-                        <Td align="right" className="text-muted">
-                            {m100?.pairs ?? 0} pairs (~4.5 MR12 maps)
-                        </Td>
-                    </Row>
-                    <Row>
-                        <Td className="font-sans">Month-to-month Pearson r (200+ rounds / month)</Td>
-                        <Td align="right">{r(m200)}</Td>
-                        <Td align="right" className="text-muted">
-                            {m200?.pairs ?? 0} pairs (~9 MR12 maps)
-                        </Td>
-                    </Row>
-                    <Row>
-                        <Td className="font-sans">Alternating-series split-half r (Spearman-Brown)</Td>
-                        <Td align="right">
-                            {splitHalf?.r !== null && splitHalf?.r !== undefined
-                                ? `${splitHalf.r.toFixed(3)} (${(splitHalf.spearman_brown ?? 0).toFixed(3)})`
-                                : "–"}
-                        </Td>
-                        <Td align="right" className="text-muted">
-                            {splitHalf?.players ?? 0} players ({data.minRounds}+ rds)
-                        </Td>
-                    </Row>
-                    <Row>
-                        <Td className="font-sans">Correlation with K/D (lower = less box-score overlap)</Td>
-                        <Td align="right">{r(kdCorr)}</Td>
-                        <Td align="right" className="text-muted">
-                            HLTV 3.0: {r(r3Kd)}
-                        </Td>
-                    </Row>
-                </TableBody>
-            </DataTable>
-        </Section>
     );
 };
 
@@ -396,17 +316,7 @@ export const Players = () => {
     return (
         <div className="space-y-10">
             <PageHeader
-                eyebrow={data.provisional ? "Provisional / dry-run win-probability model" : "Tier-1 LAN demos"}
                 title="CS2 Player Rankings"
-                subtitle={
-                    <>
-                        {data.metric} / {data.window.from} to {data.window.to} / {data.window.maps.toLocaleString("en-US")} maps across{" "}
-                        {data.window.events} events / {data.minRounds}+ rounds / {data.roundsPerWin.toFixed(2)} round-wins per map win /{" "}
-                        <Link to="/methodology#player-war" className="text-accent hover:underline">
-                            methodology
-                        </Link>
-                    </>
-                }
                 actions={
                     <div className="flex flex-wrap gap-2">
                         <TextInput
@@ -436,7 +346,6 @@ export const Players = () => {
 
             {view === "war" && <WarTables data={data} role={role} query={query} />}
             {view === "clutch" && <PlayerClutch query={query} />}
-            {view === "validation" && <ValidationTable data={data} />}
         </div>
     );
 };

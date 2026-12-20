@@ -414,13 +414,13 @@ def comp_check(obs: pl.DataFrame, roles: pl.DataFrame, table: pl.DataFrame, prod
 
 
 def _players_json() -> dict:
-    return json.loads((PUBLIC_WAR / "players.json").read_text())
+    return json.loads((PUBLIC_WAR / "players.json").read_text(encoding="utf-8"))
 
 
 def _external(pj: dict) -> pl.DataFrame:
     """Metrics gated and published elsewhere, plus role and team, per qualified player."""
     clutch_path = PUBLIC_WAR / "clutch.json"
-    clutch = ({p["steamid"]: p["clutch"]["per100"] for p in json.loads(clutch_path.read_text()).get("players", [])}
+    clutch = ({p["steamid"]: p["clutch"]["per100"] for p in json.loads(clutch_path.read_text(encoding="utf-8")).get("players", [])}
               if clutch_path.exists() else {})
     return pl.DataFrame([{
         "steamid": p["steamid"], "name": p["name"], "lp_team": p.get("lpTeam"), "t_role": p["tRole"],
@@ -526,7 +526,7 @@ def export_public(table: pl.DataFrame, rel: dict, shipped: list[str], agreement:
         "players": players,
     }
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "style.json").write_text(json.dumps(payload, indent=1) + "\n")
+    (out_dir / "style.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {len(players)} players to {out_dir / 'style.json'}")
 
 
@@ -570,7 +570,7 @@ def build(rebuild: bool = False, resamples: int = 200, publish: bool = False) ->
     table.write_parquet(STYLE_PLAYERS)
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
     report = WAR_REPORTS / "style.md"
-    report.write_text("\n".join(report_lines(rel, shipped, table, agreement, lurk, comp_diag)) + "\n")
+    report.write_text("\n".join(report_lines(rel, shipped, table, agreement, lurk, comp_diag)) + "\n", encoding="utf-8")
     print(f"wrote {report}")
     if publish:
         export_public(table, rel, shipped, agreement, pj)

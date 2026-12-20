@@ -16,13 +16,9 @@ export const TeamClutch = ({ query }: { query: string }) => {
     return (
         <Section
             id="team-clutch"
-            title="Teams / clutch and man-disadvantage conversion (90% series-bootstrap intervals)"
-            subtitle={`One row per team and IGL stint with ${data.min_entries.stint}+ entries. Round wins per 100 entries above the win-probability model's expectation at the moment the team first reaches 1vN or first falls behind in men alive, valued at even Elo. Both are stable from 2025 to 2026. Falling-behind conversion tracks team strength closely; clutches barely do.`}
-            actions={
-                <span className="text-xs font-mono text-muted">
-                    {query.trim() ? `${rows.length} of ${data.teams.length} stints` : `${rows.length} stints`}
-                </span>
-            }
+            title="Clutch"
+            subtitle="Per 100 situations, by team and IGL stint."
+            actions={<span className="text-xs font-mono text-muted">{data.generated_at.slice(0, 10)}</span>}
         >
             <StintTable rows={rows} columns={columns} emptyMessage={`No teams match “${query.trim()}”`} />
             <StintCredit />

@@ -6,7 +6,10 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TeamPage } from "./TeamPage.tsx";
 import { eloData, tactics, teamDuels, teamStats, warPlayers } from "../test/teamFixtures.ts";
+import { teamPath } from "../utils/teams.ts";
+import type { EloRankings } from "../elo/types.ts";
 import type { EventOdds, InviteOdds } from "../sim/types.ts";
+import type { TacticsData, TeamDuelsData, TeamStatsData } from "../war/types.ts";
 
 const event: EventOdds = {
     slug: "iem-test-2026",
@@ -105,12 +108,12 @@ describe("TeamPage", () => {
         expect(html).not.toContain("FURIA");
         expect(html).not.toContain("donk");
         expect(html).toContain("https://liquipedia.net/counterstrike/Team_Vitality");
-        expect(html).toContain('href="/vrs-sim?view=plan&amp;team=Team_Vitality"');
+        expect(html).toContain('href="/vrs-sim?view=teams&amp;team=Team_Vitality"');
     });
 
     it("omits sections the team has no data for", () => {
         const html = render("/teams/Team_Spirit");
-        expect(html).not.toContain("Major invite plan");
+        expect(html).not.toContain("Season schedules");
         expect(html).toContain("Execution");
         expect(html).not.toContain("RW over econ");
         expect(html).not.toContain("IEM Test 2026");
@@ -122,19 +125,23 @@ describe("TeamPage", () => {
     });
 
     it("renders live generated public data for a team with several rosters and one with stints only", () => {
-        const read = (file: string) => {
+        const read = <T,>(file: string): T | undefined => {
             const p = path.resolve(__dirname, "../../public/data", file);
-            return fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf-8")) : undefined;
+            return fs.existsSync(p) ? (JSON.parse(fs.readFileSync(p, "utf-8")) as T) : undefined;
         };
-        const elo = read("elo/latest.json");
+        const elo = read<EloRankings>("elo/latest.json");
         if (!elo) return;
+        const duels = read<TeamDuelsData>("war/team-duels.json") ?? null;
+        const stats = read<TeamStatsData>("war/team-stats.json") ?? null;
+        const tacticsData = read<TacticsData>("war/tactics.json") ?? null;
+        const players = read("war/players.json");
         const renderLive = (url: string) => {
             const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
             queryClient.setQueryData(["elo", "latest"], elo);
-            queryClient.setQueryData(["war", "team-duels"], read("war/team-duels.json") ?? null);
-            queryClient.setQueryData(["war", "team-stats"], read("war/team-stats.json") ?? null);
-            queryClient.setQueryData(["war", "tactics"], read("war/tactics.json") ?? null);
-            queryClient.setQueryData(["war", "players"], read("war/players.json"));
+            queryClient.setQueryData(["war", "team-duels"], duels);
+            queryClient.setQueryData(["war", "team-stats"], stats);
+            queryClient.setQueryData(["war", "tactics"], tacticsData);
+            queryClient.setQueryData(["war", "players"], players);
             queryClient.setQueryData(["sim", "events"], []);
             queryClient.setQueryData(["sim", "invites"], []);
             return renderToString(
@@ -147,9 +154,35 @@ describe("TeamPage", () => {
                 </QueryClientProvider>
             );
         };
-        expect(renderLive("/teams/OG")).toContain("Elo rosters");
-        const falcons = renderLive("/teams/Team_Falcons");
-        expect(falcons).toContain("Team Falcons");
-        expect(falcons).not.toContain("No rated data");
+
+        expect(elo.rosters.length).toBeGreaterThan(0);
+        const rosterCounts = new Map<string, number>();
+        for (const r of elo.rosters) rosterCounts.set(r.team, (rosterCounts.get(r.team) ?? 0) + 1);
+
+        const multiRosterTeam = [...rosterCounts.entries()].find(([, count]) => count > 1)?.[0];
+        if (multiRosterTeam) {
+            const html = renderLive(teamPath(multiRosterTeam));
+            expect(html).toContain("Elo rosters");
+            expect(html).not.toContain("No rated data");
+        }
+
+        const singleRosterTeam = [...rosterCounts.entries()].find(([, count]) => count === 1)?.[0];
+        if (singleRosterTeam) {
+            const html = renderLive(teamPath(singleRosterTeam));
+            expect(html).toContain("Elo roster");
+            expect(html).not.toContain("Elo rosters");
+            expect(html).not.toContain("No rated data");
+        }
+
+        const stintTeams = [...(duels?.teams ?? []), ...(stats?.teams ?? []), ...(tacticsData?.teams ?? [])]
+            .map((t) => t.lp_team)
+            .filter((t): t is string => Boolean(t));
+        const stintsOnlyTeam = stintTeams.find((t) => !rosterCounts.has(t));
+        if (stintsOnlyTeam) {
+            const html = renderLive(teamPath(stintsOnlyTeam));
+            expect(html).toContain("Team stats by IGL stint");
+            expect(html).not.toContain("Elo roster");
+            expect(html).not.toContain("No rated data");
+        }
     });
 });

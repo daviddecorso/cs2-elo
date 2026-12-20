@@ -175,13 +175,17 @@ const renderWith = (data: PlayerWarData, url = "/players", clutch?: ClutchData, 
 const render = (url = "/players") => renderWith(warData, url);
 
 describe("Players page", () => {
-    it("renders player WAA rankings, bootstrap intervals, provisional notice, and Liquipedia credit", () => {
+    it("renders player WAA rankings with intervals only on hover, split role columns, and Liquipedia credit", () => {
         const html = render();
         expect(html).toContain("CS2 Player Rankings");
-        expect(html).toContain("Provisional:");
+        expect(html).not.toContain("Provisional:");
         expect(html).toContain("donk");
         expect(html).toContain("+11.35");
-        expect(html).toContain("(+8.20, +14.60)");
+        expect(html).not.toContain("(+8.20, +14.60)");
+        expect(html).toContain("T role");
+        expect(html).toContain("CT role");
+        expect(html).toContain(">Entry<");
+        expect(html).toContain(">Rotator<");
         expect(html).toContain("apEX");
         expect(html).toContain("IGL");
         expect(html).toContain("Liquipedia");
@@ -213,7 +217,7 @@ describe("Players page", () => {
 
     it("separates IGLs into their own leaderboard and filters by role and search query", () => {
         const html = render();
-        const iglHeadingIdx = html.indexOf("IGLs / separate leaderboard");
+        const iglHeadingIdx = html.indexOf("In-game leaders");
         expect(iglHeadingIdx).toBeGreaterThan(-1);
         expect(html.indexOf("donk")).toBeLessThan(iglHeadingIdx);
         expect(html.indexOf("apEX")).toBeGreaterThan(iglHeadingIdx);
@@ -241,10 +245,6 @@ describe("Players page", () => {
         expect(html.indexOf("veteran")).toBeLessThan(html.indexOf("hotStreak"));
         expect(html).toContain("+0.80");
         expect(html).toContain("+1.72");
-    });
-
-    it("states the published k in the subtitle", () => {
-        expect(renderWith({ ...warData, shrinkRounds: { ...warData.shrinkRounds, wpa_opp: 1234 } })).toContain("a player with 1,234 rounds keeps half");
     });
 
     it("lists one rating, ignoring the retired credit parameter", () => {
@@ -280,8 +280,8 @@ describe("Players page", () => {
         };
         const html = renderWith(withUsage);
         expect(html).toContain("Conversion");
-        expect(html).toContain("(+0.31, +0.35)");
-        expect(html).toContain("(+1.40, +2.50)");
+        expect(html).toContain("+0.33");
+        expect(html).toContain("+1.95");
     });
 
     it("renders vs HLTV gap, handles nulls, and sorts with nulls last", () => {
@@ -339,19 +339,15 @@ describe("Players page", () => {
         expect(html).not.toContain("Teams / duel execution");
     });
 
-    it("splits WAA, clutch and validation into views", () => {
-        expect(render()).not.toContain("Validation diagnostics");
-
-        const validation = render("/players?view=validation");
-        expect(validation).toContain("Validation diagnostics");
-        expect(validation).toContain("0.701");
-        expect(validation).not.toContain("IGLs / separate leaderboard");
+    it("splits WAA and clutch into views, with no validation view", () => {
+        expect(render()).not.toContain("Validation");
+        expect(render("/players?view=validation")).toBe(render());
 
         const clutch = renderWith(warData, "/players?view=clutch", clutchData);
-        expect(clutch).toContain("Players / clutch conversion");
+        expect(clutch).toContain("Rounds won as the last player alive");
         expect(clutch).toContain('href="/players/donk"');
         expect(clutch).toContain('href="/teams/Team_Spirit"');
-        expect(clutch).not.toContain("IGLs / separate leaderboard");
+        expect(clutch).not.toContain("In-game leaders");
     });
 
     it("renders live generated public/data/war/players.json without errors", () => {
@@ -379,8 +375,8 @@ describe("Player page", () => {
         expect(html).toContain("Style");
         expect(html).toContain("Map tendencies");
         expect(html).toContain("+1.62");
-        expect(html).toContain("(+1.58, +2.82)");
-        expect(html).toContain("(+8.20, +14.60)");
+        expect(html).not.toContain("(+1.58, +2.82)");
+        expect(html).not.toContain("(+8.20, +14.60)");
         expect(html).not.toContain("Neutral (event)");
         expect(html).not.toContain("(+5.40, +10.40)");
         expect(html).toContain("1 / 2");

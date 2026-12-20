@@ -898,7 +898,7 @@ Each candidate in a team file, and each searched option in a plan, carries `why`
 - **Finish.** The team's position as played, or in the replay that put it in the field. A qualifier route that entered a feeder and failed counts as `DNQ`.
 - **Summary** (`summarizeWhy`): runs counted, mean points, mean parts, each finish with its share and mean points, and the mean prize from the event's prize table. Parts are whole points, to keep the season output under its 1.2 MB budget (raised from 1 MB for this).
 
-The Schedules picker shows each candidate's likeliest finish, its gain alone and its gain on top of the checked events (both differences of the subset table), and a breakdown by finish and by source. It sorts by date or by gain alone. The Plan view shows finish and points on each route row, and a "Compare options" list of every searched option alone (`alone`: points and invite odds over every search run, reached or not).
+The Schedules picker shows each candidate's likeliest finish, its gain alone and its gain on top of the checked events (both differences of the subset table), and a breakdown by finish and by source. It sorts by date or by gain alone. The plan's route shows finish and points on each row. `plan-schedule` still writes `alone` (points and invite odds of each searched option over every search run), but the page no longer shows it.
 
 ## Upcoming-event pages
 
@@ -938,10 +938,10 @@ These files have their own 650 KB budget: 211 files came to 472 KB at 8 runs, an
   - It adapts per run: it takes whichever of two overlapping events invites the team, while a schedule commits to one in advance.
 
 **Known limits:**
-- Candidates come from the baseline world. A schedule that lifts a team's rank doesn't earn it extra invites to later events, and dropping an event doesn't free the team for one it declined.
 - Only simulated LANs can be chosen. The volume caps count every LAN a top-40 team plays (6 / 6 / 7 over this horizon), but only 7 LANs are simulated. So today the caps rarely bind, and the low, average and high schedules usually coincide. They'll separate as the catalog simulates more events (see the roadmap's open-field attendance item).
 - A dropped event leaves a hole in the bracket the team played. The re-score doesn't replay the event without it.
 - Schedules are fixed sets. There's no "Łódź, or BLAST Open Spring if Łódź doesn't invite", which is what the rules row does.
+- Rivals' points, acceptance rolls and schedules stay frozen at the baseline run; dynamic invites respond to the focal team's own rank changes at intermediate checkpoints (`dynamicInvites.ts`), with prefix-mask memoization in `optimizer.ts` and chronological exact reruns in `seasonShard.ts`.
 
 ## Focal planner
 
@@ -1014,12 +1014,12 @@ It reads local files only and writes `public/data/sim/plan/<team>.json` plus `pl
   - With `--max-options 12 --check-exhaustive` (12 + 12 runs), the search's regret is 0 at every volume.
   - 1 and 2 workers give identical output.
 
-**Plan view** (planner phase 6, `/vrs-sim?view=plan&team=…&plan=…`). It reads `plan/index.json` and the team's file, nothing per run, so it's read-only: there's no free-form picker as in the Schedules view. The view model is in `src/sim/plan.ts`.
+**Plan on the Teams tab** (planner phase 6, `/vrs-sim?view=teams&team=…&plan=…`). The Teams tab lists every team with a plan or a nightly schedule file. A team with a plan shows it in place of the recommended-schedules table; the free-form picker follows either way when a schedule file exists. The plan reads `plan/index.json` and the team's file, nothing per run. The view model is in `src/sim/plan.ts`.
 
 - **Schedules table:** the season rules and announced-only baselines, then the kept schedules from the lowest volume they're best for. Each shows hold-out invite odds, the paired difference from the season rules with its 95% interval, exact odds and points.
 - **Route:** the selected schedule (by default the best for average volume) in date order, announced events included. Each qualifier route shows its branches. Each option shows its marginal value, and one worth under half a point either way (`NOISE_WORTH`) reads "no measurable gain" rather than a recommendation.
 - **Staleness:** a badge when the plan's as-of date is more than 8 days older than the nightly season simulation's (`PLAN_MAX_AGE_DAYS`, a weekly cadence plus a day), or it targets another Major.
-- **Links:** the Schedules view and the team page link to a team's plan when `plan/index.json` lists it.
+- **Links:** the team page and upcoming-event pages link to the team on the Teams tab.
 
 **Weekly plans** (spec Phase 8, step 7). The `Plan schedules` workflow (`.github/workflows/plan-schedules.yml`) runs Mondays at 13:00 UTC, after the nightly, and commits `public/data/sim/plan/`:
 
@@ -1037,9 +1037,16 @@ npm run plan-batch -- [--max N] [--group 10] [--budget-minutes 240] [--min-invit
 
 **Tests.** `options.test.ts`, `planShard.test.ts` (qualify fragments are the feeder plus the main event when qualified, the feeder only when not; the exact delta reruns identically to a full run; a route's finish and gain parts; planning a second team on the same run leaves the first unchanged), `search.test.ts` (matches the exhaustive optimum on random problems with interactions, deterministic), `batch.test.ts` (selection, the bubble pool, groups, pruning, `events.json`), `gain.test.ts`, `slimFrozen` in `oneTeam.test.ts`; the view in `src/sim/plan.test.ts` and `SimPages.test.tsx`, which also renders every published plan.
 
+**Dynamic invites** (phase 5b, `dynamicInvites.ts`). Both the nightly schedule optimizer and the focal planner evaluate direct invites dynamically at each simulated intermediate checkpoint:
+
+- During `runSeason`, `resolve` captures per-event `InviteGate`s (`extractInviteGates`) by running `resolveField`'s rival pass with the focal team excluded: each VRS invite slot and open-slot `welcomes` band reduces to `(checkpoint, minPoints, maxPoints, needsRanked, field)` with rivals frozen. Pre-as-of published lists stay static (`checkpoint: null`).
+- Events not reached in the habitual run still get a promoted replay (displacing the slot's last accepting rival) and enter the search pool when reachable under a +200-point climb (`PROMOTE_PROBE`).
+- Scoring walks chosen events in start-date order, calling `scoreTeam` at each gated intermediate checkpoint (prefix-mask memoized in `optimizer.ts`, per-schedule in `planShard.ts`). Climbing above a cutoff unlocks later direct invites (skipping qualifiers on `inviteOrQualify`); dropping earlier events can close a later gate and fall back to the qualifier.
+- Exact re-score (`exactChronologicalRescore`) reruns Valve's model chronologically at every intermediate checkpoint referenced by a dynamic gate (reusing habitual checkpoint scores when the schedule is unchanged up to that date), then at the target checkpoint.
+- Plan `branches` (`invited`, `entered`, `qualified`) are tallied per schedule on hold-out runs rather than from static habitual runs.
+
 **Known limits:**
 
-- Options come from the habitual world. A schedule that lifts the team's rank doesn't earn it later invites, and dropping an event doesn't free it for one it declined. Invites that respond to the schedule are phase 5b.
-- Rivals are frozen at the habitual run. The team's added matches move opponents only through the one-team model's seed shift.
+- Rivals are frozen at the habitual run. The team's added matches move opponents only through the one-team model's seed shift (and exact reruns during `exact` / `rescore`).
 - A dropped event leaves a hole in its bracket, as in the optimizer.
 - A route counts as qualified only when the feeder really sent a team the main event's field took. Otherwise there's no place to take, and `noSlot` counts those cases.

@@ -28,6 +28,8 @@ class MapRef:
     date: str
     # Liquipedia opponent page -> rating plus map offset, before this map was played.
     elo: tuple[tuple[str, float], ...]
+    tier: int = 1
+    lan: bool = True
 
     @property
     def dir(self) -> Path:
@@ -46,7 +48,7 @@ def sync(force: bool = False) -> tuple[int, int]:
     r2 = R2()
     manifest = Manifest(r2)
     MANIFEST.parent.mkdir(parents=True, exist_ok=True)
-    MANIFEST.write_text(json.dumps({"maps": dict(sorted(manifest.maps.items()))}, indent=2) + "\n")
+    MANIFEST.write_text(json.dumps({"maps": dict(sorted(manifest.maps.items()))}, indent=2) + "\n", encoding="utf-8")
     got = have = 0
     for entry in manifest.maps.values():
         if entry["status"] != "parsed" or entry["parser_version"] != PARSER_VERSION:
@@ -66,7 +68,7 @@ def sync(force: bool = False) -> tuple[int, int]:
 def elo_index(path: Path = ELO_MAPS) -> dict[str, list[dict]]:
     """match2id -> its scored maps in play order, each with date, teams and pre-map ratings."""
     out: dict[str, list[dict]] = {}
-    with path.open() as f:
+    with path.open(encoding="utf-8") as f:
         for line in f:
             row = json.loads(line)
             out.setdefault(row["match2id"], []).append(row)
@@ -102,11 +104,11 @@ def elo_rows(elo_path: Path = ELO_MAPS) -> list[tuple[str, dict, dict]]:
     return out
 
 
-def catalog(elo_path: Path = ELO_MAPS) -> list[MapRef]:
-    """Every mirrored map with an Elo row."""
+def catalog(elo_path: Path = ELO_MAPS, wide: bool = False) -> list[MapRef]:
+    """Every mirrored tier-1 LAN map with an Elo row; `wide` adds the tier-1 online and tier-2 maps."""
     refs = []
     for key, e, row in elo_rows(elo_path):
-        if (MIRROR / e["prefix"] / "rounds.parquet").exists():
+        if (wide or (row["tier"] == 1 and row["lan"])) and (MIRROR / e["prefix"] / "rounds.parquet").exists():
             hltv_id = int(key.split("/")[0])
             refs.append(
                 MapRef(
@@ -119,6 +121,8 @@ def catalog(elo_path: Path = ELO_MAPS) -> list[MapRef]:
                     prefix=e["prefix"],
                     date=datetime.fromtimestamp(row["t"], timezone.utc).date().isoformat(),
                     elo=tuple(zip(row["teams"], row["ratings"])),
+                    tier=row["tier"],
+                    lan=row["lan"],
                 )
             )
     return sorted(refs, key=lambda r: (r.date, r.key))

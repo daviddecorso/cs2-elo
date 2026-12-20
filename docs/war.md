@@ -189,7 +189,7 @@ The credits are from a dry-run model (the Phase 5 gate hasn't run), so rerun `cs
 
 ```
 cd wp
-uv run cs2wp duels [--ablations]   # data/war/duels.parquet, data/war/duel-sides.parquet, data/war/reports/duels.md
+uv run cs2wp duels [--ablations] [--aim] [--online]   # data/war/duels.parquet, data/war/duel-sides.parquet, data/war/reports/duels.md
 ```
 
 It reads only the demo tables plus `role-rounds.parquet` for roles, so it doesn't wait on the Phase 5 gate. The build takes about 1.5 min, or 4 min with ablations.
@@ -249,6 +249,29 @@ An AWP is only an edge when it's held still, and the edge grows with range. Movi
 - **Month to month** (1,778 player-month pairs, 40+ duels each): win rate 0.45, expected rate 0.62, kills above expected per duel 0.31. Situations are a stable trait of a player's role, so raw win rate looks more stable than the skill left after removing them. On a month of duels alone, kills above expected sits under the 0.40 the WAR gate asks for, so WAR needs more than duels.
 - **Smoke support (experiment): reject.** A teammate's smoke within 800 units of either player, popped in the 5 s before the duel, appears on 7.4% of winners' and 7.6% of losers' sides. Adding `x_smoke`/`y_smoke` gives a per-duel log-loss gain of +0.00003 (90% CI −0.00001, +0.00008, resampling whole events), so smoke support stays out of `FEATURES`.
 - **Teammates' flashes on the opponent:** present on 6.5% of winners' and 5.6% of losers' sides; worth 4,504 kills over all duels (0.67 per 100 player-rounds), stored per player-map-side as `flash_gift` (the summed rise in `P(win)` from the opponent being blind from a teammate's flash).
+
+**Speed fallback and aim (experiment, `cs2wp duels --aim [--online]`).** These write extra columns. `p` and every published stat stay as they are.
+- **`p_spd`.** `velocity` is 0 on every map before August 2025 and on the 2024 backfill. On those maps, speed is rebuilt from consecutive 4 Hz positions (`speed_pos`, the horizontal distance over the tick gap where it is 16, with the same 1-second max), and each player gets a source flag. Derived speed matches `velocity` on 2026 maps (r 0.93 to 0.96, and 98% agreement on holder vs peeker).
+- **`p_aim`** adds each player's `aim_off`, the angle between their view and the line to the opponent's head (z + 64, or + 46 crouched). It also adds `dz` (height over the opponent) and whether they're scoped. All three are read at the 4 Hz tick at least 0.5 s before the duel starts, to keep the eventual killer's flick onto target out of the input. A facing-away victim is just a large `aim_off`.
+- **`p_aim0`** is the same fit at the last tick before the start, kept only as a leak diagnostic.
+- All three are cross-fit on the same event folds as `p`.
+- **Gates.** Each must beat the step before it per duel, with an event-resampled CI above 0 (`data/war/duel-aim.json`, `speed_keep`/`aim_keep`).
+- **Results (2026-12-05, 671,052 duels): both pass.**
+  - Speed fix: +0.0109 (+0.0104, +0.0114) on the 213,263 duels without velocity, log loss 0.6080 → 0.6045.
+  - Aim at the 0.5 s lag: +0.0608 (+0.0600, +0.0615), log loss 0.5437, AUC 0.794.
+  - The last tick gains +0.1408. That gap is the leak the lag avoids.
+  - The 0.5 s gain is mostly skill: the player split-half of what aim moves has r +0.45 ([Luck form, phase 2](#luck-form-phase-2)).
+- **Position speed beats real velocity** by +0.0028 (+0.0012, +0.0045) on the duels that have both. It's outside the ±0.001 equivalence band, so moving production `p` to position speed everywhere is a candidate.
+
+**Damage exchanges** (`data/war/exchanges.parquet`, with `--aim`). Gun damage between two opponents is clustered while gaps stay under 3 s. A cluster is dropped if either player kills the other during it or within 3 s after it. Each exchange gets:
+- the duel model's out-of-fold `p` at its first hit;
+- `share`, the lower steamid's share of the damage;
+- `s_hat = sigmoid(b · logit p)`, fit out of fold and symmetric between the two players;
+- `weight`, total damage / 100.
+
+They feed `dmg_luck` in [Luck-adjusted Elo](#luck-form-phase-2).
+
+**Online check (`--online`).** This is a calibration check of the LAN-fit `p` and `p_spd` on the wide catalog's other maps, split by holder (under 20 u/s) vs peeker. It's written to `data/war/duels-wide.parquet` and `reports/duels.md`. Online latency should favour the peeker, so if online holders beat `p` by less than LAN holders do, an `online` input becomes a candidate. As of 2026-12-05 neither machine has tier-1 online or tier-2 demos, so the sample can't separate it yet. Rerun once `cs2demos auto --wide` has downloaded them.
 
 `duels.parquet` has one row per duel with every input, support flags, `p` (attacker win probability), the nested baselines `p_base`, `p_pos` and `p_flash` (next section), `opening` (the round's first duel by start tick) and `fold`. `duel-sides.parquet` has one row per player-map-side from `role-rounds.parquet`, with `duels`, `wins`, `expected`, `kills_above`, and `flash_gift`.
 
@@ -800,7 +823,49 @@ Two follow-ups to the value variant, both exploratory.
 
 **Reading.** Prior skill on its own adds little to Elo, which already tracks team strength from results. It helps once luck is taken out of the updates: the two are separate effects, and the combined form is the best scored so far. Neither passes the gate, so both weights stay 0. Unknown players first counted as θ = 0 (the tier-1 LAN average), which cost a little outside the treated set; the teammate-mean rule removed that on 2025. Wider demo coverage in 2025–26 wouldn't add enough treated series, so the combined form gets one registered test on backfilled 2023-10 to 2024 demos, judged by an encompassing λ gate ([roadmap.md](roadmap.md), [elo-experiments.md](elo-experiments.md)).
 
-Nothing in the nightly build reads `luck-maps.jsonl` or `player-skill.json`. All seven runs are logged in [elo-experiments.md](elo-experiments.md).
+**Registered 2024 test (2026-11-27): pass.** Encompassing λ 1.126 (CI 0.088 to 2.386), treated-series gain +0.0020 on 833 series, so `skillWeight` 8,458 and `luckWeight` 0.6 with the `value` variant are live ([elo-model.md](elo-model.md)). `cs2wp luck` also writes `data/elo/luck-live.jsonl`, the `value` columns only. Commit it and `player-skill.json` after each rerun; the nightly build reads them and doesn't run the chain. `luck-maps.jsonl` keeps every variant for backtest experiments and stays local. That includes `reliability`, the decayed-θ columns `xMarginValueH*`, and the opponent-adjusted `xMarginValueAdj` with its gitignored `player-skill-adj.json`, all read by `backtest-elo --luck-form`. All runs are logged in [elo-experiments.md](elo-experiments.md).
+
+### Luck form, phase 2
+
+Luck is only as clean as the duel expectation it's measured against, so phase 2 rebuilds `p` and adds two terms that aren't duels. It's exploratory: none of it reaches `luck-live.jsonl` or `player-skill.json`. Declared readings and results are in [elo-experiments.md](elo-experiments.md).
+
+When `duels.parquet` has `p_spd`/`p_aim` (from `cs2wp duels --aim`, see [Expected duels](#expected-duels)), `cs2wp luck` reruns the `value` variant on each one:
+- θ is recomputed from that variant's own residuals, with the same k.
+- The results are written as `exec_luck_value_spd` and `exec_luck_value_aim`.
+
+It adds two terms, each a team-map column (team minus opponent):
+- **`adv_luck`**: summed man-advantage conversion, from `clutch-entries.parquet` (`cs2wp clutch`). Only the `adv` class is used, since `disadv` and `clutch` persist and so are skill.
+- **`dmg_luck`**: damage-exchange luck from `exchanges.parquet`. Each exchange is viewed from both players, with damage share minus its expectation as `exec` and total damage / 100 as the stake. It then goes through `player_priors` and `with_skill` like a duel, with k from its own player split-half (100+ exchanges).
+
+Variants are cross-fit jointly and written to `luck-maps.jsonl` as `xMargin`/`yHat` plus the suffix:
+- `ValueSpd` and `ValueAim`.
+- `{base}Adv`, `{base}Dmg` and `{base}All`, on the aim base if its gate passed, otherwise the speed base, otherwise `Value`.
+
+`backtest-elo --luck-form` scores each variant on its own `luckWeight` × `skillWeight` grid, with today's `Value` on the same grid as a control. `--luck-variant` accepts the lowercased suffixes. `reports/luck.md` gains a phase-2 section with:
+- per-variant β, margin variance explained and flips;
+- the player split-half of `spd_part`/`aim_part` (what each fix moved out of the residual) and of `dmg`;
+- carryover of every new term;
+- the hot-hand check on the aim residual.
+
+Because nearly every round passes through a man-advantage state, summed `adv` conversion comes close to the post-opening round outcome. In a 60-map trial it explained about 69% of margin variance on its own, so read its β alongside duel luck's.
+
+**Results (2026-12-05, 4,780 maps):**
+- **Speed and aim moved skill out of the residual.** Player split-half r is +0.45 for both parts, with lower bounds of +0.32 and +0.37. The aim residual still behaves like luck: the next-series hot-hand r is +0.005 for players and −0.001 for teams.
+- **`adv` and `dmg` fail carryover.**
+  - `adv` −0.01 (−0.19, +0.16). It also halves duel luck's β, 2.67 → 1.33.
+  - `dmg` −0.39 (−0.97, +0.13). Raw damage share persists (r +0.59, k 224 exchanges).
+- **Engine.** Only `ValueSpd` meets the keep rule, by a thin margin on point estimates. It's declared as a tier-2 secondary, and the live term stays `value`. `ValueAim` loses to it on both sets.
+
+### Luck form, phase 3
+
+The live term cuts the mean rating change per treated series from 10.1 to 6.6 points, because `yHat` is soft and `xMargin` is smaller than the real margin. Phase 3 checks whether the gain is luck removal or just smaller updates on tier-1 LAN maps, where recent rating changes already revert. `luckK` (default 1) multiplies K on maps with a luck row, whatever `luckWeight` is. `backtest-elo --luck-form` runs it in a phase-3 block.
+
+**Results (2026-12-08):**
+- A K cut with no luck removed recovers about a third of the luck gain on tune, and so does a soft target built from the real margin. So by the declared rule, the gain is luck-specific. On 2026 the K cut at live's update size nearly matches the term (0.61789 against 0.61778), within noise.
+- Raising K on corrected maps (`luckK` 1.25 to 2) is worse at every weight.
+- The gain is the luck part. Skill alone at the live weight loses on tune, and it's largest where both sides' recent maps are mostly demo maps.
+
+Details in [elo-experiments.md](elo-experiments.md).
 
 ## Veto value lost
 
@@ -969,7 +1034,7 @@ Measured on the 267 qualified players (300+ rounds across 53 events), production
 
 `cs2wp war` shrinks every version's rate toward the league mean: `(rw + k·mean) / (rounds + k)`, the formula `shrunk_rates` in `warcheck.py` uses (both call `shrunk_rate` in `war.py`). k is each version's split-half k from `warcheck.split_half`, recomputed on the same rows `cs2wp war` publishes (same window and IGL mode), so it never goes stale. The mean is measured from those rows too: 0 for WAA, and −replacement rate for WAR, since `<v>_rw` subtracts it. (The old TS formula used +replacement rate, which would have been wrong for any WAR publish.)
 
-`players.json` carries `metrics.<v>.per100Shrunk`, `shrinkRounds` (k per version) and `leagueMeanPer100`, and lists players by shrunk `wpa_opp`. The site's `waaRate` in `src/war/players.ts` reads `per100Shrunk`, and the `/players` subtitle reads `shrinkRounds`. `--publish` refuses when `wpa_opp`'s k can't be estimated (fewer than 10 paired players, or r ≤ 0). The `war.md` report prints every k and ranks its tables by the shrunk rate. Map wins, the 90% intervals, context, usage, conversion, `vs HLTV` and the style percentiles stay unshrunk.
+`players.json` carries `metrics.<v>.per100Shrunk`, `shrinkRounds` (k per version) and `leagueMeanPer100`, and lists players by shrunk `wpa_opp`. The site's `waaRate` in `src/war/players.ts` reads `per100Shrunk`. `--publish` refuses when `wpa_opp`'s k can't be estimated (fewer than 10 paired players, or r ≤ 0). The `war.md` report prints every k and ranks its tables by the shrunk rate. Map wins, the 90% intervals, context, usage, conversion, `vs HLTV` and the style percentiles stay unshrunk.
 
 On the 2026-11-23 publish (`production` credits, 3,112 maps, 267 players), k is 984 for `wpa_opp`, 1,237 neutral event, 1,476 neutral man-count and 1,854 WPA, the same as `validate-war`.
 
@@ -1190,16 +1255,17 @@ The AWP is worth little here because g already includes the role: an AWPer is ex
 
 ## Public interface (`/players`)
 
-`/players` (`src/pages/Players.tsx`) is laid out like `/rankings`: a search box and a view switch (`?view=`) for WAA (the default), Clutch (`clutch.json`) and Validation (the stability diagnostics for `wpa_opp`, before shrinkage). `/war` redirects here, keeping the query string. Every player name links to `/players/:player` (`src/pages/PlayerPage.tsx`), keyed by the in-game name, which is unique across published players; lookup falls back to a case-insensitive match. The player page shows the one WAA rating with its rank among IGLs or non-IGLs, map wins, the unshrunk rate, context, usage, conversion and `vs HLTV`, then Style (`style.json`: the archetype, production and style percentile bars (not the `rating` metric, which is the unshrunk rate and would contradict the rank) drawn with `src/components/PercentileRow.tsx`, and the 5 nearest production and style comps; see [Style and archetypes](#style-and-archetypes)), then the profile (roles, CT positions by map, duels and box score, resources), clutch conversion when published, and teammates on the same Liquipedia team.
+`/players` (`src/pages/Players.tsx`) is laid out like `/rankings`: a search box and a view switch (`?view=`) for WAA (the default) and Clutch (`clutch.json`). The stability diagnostics stay in `players.json` (`validation`) but aren't shown: WAA is less stable month to month than HLTV 3.0, which isn't a useful public comparison. `/war` redirects here, keeping the query string. Every player name links to `/players/:player` (`src/pages/PlayerPage.tsx`), keyed by the in-game name, which is unique across published players; lookup falls back to a case-insensitive match. The player page shows the one WAA rating with its rank among IGLs or non-IGLs, map wins, the unshrunk rate, context, usage, conversion and `vs HLTV`, then Style (`style.json`: the archetype, production and style percentile bars (not the `rating` metric, which is the unshrunk rate and would contradict the rank) drawn with `src/components/PercentileRow.tsx`, and the 5 nearest production and style comps; see [Style and archetypes](#style-and-archetypes)), then the profile (roles, CT positions by map, duels and box score, resources), clutch conversion when published, and teammates on the same Liquipedia team.
 
 The WAA view:
 - Reads `public/data/war/players.json` with TanStack Query.
-- Headlines and ranks on the [shrunk](#shrinkage) rate per 100 rounds, colored only when the unshrunk 90% interval excludes zero. The tooltip has the unshrunk rate and interval.
-- Map wins is secondary: the unshrunk total, with its 90% bootstrap interval and interval bar (`aria-hidden="true"`).
-- Role filters (`All`, `AWP`, `Entry`, `Rifle`). There's no credit toggle: `?credit=` is ignored.
-- `vs HLTV` gap column (`z(unshrunk WAA/100) − z(HLTV 3.0)` in SD units, sortable, `"–"` when HLTV 3.0 is missing), with the 90% interval in its tooltip.
-- Usage and Conversion columns (per 100 rounds, unshrunk, 90% intervals).
-- Provisional banner, shown only when the file was published from a model that failed the gate.
+- Headlines and ranks on the [shrunk](#shrinkage) rate per 100 rounds, colored only when the unshrunk 90% interval excludes zero.
+- 90% intervals appear only in value tooltips, never inline (site-wide, including `RateCell` on team tables). Column headers carry a one-sentence tooltip explaining the stat.
+- Map wins is secondary: the unshrunk total.
+- Separate, sortable T role and CT role columns. Role filters (`All`, `AWP`, `Entry`, `Rifle`). There's no credit toggle: `?credit=` is ignored.
+- `vs HLTV` gap column (`z(unshrunk WAA/100) − z(HLTV 3.0)` in SD units, sortable, `"–"` when HLTV 3.0 is missing).
+- Usage and Conversion columns (per 100 rounds, unshrunk).
+- No provisional banner: `provisional` is still published but not shown.
 - Full CC-BY-SA Liquipedia and HLTV demo attribution.
 - Team names link to the team page (`/teams/:team`). Team stat tables live on `/rankings`, not here.
 
@@ -1284,3 +1350,59 @@ Budget enforced on every run: ≤30 KB gzipped per player-map file and ≤15 MB 
 **R2 and env vars.** `--upload` uses `R2.public()` (`R2_PUBLIC_BUCKET` in `.env`, keeping `R2_BUCKET` private for the HLTV cache), uploads deterministic gzip (`mtime=0`) with `ContentType: application/json`, `ContentEncoding: gzip`, `Cache-Control: public, max-age=3600`, skips unchanged keys by matching MD5 against the remote ETag, and deletes stale keys under `heatmaps/v2/`. The frontend reads `VITE_HEATMAPS_URL` (e.g. `https://<public-r2-origin>/heatmaps`, falling back to `${BASE_URL}data/war/heatmaps/` in local dev).
 
 **Frontend.** `src/components/heatmap/MapTendencies.tsx` (lazy-loaded in `PlayerPage.tsx` after `ProfileSection`), `RadarHeatmap.tsx`, `CalloutList.tsx`, `src/war/heatmap.ts`, `src/war/heatmapTypes.ts`. Decodes sparse grids, normalizes per round, applies separable Gaussian blur (`σ = 1` cell), colorizes with a perceptually uniform sequential ramp (or blue–orange diverging ramp for "vs average", emerald/rose overlay for opening duels), and upscales onto the radar `<canvas>` with SVG utility landing-zone rings, dominant arrows and throw-spot overlays on top.
+
+## Team utility protocols (`cs2wp protocols`)
+
+`wp/src/cs2wp/protocols.py`. How often each team lands utility in each of the league's landing zones on a map and side, how early, and who throws it, against every team on the same map, side and round type. It's shown on team pages (Utility protocols) and, per player, under Map tendencies.
+
+```bash
+cd wp
+uv run cs2wp protocols [--months 6] [--rebuild] [--resamples 1000] [--publish] [--upload] [--allow-stale-overrides]
+```
+
+It needs the demo mirror, `resource-rounds.parquet` (`cs2wp usage`, for buys), `tactics-raw.parquet` (`cs2wp tactics`, for group entries) and `team-map-residuals.parquet` (`cs2wp team-factor`, for IGL stints). It runs on CPU: extraction takes a few minutes on 6 workers the first time and is incremental after, and the stats take about 15 s.
+
+**Extraction.** `map_rows` reuses the heatmaps grenade path (`heatmaps.round_nades`: `resources.thrower_grenades` with origins, live play only, radar coordinates), keeps attributed grenades that land and start on the radar, and takes the team from the round's `ct_lp_team` / `t_lp_team` for the thrower's side. Each landing gets `land_place`, the `last_place_name` of the nearest player tick sample on that map (3D), so zones get callouts without a nav place table. The caches are `data/war/protocols-raw.parquet` (one row per grenade, with `round_num`), `protocols-rounds-raw.parquet` (player-rounds, for denominators) and `protocols-attribution-raw.parquet` (grenades and attributed grenades per map and type). The heatmaps lineup cache has no `round_num`, so it can't give per-round rates.
+
+**Round classes.** `gun` (full buy, not a pistol round; the default view), `pistol`, and `light` (eco or force), from `resource-rounds.parquet`'s `team_buy` and `pistol`. A T round is a fast hit when tactics' group entry (3+ Ts in the site within 5 s) comes before 30 s. That's 1–10% of gun T rounds per map, too few for a per-team class, so it's published only as each team's round mix next to the league's. Single-player first entries were the first candidate, but their timing has no fast/slow split to cut at, and on Nuke they fire at 10–15 s on B in about 2,000 rounds without a plant (a site-geometry quirk in `tactics`, see below).
+
+**League zones.** Per (map, side, grenade type, radar level), over every attributed throw in the window: landings are binned to 8 px cells and clustered with the heatmaps greedy density clustering, weighted by throws per cell, at the heatmaps landing radius (smoke 32, molotov 36, HE 40, flash 56 px). `_greedy_clusters` now builds its neighbour matrix sparsely (`cKDTree`), which gives identical clusters to the dense version and scales to league-wide counts. A zone is kept when the league lands that grenade type in it on 5%+ of the side's gun rounds; every throw then goes to the nearest kept centre within the radius. Zone ids are unique per map, ordered by side and then the league's median first-throw time on gun rounds.
+
+**Zone overrides and merging (`data/war/protocol-zones.json`).** Committed JSON (`{ version: 1, maps: { <mapSlug>: [{ side, type, level, match: [[px, py], ...], name, description?, source, confidence, reviewed, note }] } }`) keyed by geometry because zone ids renumber with league timing.
+- **Matching:** each `match` point claims the nearest kept zone of that `(map, side, type, level)` whose `land` centre is within `max(r, 30 px)`. Unmatched zones keep their default `"<Type> <formatted place>"` label. Any point matching nothing or claiming an already-claimed zone fails the run with the map and point unless `--allow-stale-overrides` is passed.
+- **Merging:** runs after the 5% kept-zone threshold and throw assignment, and before round hits, rates, timing, throwers, the bootstrap and the gate. Multi-point entries merge their parts into one zone: `land` is the throw-weighted centre, `r` encloses every part's ring, `from` is the combined top 3 throw spots (re-clustered at `ORIGIN_RADIUS_PX`), and `assigned` throws remap to the merged zone so a round counts once even if it hits multiple parts. `name`, `description` and `reviewed` are published on the league zone.
+
+**Stats.** A round counts for a zone when the team lands at least one grenade of the zone's type in it.
+
+- `rate`: share of the team's rounds in the class with a hit. `league`: the same over every team's rounds in the 6-month window (the team included).
+- `diff = rate − league`, with a 90% interval from resampling the team's series (1,000 draws; rounds in a series share opponents and economy).
+- Timing: per hit round, the first throw's seconds from freeze end. Median, and counts in `0–5, 5–10, 10–20, 20–35, 35–50, 50+` s.
+- Throwers: per player, the share of the team's hit rounds they threw into the zone, and their own per-round rate. A player page lists gun-round zones at 20%+ of the player's own rounds.
+
+**Window.** The last 6 months, cut at the start of the team's current IGL stint (its latest `stint_id` in `team-map-residuals.parquet`) when that began later. A team-map needs 5+ maps in the window; under 10 is flagged low sample. Demo coverage, not the stint cut, limits the team count: the cut costs 1 team (29 → 28).
+
+**Gate (stability, since this is descriptive).** Split-half over alternating series per team and map: the correlation of `rate − league` between halves, pooled over every (team, map, side, zone) cell on gun rounds with 30+ rounds a half, with a 90% interval resampling teams. It publishes when the lower bound is above 0.5. Per-zone reliability, `1 − mean bootstrap variance / variance of team rates` over 5+ teams, is report-only. Hiding the league comparison on low-reliability zones was tried and dropped: Mirage's T window smoke has reliability 0.13 because nearly every team throws it (league 91%), so the rule hid exactly the comparison this exists for. The interval already shows how sure each difference is.
+
+**Attribution.** Flashes are attributed about 69% of the time, smokes 95%, HEs and molotovs 98%. A uniform miss cancels in `diff` but lowers every flash `rate`. The report flags team-types 10+ points off the league; both teams on a map share its rate, so only large gaps show.
+
+**Results (2026-11-26, window 2026-05-11 → 2026-11-11).** 942 maps, 40,666 team-side rounds (27,980 gun), 705 zones (down from 767 raw zones after 58 merges absorbing 62 duplicates via `data/war/protocol-zones.json`), 28 teams on 130 team-maps.
+
+| Check | Result |
+| --- | --- |
+| Split-half r, pooled (6,470 cells, 147 team-map-sides, 22 teams) | **0.601** (0.558, 0.633): passes (pre-merge 767 zones: 0.612 (0.578, 0.640)) |
+| Per map | Ancient 0.635, Nuke 0.630, Inferno 0.604, Anubis 0.599, Mirage 0.594, Dust2 0.577, Cache 0.504 |
+| Zone reliability (705 zones) | median 0.603, quartiles 0.365 / 0.742 |
+| Attribution flags | NRG smokes 0.81 against 0.95 |
+
+Findings:
+
+- **Protocols are stable team habits.** A team's deviation from the league in one half of its series predicts the other half at r 0.61.
+- **The league defaults show up as expected.** Mirage T: window smoke (`SnipersNest`) on 91% of gun rounds at a median 0.4 s, top-mid smoke 69% at 0.5 s, then a mid molotov 37% at 8 s. Ancient T: top-mid smoke 82% at 0.5 s.
+- **Example.** Vitality smoke window on 96% of Mirage T gun rounds, +4.9 points (+1.7, +7.6) over the league, mostly thrown by ZywOo (38%).
+
+**Outputs.** Schema `v1`, written under `public/data/war/protocols/` (gitignored) with `--publish`, synced to R2 `protocols/v1/` with `--upload` (as heatmaps). Publishing refuses when the gate fails or a file is over budget (40 KB gzipped per team, 8 MB total; the 2026-11-26 run is 0.76 MB, largest 38 KB).
+
+- `v1/_league/<map>.json`: zones (side, type, level, radar `land`, `r`, `place`, optional `name`, `description`, `reviewed`, top 3 throw spots), league `rate`, `tMed`, `bins` per class, reliability, rounds per class and the league fast-hit share.
+- `v1/teams/<teamSlug>.json`: window and stint, player names, and per map and side the round mix, fast-hit share and per class the zone rows (`rate`, `diff`, `lo`, `hi`, `tMed`, `bins`, up to 3 throwers with 10%+ share). Zones the team never used are kept only on gun rounds and only when the league uses them on 10%+ of rounds.
+
+**Frontend.** `src/components/protocols/TeamProtocols.tsx` (lazy-loaded on `TeamPage.tsx`) shows a map picker, side, round type and radar level, a radar with rings coloured by grenade type and labelled with the team's rate, and a timeline table (median first throw, zone, team-vs-league dot plot with rates and difference, timing histogram, top thrower). The dot plot puts the team's rate (dot) and the league's (tick) on one 0–100% scale; the interval is in its tooltip. A zone is an outlier, with a coloured line and ▲/▼ (blue more, orange less) and a chip in the "Stands out" line above the table, when the 90% interval excludes zero, the gap is at least 10 points, the team or league uses the zone on 10%+ of rounds, and the team has 30+ rounds of that type. Hovering a row highlights its zone and the reverse; `RadarHeatmap` takes per-zone colour, weight, label and description plus a controlled active index for this. Rows under 10% are hidden unless the team clearly over- or under-uses a common zone, or "Show all zones" is on. `src/components/protocols/PlayerProtocols.tsx` adds the player list under Map tendencies. Helpers live in `src/war/protocols.ts`. The site reads `VITE_PROTOCOLS_URL` (e.g. `https://<public-r2-origin>/protocols`), falling back to `${BASE_URL}data/war/protocols/`.

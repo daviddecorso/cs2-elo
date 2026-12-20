@@ -108,11 +108,14 @@ const planTeam = async (team: OptimizerTeam, set: OptionSet, pool: PlanPool) => 
     const share = (runs: number[], f: (i: PlanRunInfo) => boolean) => (runs.length ? runs.filter((r) => f(infos[r])).length / runs.length : 0);
     const optionStats = set.options.map((_, k) => {
         const entered = share(seenSearch, (i) => i.entered[k] === 1);
+        const habitualUsable = share(seenSearch, (i) => i.reached[k] === 1 || i.entered[k] === 1);
+        const potential = share(seenSearch, (i) => i.potentialReach[k] === 1);
         return {
             reached: share(seenSearch, (i) => i.reached[k] === 1),
             entered,
             qualified: entered > 0 ? share(seenSearch, (i) => i.qualified[k] === 1) / entered : null,
-            usable: share(seenSearch, (i) => i.reached[k] === 1 || i.entered[k] === 1) >= MIN_REACH,
+            potential,
+            usable: habitualUsable >= MIN_REACH || potential >= MIN_REACH,
         };
     });
     const reachable = set.options.flatMap((_, k) => (optionStats[k].usable ? [k] : []));
@@ -137,11 +140,27 @@ const planTeam = async (team: OptimizerTeam, set: OptionSet, pool: PlanPool) => 
     const baseOdds = odds(searchRuns, aloneBase);
     const gains = reachable.map((k, i) => {
         const o = odds(searchRuns, alone[i]);
-        return { k, smooth: o.smooth - baseOdds.smooth, invite: o.invite - baseOdds.invite, points: o.points.mean - baseOdds.points.mean };
+        let condPoints = 0;
+        let condCount = 0;
+        for (const r of seenSearch) {
+            if (infos[r].place[k] > 0) {
+                let s = 0;
+                for (let p = 0; p < GAIN_PARTS.length; p++) s += infos[r].gain[k * GAIN_PARTS.length + p];
+                condPoints += s;
+                condCount++;
+            }
+        }
+        const conditional = condCount > 0 ? (condPoints / condCount) * optionStats[k].potential : 0;
+        const points = o.points.mean - baseOdds.points.mean;
+        const smooth = o.smooth - baseOdds.smooth;
+        // Options only reachable after climbing have zero gain alone; rank them by conditional points × potential reach so beam search sees them.
+        const rankPoints = points > 0 ? points : conditional;
+        const rankSmooth = smooth > 0 ? smooth : conditional > 0 ? conditional * 0.001 : 0;
+        return { k, smooth, invite: o.invite - baseOdds.invite, points, rankSmooth, rankPoints };
     });
     const usable = gains
-        .filter((g) => g.smooth > 0 || g.points > 0)
-        .sort((a, b) => b.smooth - a.smooth || b.points - a.points || a.k - b.k)
+        .filter((g) => g.rankSmooth > 0 || g.rankPoints > 0)
+        .sort((a, b) => b.rankSmooth - a.rankSmooth || b.rankPoints - a.rankPoints || a.k - b.k)
         .slice(0, maxOptions)
         .map((g) => g.k)
         .sort((a, b) => a - b);
@@ -214,6 +233,10 @@ const planTeam = async (team: OptimizerTeam, set: OptionSet, pool: PlanPool) => 
         marginalJobs.map((j) => j.without),
         holdoutRuns
     );
+    const branchCounts = await pool.branches(
+        finals.map((f) => toOptions(f.chosen)),
+        holdoutRuns
+    );
     const holdoutSeconds = seconds(started);
 
     started = Date.now();
@@ -233,7 +256,6 @@ const planTeam = async (team: OptimizerTeam, set: OptionSet, pool: PlanPool) => 
         const exactPoints = mean(exact.map((e) => e.points));
         const estimatePoints = mean(estimate);
         if (exact.length) gaps.push(Math.abs(exactPoints - estimatePoints));
-        const seenHoldout = holdoutRuns.filter((r) => infos[r].seen);
         return {
             options: chosen,
             bestFor: bestFor.get(keyOf(f.chosen)) ?? [],
@@ -258,14 +280,17 @@ const planTeam = async (team: OptimizerTeam, set: OptionSet, pool: PlanPool) => 
                 return [{ option: j.option, smooth: f.odds.smooth - without.smooth, invite: f.odds.invite - without.invite }];
             }),
             branches: chosen
-                .filter((o) => set.options[o].kind !== "event")
-                .map((o) => {
-                    const entered = seenHoldout.filter((r) => infos[r].entered[o] === 1);
+                .map((o, p) => ({ o, p }))
+                .filter(({ o }) => set.options[o].kind !== "event")
+                .map(({ o, p }) => {
+                    const bc = branchCounts[k];
+                    const seenCount = bc.seen;
+                    const enteredCount = bc.entered[p];
                     return {
                         option: o,
-                        invited: seenHoldout.length ? seenHoldout.filter((r) => infos[r].reached[o] === 1).length / seenHoldout.length : 0,
-                        entered: seenHoldout.length ? entered.length / seenHoldout.length : 0,
-                        qualified: entered.length ? entered.filter((r) => infos[r].qualified[o] === 1).length / entered.length : 0,
+                        invited: seenCount ? bc.invited[p] / seenCount : 0,
+                        entered: seenCount ? enteredCount / seenCount : 0,
+                        qualified: enteredCount ? bc.qualified[p] / enteredCount : 0,
                     };
                 }),
         };

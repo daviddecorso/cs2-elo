@@ -4,6 +4,16 @@ import { conflicts, feasibleMasks, indicesOf, maskOf, popcount } from "../../../
 import type { ValveEvent, ValveMatch } from "../vrs/buildMatchdata.ts";
 import { findRoster, freeze, scoreTeam, withEvent, withoutEvents, type FrozenWorld, type Ledger, type LedgerEvent, type LedgerMatch } from "../vrs/oneTeam.ts";
 import type { WorldState } from "../vrs/valveWorld.ts";
+import type { Subregion } from "./attendance.ts";
+import {
+    hasDynamicGate,
+    matchingGate,
+    potentiallyReachable,
+    stepsFragmentAt,
+    type CheckpointScore,
+    type CheckpointSnapshot,
+    type InviteGate,
+} from "./dynamicInvites.ts";
 import { allocateInvites, countAbove, previousMajorSlots, REGIONS, totalSlots, type InviteConfig, type StageSlots } from "./invites.ts";
 import { eventGain, GAIN_PARTS } from "./gain.ts";
 import { makeRng, runSeed, subSeed } from "./rng.ts";
@@ -23,6 +33,7 @@ export interface OptimizerTeam {
     rosterKey: string;
     teamName: string;
     region: Region;
+    subregion?: Subregion | null;
     playerIds: string[];
     nicks: string[];
     /** Indices into the season's events: the optional ones, by start date. */
@@ -119,6 +130,8 @@ export interface TeamTally {
     rulesInvited: Uint8Array;
     /** Per universe event: runs it was reachable, attended under the rules, and reachable only through a qualifier. */
     reach: Uint32Array;
+    /** Runs it was reachable at baseline or under a `PROMOTE_PROBE`-point climb. */
+    potentialReach: Uint32Array;
     attended: Uint32Array;
     qualifierOnly: Uint32Array;
     /** Runs it was reachable through an open slot: an invitation the model assumes, not one a rule gives. */
@@ -155,6 +168,7 @@ export const emptyOptimizerTally = (opt: OptimizerSetup, n: number): OptimizerTa
         rulesPoints: new Float32Array(n),
         rulesInvited: new Uint8Array(n),
         reach: new Uint32Array(t.universe.length),
+        potentialReach: new Uint32Array(t.universe.length),
         attended: new Uint32Array(t.universe.length),
         qualifierOnly: new Uint32Array(t.universe.length),
         viaOpen: new Uint32Array(t.universe.length),
@@ -185,6 +199,7 @@ export const mergeOptimizerTallies = (into: OptimizerTally, from: OptimizerTally
         add(t.rulesPoints, f.rulesPoints);
         add(t.rulesInvited, f.rulesInvited);
         add(t.reach, f.reach);
+        add(t.potentialReach, f.potentialReach);
         add(t.attended, f.attended);
         add(t.qualifierOnly, f.qualifierOnly);
         add(t.viaOpen, f.viaOpen);
@@ -210,6 +225,10 @@ export interface RescoreRun {
     eventIds: Map<string, string[]>;
     /** `${slug}|${team}` → the full event replayed with the team in it. */
     replays: Map<string, Delta>;
+    /** `${slug}|${team}` → direct-invite gates for chronological exact rescore. */
+    gates: Map<string, InviteGate[]>;
+    /** Per team (`team.team`), habitual checkpoint scores to short-circuit unchanged checkpoints. */
+    habitualScores: Map<TeamId, CheckpointScore[]>;
     slots: StageSlots | null;
 }
 
@@ -254,7 +273,7 @@ export interface OptimizeRunContext {
     regionOf: (standings: Standings) => (team: TeamId) => Region;
 }
 
-/** Scores every team's subsets in one run against that run's frozen target world; returns what its re-score needs. */
+/** Scores every team's subsets in one run against that run's frozen target and intermediate worlds; returns what its re-score needs. */
 export const optimizeRun = (
     ctx: OptimizeRunContext,
     tally: OptimizerTally,
@@ -262,10 +281,13 @@ export const optimizeRun = (
     result: RunResult,
     state: WorldState,
     keepForRescore: boolean,
-    frozen: FrozenWorld = freeze(state)
+    frozen: FrozenWorld = freeze(state),
+    checkpoints?: Array<CheckpointSnapshot | null>
 ): RescoreRun | null => {
     const { input, opt } = ctx;
     const { n } = tally;
+    const last = input.checkpoints.length - 1;
+    const eventStartBySlug = new Map(input.events.map((e) => [e.config.slug, e.config.startDate]));
     const standings = result.standings.at(-1)!;
     const byKey = new Map(standings.rosters.map((r) => [r.rosterKey, r]));
 
@@ -284,7 +306,7 @@ export const optimizeRun = (
     }
 
     const rulesInvites = slots ? allocateInvites(standings.rosters, slots, opt.eligible) : null;
-    const rescore: RescoreRun | null = keepForRescore ? { delta: result.delta, eventIds: result.eventIds, replays: new Map(), slots } : null;
+    const rescore: RescoreRun | null = keepForRescore ? { delta: result.delta, eventIds: result.eventIds, replays: new Map(), gates: new Map(), habitualScores: new Map(), slots } : null;
 
     opt.teams.forEach((team, k) => {
         const t = tally.teams[k];
@@ -297,6 +319,7 @@ export const optimizeRun = (
         const own = frozen.rosters[self];
         const listed = byKey.get(own.rosterKey);
         const region = listed?.region ?? team.region;
+        const subregion = team.subregion ?? null;
         const eligible = opt.eligible({ players: listed?.players ?? team.nicks, region });
         const regionRivals = rivals.get(region)!;
         const selfRival = listed !== undefined && eligibleKeys.has(listed.rosterKey);
@@ -309,33 +332,73 @@ export const optimizeRun = (
         t.rulesPoints[run] = listed && listed.globalRank !== null ? listed.points : 0;
         t.rulesInvited[run] = Number(listed !== undefined && listed.globalRank !== null && rulesInvites !== null && rulesInvites.has(listed.rosterKey));
 
+        const habitualAt = (cp: number): CheckpointScore => {
+            const snap = checkpoints?.[cp];
+            if (!snap) return { points: 0, ranked: false };
+            const s = findRoster(snap.frozen, team.playerIds);
+            if (s < 0) return { points: 0, ranked: false };
+            const r = snap.frozen.rosters[s];
+            return { points: r.points, ranked: r.ranked };
+        };
+
+        if (rescore) rescore.habitualScores.set(team.team, input.checkpoints.map((_, cp) => habitualAt(cp)));
         const ledger = frozen.ledgers[self];
+        const attendedSlugs: string[] = [];
         const attendedIds = new Set<string>();
         const positions = new Array<number>(team.universe.length).fill(Infinity);
+        const gatesByU: InviteGate[][] = [];
+        const activeCps = new Set<number>();
+        const replayParts: Array<Delta | null> = new Array(team.universe.length).fill(null);
+
         const fragments: Array<Fragment | null> = team.universe.map((ei, u) => {
             const e = input.events[ei];
             const slug = e.config.slug;
             const played = result.events.get(slug);
             const ids = result.eventIds.get(slug) ?? [];
+            const gates = result.gates?.get(slug)?.(team.team, region, subregion) ?? [];
+            gatesByU.push(gates);
+            rescore?.gates.set(`${slug}|${team.team}`, gates);
+            for (const g of gates) if (g.checkpoint !== null && g.checkpoint < last && checkpoints?.[g.checkpoint]) activeCps.add(g.checkpoint);
+
             if (played && played.field !== null && played.field.some((f) => f.team === team.team)) {
                 t.reach[u]++;
+                t.potentialReach[u]++;
                 t.attended[u]++;
                 const source = played.field.find((f) => f.team === team.team)!.source;
                 if (notChosen(source)) t.qualifierOnly[u]++;
                 if (source === "open") t.viaOpen[u]++;
+                attendedSlugs.push(slug);
                 for (const id of ids) attendedIds.add(id);
                 positions[u] = positionOf(played.outcome.placements.get(team.team));
                 return cutFragment(ledger, ids);
             }
             const field = result.reach.get(slug)?.(team.team) ?? null;
-            if (!field) return null;
-            t.reach[u]++;
-            const source = field.find((f) => f.team === team.team)!.source;
-            if (notChosen(source)) t.qualifierOnly[u]++;
-            if (source === "open") t.viaOpen[u]++;
-            const replayed = replay(ctx, tally, frozen, state, run, e, team, field.map((f) => f.team), self, rescore);
-            if (replayed) positions[u] = replayed.position;
-            return replayed?.fragment ?? null;
+            if (field) {
+                t.reach[u]++;
+                t.potentialReach[u]++;
+                const source = field.find((f) => f.team === team.team)!.source;
+                if (notChosen(source)) t.qualifierOnly[u]++;
+                if (source === "open") t.viaOpen[u]++;
+                const replayed = replay(ctx, tally, frozen, state, run, e, team, field.map((f) => f.team), self, rescore);
+                if (replayed) {
+                    positions[u] = replayed.position;
+                    replayParts[u] = replayed.part;
+                }
+                return replayed?.fragment ?? null;
+            }
+            if (hasDynamicGate(gates)) {
+                const promoted = gates.find((g) => g.field !== null)?.field ?? null;
+                if (promoted) {
+                    const replayed = replay(ctx, tally, frozen, state, run, e, team, promoted, self, rescore);
+                    if (replayed) {
+                        positions[u] = replayed.position;
+                        replayParts[u] = replayed.part;
+                        if (potentiallyReachable(gates, habitualAt)) t.potentialReach[u]++;
+                        return replayed.fragment;
+                    }
+                }
+            }
+            return null;
         });
 
         const base = attendedIds.size ? withoutEvents(ledger, attendedIds) : ledger;
@@ -346,14 +409,82 @@ export const optimizeRun = (
             t.place[cell] = Math.min(positions[u], 65535);
             eventGain(frozen, base, fragment, before).parts.forEach((v, p) => (t.gain[cell * GAIN_PARTS.length + p] = v));
         });
-        team.masks.forEach((mask, m) => {
-            const parts = indicesOf(mask).flatMap((u) => (fragments[u] ? [fragments[u]!] : []));
-            const score = scoreTeam(frozen, compose(base, parts), { rank: false });
-            const ranked = score.globalRank !== null;
-            t.points[m * n + run] = ranked ? score.points : 0;
-            t.invited[m * n + run] = Number(invitedAt(score.points, ranked));
-        });
-        tally.scores += team.masks.length;
+
+        if (activeCps.size === 0) {
+            team.masks.forEach((mask, m) => {
+                const parts = indicesOf(mask).flatMap((u) => (fragments[u] ? [fragments[u]!] : []));
+                const score = scoreTeam(frozen, compose(base, parts), { rank: false });
+                const ranked = score.globalRank !== null;
+                t.points[m * n + run] = ranked ? score.points : 0;
+                t.invited[m * n + run] = Number(invitedAt(score.points, ranked));
+            });
+            tally.scores += team.masks.length;
+        } else {
+            const cpWorlds = new Map<number, { world: FrozenWorld; base: Ledger; beforeMask: number; frags: Array<Fragment | null> }>();
+            for (const cp of activeCps) {
+                const snap = checkpoints?.[cp];
+                if (!snap) continue;
+                const cpSelf = findRoster(snap.frozen, team.playerIds);
+                if (cpSelf < 0) continue;
+                const date = input.checkpoints[cp].date;
+                const playedBefore = attendedSlugs
+                    .filter((slug) => (eventStartBySlug.get(slug) ?? "") <= date)
+                    .flatMap((slug) => result.eventIds.get(slug) ?? []);
+                const cpLedger = snap.frozen.ledgers[cpSelf];
+                const cpBase = playedBefore.length ? withoutEvents(cpLedger, new Set(playedBefore)) : cpLedger;
+                let beforeMask = 0;
+                const frags: Array<Fragment | null> = team.universe.map((ei, u) => {
+                    const slug = input.events[ei].config.slug;
+                    if (input.events[ei].config.startDate > date) return null;
+                    beforeMask |= 1 << u;
+                    if (!fragments[u]) return null;
+                    const step = replayParts[u] ? { slug, replay: replayParts[u]! } : { slug };
+                    return stepsFragmentAt(snap, cpSelf, team.teamId, [step], eventStartBySlug, result.eventIds, date);
+                });
+                cpWorlds.set(cp, { world: snap.frozen, base: cpBase, beforeMask, frags });
+            }
+
+            const cpCache = new Map<number, Map<number, CheckpointScore>>();
+            for (const cp of cpWorlds.keys()) cpCache.set(cp, new Map());
+            const targetCache = new Map<number, { points: number; ranked: boolean }>();
+
+            const scoreAtCp = (cp: number, activeMask: number): CheckpointScore => {
+                const info = cpWorlds.get(cp);
+                if (!info) return { points: 0, ranked: false };
+                const prefix = activeMask & info.beforeMask;
+                const cache = cpCache.get(cp)!;
+                const hit = cache.get(prefix);
+                if (hit) return hit;
+                const parts = indicesOf(prefix).flatMap((u) => (info.frags[u] ? [info.frags[u]!] : []));
+                const s = scoreTeam(info.world, compose(info.base, parts), { rank: false });
+                const out: CheckpointScore = { points: s.globalRank === null ? 0 : s.points, ranked: s.globalRank !== null };
+                cache.set(prefix, out);
+                return out;
+            };
+
+            team.masks.forEach((mask, m) => {
+                let activeMask = 0;
+                for (const u of indicesOf(mask)) {
+                    if (!fragments[u]) continue;
+                    const gates = gatesByU[u];
+                    if (hasDynamicGate(gates)) {
+                        if (matchingGate(gates, (cp) => scoreAtCp(cp, activeMask)) !== null) activeMask |= 1 << u;
+                    } else {
+                        activeMask |= 1 << u;
+                    }
+                }
+                let score = targetCache.get(activeMask);
+                if (!score) {
+                    const parts = indicesOf(activeMask).flatMap((u) => (fragments[u] ? [fragments[u]!] : []));
+                    const s = scoreTeam(frozen, compose(base, parts), { rank: false });
+                    score = { points: s.globalRank === null ? 0 : s.points, ranked: s.globalRank !== null };
+                    targetCache.set(activeMask, score);
+                }
+                t.points[m * n + run] = score.ranked ? score.points : 0;
+                t.invited[m * n + run] = Number(invitedAt(score.points, score.ranked));
+            });
+            tally.scores += targetCache.size;
+        }
 
         team.paths.forEach((ti, p) => {
             const target = input.events[ti];
@@ -427,7 +558,13 @@ export const replayEvent = (ctx: OptimizeRunContext, run: number, e: SeasonEvent
 };
 
 /** The team's ranked matches and prize in a replayed event's delta, against frozen opponents; null when the world can't place an event or an opponent. */
-export const ledgerFragment = (frozen: FrozenWorld, state: WorldState, teamId: string, self: number, part: Delta): Fragment | null => {
+export const ledgerFragment = (
+    frozen: FrozenWorld,
+    state: { events: Record<string, { lan: boolean; prizePool: number; lastMatchTime: number }> },
+    teamId: string,
+    self: number,
+    part: Delta
+): Fragment | null => {
     const fragment: Fragment = { matches: [], events: [] };
     for (const ev of part.events) {
         const id = String(ev.eventId);
@@ -471,7 +608,7 @@ const replay = (
     field: TeamId[],
     self: number,
     rescore: RescoreRun | null
-): { fragment: Fragment; position: number } | null => {
+): { fragment: Fragment; position: number; part: Delta } | null => {
     const { outcome, part } = replayEvent(ctx, run, e, field);
     tally.replays++;
     const fragment = ledgerFragment(frozen, state, team.teamId, self, part);
@@ -480,7 +617,7 @@ const replay = (
         return null;
     }
     rescore?.replays.set(`${e.config.slug}|${team.team}`, part);
-    return { fragment, position: positionOf(outcome.placements.get(team.team)) };
+    return { fragment, position: positionOf(outcome.placements.get(team.team)), part };
 };
 
 /** The run's delta with `team` playing exactly the universe events in `chosen`, where it can reach them. */
@@ -583,8 +720,8 @@ export const pickSchedules = (tally: OptimizerTally, opt: OptimizerSetup, input:
     team.universe.forEach((ei, u) => {
         const announced = team.announced.has(input.events[ei].config.slug);
         if (announced) candidates.push(u);
-        else if (t.reach[u] / seen < MIN_REACH) return;
-        else if (t.qualifierOnly[u] === t.reach[u]) requiresQualifying.push(u);
+        else if (t.reach[u] / seen < MIN_REACH && t.potentialReach[u] / seen < MIN_REACH) return;
+        else if (t.reach[u] > 0 && t.qualifierOnly[u] === t.reach[u] && t.potentialReach[u] <= t.reach[u]) requiresQualifying.push(u);
         else candidates.push(u);
     });
     const candidateEvents = new Set(candidates.map((u) => team.universe[u]));

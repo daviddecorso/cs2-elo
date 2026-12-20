@@ -539,7 +539,7 @@ def export_public(est: pl.DataFrame, teams: dict, g: dict, min_rounds: int, out_
         "teams": sorted(records.values(), key=lambda r: -r["rounds"]),
     }
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "team-duels.json").write_text(json.dumps(payload, indent=1) + "\n")
+    (out_dir / "team-duels.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {len(records)} stints to {out_dir / 'team-duels.json'}")
     return 0
 
@@ -586,7 +586,7 @@ def build(min_duels: int = MIN_PLAYER_DUELS, min_rounds: int = MIN_TEAM_ROUNDS, 
 
     lines = report_lines(d, values, maps, player, experiment, teams, indep, shares, est, g, min_duels, min_rounds)
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
-    (WAR_REPORTS / "duel-stats.md").write_text("\n".join(lines) + "\n")
+    (WAR_REPORTS / "duel-stats.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print(f"\nwrote {DUEL_TEAM_MAPS}, {DUEL_TEAMS}, {DUEL_PLAYERS}")
     return export_public(est, teams, g, min_rounds) if publish else 0

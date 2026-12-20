@@ -37,19 +37,19 @@ MIN_QUARTER_SERIES = 5
 
 
 def elo_params() -> dict:
-    return json.loads((REPO_ROOT / "scripts" / "lib" / "elo" / "params.json").read_text())
+    return json.loads((REPO_ROOT / "scripts" / "lib" / "elo" / "params.json").read_text(encoding="utf-8"))
 
 
 def load_series() -> list[dict]:
     """Every series with its played maps, in time order, each map with its demo name and pre-series base logit."""
     scale = elo_params()["scale"]
     maps_by: dict[str, list[dict]] = {}
-    with ELO_MAPS.open() as f:
+    with ELO_MAPS.open(encoding="utf-8") as f:
         for line in f:
             r = json.loads(line)
             maps_by.setdefault(r["match2id"], []).append(r)
     series = []
-    with ELO_SERIES.open() as f:
+    with ELO_SERIES.open(encoding="utf-8") as f:
         for line in f:
             s = json.loads(line)
             ms = sorted(maps_by.get(s["match2id"], []), key=lambda m: m["index"])
@@ -617,7 +617,7 @@ def export_public(teams: pl.DataFrame, persistence: dict, hidden_positive: bool)
                   for r in stint.iter_rows(named=True)],
     }
     PUBLIC_WAR.mkdir(parents=True, exist_ok=True)
-    (PUBLIC_WAR / "team-veto.json").write_text(json.dumps(payload, indent=1) + "\n")
+    (PUBLIC_WAR / "team-veto.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {stint.height} stints to {PUBLIC_WAR / 'team-veto.json'}")
     return 0
 
@@ -659,6 +659,6 @@ def build(resamples: int = 1000, publish: bool = False) -> int:
     if snaps is not None:
         lines += series_gate_lines(series_gate(series, vetoes, snaps, best["coefs"], elo_params()["seriesMapTemp"]))
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
-    (WAR_REPORTS / "veto.md").write_text("\n".join(lines) + "\n")
+    (WAR_REPORTS / "veto.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     return 0

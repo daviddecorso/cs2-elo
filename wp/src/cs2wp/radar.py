@@ -65,7 +65,7 @@ def load_awpy_map_data(version: int = NAV_RELEASE, maps: tuple[str, ...] = ACTIV
 def load_radar_meta(path: Path = RADAR_META) -> dict[str, dict]:
     """Load committed `data/war/radar.json` if present, otherwise fall back to awpy's pinned map_data."""
     if path.exists():
-        return json.loads(path.read_text())["maps"]
+        return json.loads(path.read_text(encoding="utf-8"))["maps"]
     return load_awpy_map_data(NAV_RELEASE)
 
 
@@ -129,7 +129,8 @@ def build_radars(
     meta = load_awpy_map_data(version, maps)
     meta_path.parent.mkdir(parents=True, exist_ok=True)
     meta_path.write_text(
-        json.dumps({"release": version, "size": RADAR_SIZE, "maps": meta}, indent=2) + "\n"
+        json.dumps({"release": version, "size": RADAR_SIZE, "maps": meta}, indent=2) + "\n",
+        encoding="utf-8",
     )
     out_dir.mkdir(parents=True, exist_ok=True)
 

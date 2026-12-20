@@ -20,12 +20,12 @@ COLUMNS = ["steamid", "lp_player", "name", "rounds", "wpa", "wpa_p5", "wpa_p95",
 
 
 def publish(model: str, upload: bool) -> int:
-    report = json.loads((MODELS / model / "report.json").read_text())
+    report = json.loads((MODELS / model / "report.json").read_text(encoding="utf-8"))
     if not report["gate"]["passed"]:
         print(f"Model {model} hasn't passed the gate; not publishing.")
         return 1
     players = pl.read_parquet(REPORTS / "player_wpa.parquet")
-    validation = json.loads((REPORTS / "validation.json").read_text())
+    validation = json.loads((REPORTS / "validation.json").read_text(encoding="utf-8"))
     out = players.select([c for c in COLUMNS if c in players.columns]).with_columns(pl.col("steamid").cast(pl.Utf8))
     PUBLIC_WPA.mkdir(parents=True, exist_ok=True)
     (PUBLIC_WPA / "players.json").write_text(json.dumps({
@@ -33,7 +33,7 @@ def publish(model: str, upload: bool) -> int:
         "model": model, "window_from": validation["window_from"], "gate": report["gate"],
         "validation": {k: validation[k] for k in ("month_to_month", "with_kd")},
         "source": SOURCE, "players": out.to_dicts(),
-    }, indent=1))
+    }, indent=1), encoding="utf-8")
     print(f"wrote {out.height} players to {PUBLIC_WPA / 'players.json'}")
     if upload:
         r2 = R2()

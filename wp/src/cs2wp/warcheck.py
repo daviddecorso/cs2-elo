@@ -641,6 +641,6 @@ def build(
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
     suffix = {ROLE_ROUNDS.resolve(): "", ROLE_ROUNDS_BLEND.resolve(): ".blend"}.get(Path(role_rounds).resolve(), ".sub")
     out_name = f"war-validation{suffix}.md"
-    (WAR_REPORTS / out_name).write_text("\n".join(lines) + "\n")
+    (WAR_REPORTS / out_name).write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     return 0

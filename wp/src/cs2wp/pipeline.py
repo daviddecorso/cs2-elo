@@ -96,7 +96,7 @@ def _build_one(ref: MapRef, key: str, sd: SiteDistance) -> tuple[str, str, str, 
     total = sum(hit.values()) or 1
     cov = {"key": ref.key, "map": ref.map, "month": ref.date[:7],
            "on_mesh": hit["area"] / total, "snapped": hit["snapped"] / total, "missed": hit["missed"] / total}
-    (out / "meta.json").write_text(json.dumps({"key": key, "coverage": cov}))
+    (out / "meta.json").write_text(json.dumps({"key": key, "coverage": cov}), encoding="utf-8")
     miss_pct = 100 * (1 - hit["missed"] / total)
     return ref.key, ref.map, ref.date, grid.height, events.height, cov, miss_pct
 
@@ -137,7 +137,7 @@ def build_states(only: str | None = None, force: bool = False, workers: int | No
         key = _state_key(ref, sd, code)
         meta_path = out / "meta.json"
         if not force and meta_path.exists():
-            meta = json.loads(meta_path.read_text())
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
             if meta["key"] == key:
                 cov_by_key[ref.key] = meta["coverage"]
                 cached += 1
@@ -167,7 +167,7 @@ def build_states(only: str | None = None, force: bool = False, workers: int | No
     print(f"{built} built, {cached} unchanged, {len(skipped)} skipped")
     STATES.mkdir(parents=True, exist_ok=True)
     (STATES / "coverage.json").write_text(
-        json.dumps({"nav_release": NAV_RELEASE, "maps": coverage, "skipped": skipped}, indent=2))
+        json.dumps({"nav_release": NAV_RELEASE, "maps": coverage, "skipped": skipped}, indent=2), encoding="utf-8")
     return 0
 
 
@@ -499,7 +499,7 @@ def train(test_from: str, out: str, ablations: bool = False, device: str = "auto
         "states": {"train": train_df.height, "test": test.height},
         "gate": gate, "secondary_gate": secondary_gate, "reports": reports,
     }
-    (models_dir / "report.json").write_text(json.dumps(meta, indent=2, default=float))
+    (models_dir / "report.json").write_text(json.dumps(meta, indent=2, default=float), encoding="utf-8")
     print(f"train {len(train_refs)} maps ({train_df.height} states) to {train_refs[-1].date}; "
           f"test {len(test_refs)} maps ({test.height} states) from {test_refs[0].date}")
     for r in reports:
@@ -691,7 +691,7 @@ def conservation_report(new: pl.DataFrame) -> dict:
         "worst": rows.sort((pl.col("credit_ct") - pl.col("target")).abs(), descending=True).head(10)
         .select("key", "round_num", "target", "credit_ct", "events", "drift", "end", "leak_ct", "reasons").to_dicts(),
     }
-    (REPORTS / "conservation.json").write_text(json.dumps(report, indent=2, default=float))
+    (REPORTS / "conservation.json").write_text(json.dumps(report, indent=2, default=float), encoding="utf-8")
     print(f"conservation: {report['passed']}/{n} rounds conserve exactly; identity error ≤ {report['identity_max_error']:.1e}")
     for reason, count in report["fail_reasons"].items():
         print(f"  {count:>7} rounds: {reason}")
@@ -778,7 +778,7 @@ def validate(test_from: str, min_month_rounds: int = 100, min_rounds: int = 300)
     report = {"window_from": test_from, "maps": len(refs), "players": overall.height,
               "month_to_month": stability, "with_kd": with_kd,
               "paper": {"month_to_month": {"wpa": 0.40, "rating2": 0.29}, "with_kd": {"wpa": 0.73, "rating2": 0.93}}}
-    (REPORTS / "validation.json").write_text(json.dumps(report, indent=2))
+    (REPORTS / "validation.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(f"{len(refs)} maps from {test_from}, {overall.height} players with {min_rounds}+ rounds")
     print(f"  {'metric':<16} month-to-month r (pairs)   r with K/D (players)")
     for m in METRICS:

@@ -1,7 +1,7 @@
 import { Worker } from "node:worker_threads";
 import type { SeasonSetup } from "../seasonSetup.ts";
 import type { OptionSet } from "./options.ts";
-import { createPlanShard, type ExactJob, type ExactResult, type PlanRunInfo, type PlanShard, type ScoreBatch } from "./planShard.ts";
+import { createPlanShard, type BranchCounts, type ExactJob, type ExactResult, type PlanRunInfo, type PlanShard, type ScoreBatch } from "./planShard.ts";
 
 /** One focal team's view of a pool. */
 export interface PlanPool {
@@ -9,6 +9,7 @@ export interface PlanPool {
     infos: PlanRunInfo[];
     /** Schedule s on `runs[j]` at s × runs.length + j, the same for any worker count. */
     score(schedules: number[][], runs: number[]): Promise<Omit<ScoreBatch, "runs">>;
+    branches(schedules: number[][], runs: number[]): Promise<BranchCounts[]>;
     exact(jobs: ExactJob[]): Promise<ExactResult[]>;
 }
 
@@ -52,6 +53,26 @@ const merge = (schedules: number, runs: number[], batches: ScoreBatch[]) => {
     return out;
 };
 
+const mergeBranches = (schedules: number[][], batches: BranchCounts[][]): BranchCounts[] =>
+    schedules.map((chosen, s) => {
+        const out: BranchCounts = {
+            seen: 0,
+            invited: new Uint32Array(chosen.length),
+            entered: new Uint32Array(chosen.length),
+            qualified: new Uint32Array(chosen.length),
+        };
+        for (const batch of batches) {
+            const b = batch[s];
+            out.seen += b.seen;
+            for (let p = 0; p < chosen.length; p++) {
+                out.invited[p] += b.invited[p];
+                out.entered[p] += b.entered[p];
+                out.qualified[p] += b.qualified[p];
+            }
+        }
+        return out;
+    });
+
 /** Plays runs 0 … n − 1 once for every focal team; run r goes to worker r mod W, which keeps its scoring inputs. */
 export const playPlan = async (
     setup: SeasonSetup,
@@ -75,6 +96,7 @@ export const playPlan = async (
             teams: sets.map((_, k) => ({
                 infos: infos[k],
                 score: async (schedules, wanted) => merge(schedules.length, wanted, [shard.score(k, schedules, wanted)]),
+                branches: async (schedules, wanted) => shard.branches(k, schedules, wanted),
                 exact: async (jobs) => shard.exact(k, jobs),
             })),
             close: async () => {},
@@ -104,6 +126,11 @@ export const playPlan = async (
                         schedules.length,
                         wanted,
                         await Promise.all(workers.map((w, i) => call<ScoreBatch>(w, { kind: "score", k, schedules, runs: wanted.filter((r) => r % count === i) })))
+                    ),
+                branches: async (schedules, wanted) =>
+                    mergeBranches(
+                        schedules,
+                        await Promise.all(workers.map((w, i) => call<BranchCounts[]>(w, { kind: "branches", k, schedules, runs: wanted.filter((r) => r % count === i) })))
                     ),
                 exact: async (jobs) =>
                     (await Promise.all(workers.map((w, i) => call<ExactResult[]>(w, { kind: "exact", k, jobs: jobs.filter((j) => j.run % count === i) })))).flat(),

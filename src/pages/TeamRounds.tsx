@@ -16,13 +16,9 @@ export const TeamRounds = ({ query }: { query: string }) => {
     return (
         <Section
             id="team-rounds"
-            title="Teams / round-level stats (per 100 rounds, 90% series-bootstrap intervals)"
-            subtitle={`One row per team and IGL stint with ${data.min_rounds}+ rounds. None of these uses team Elo in its expectation, and they describe how teams win rounds rather than predict map results beyond Elo. Adjusted T and CT are win-rate points per 100 rounds on that side.`}
-            actions={
-                <span className="text-xs font-mono text-muted">
-                    {query.trim() ? `${rows.length} of ${data.teams.length} stints` : `${rows.length} stints`}
-                </span>
-            }
+            title="Rounds"
+            subtitle="Per 100 rounds, by team and IGL stint."
+            actions={<span className="text-xs font-mono text-muted">{data.generated_at.slice(0, 10)}</span>}
         >
             <StintTable rows={rows} columns={columns} count={roundCount} emptyMessage={`No teams match “${query.trim()}”`} />
             <StintCredit />

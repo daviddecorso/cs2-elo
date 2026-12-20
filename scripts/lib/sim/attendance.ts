@@ -15,6 +15,7 @@ export interface ListEntry {
     regionalRank: number | null;
     region: Region;
     subregion: Subregion | null;
+    points?: number;
 }
 
 export interface FieldEvent {
@@ -111,15 +112,15 @@ export const qualifierList = (label: string, eventRegion: Region | null): VrsLis
     return eventRegion ?? "Global";
 };
 
-const onList = (e: ListEntry, list: VrsList) => {
+export const onList = (e: ListEntry, list: VrsList) => {
     if (list === "Global") return true;
     if (list === "North America" || list === "South America") return e.region === "Americas" && e.subregion === list;
     return e.region === list;
 };
 
-const rankOn = (e: ListEntry, list: VrsList): number | null => (list === "Global" || e.region !== list ? e.globalRank : e.regionalRank);
+export const rankOn = (e: ListEntry, list: VrsList): number | null => (list === "Global" || e.region !== list ? e.globalRank : e.regionalRank);
 
-const ordered = (entries: ListEntry[], list: VrsList, startRank = 1) =>
+export const ordered = (entries: ListEntry[], list: VrsList, startRank = 1) =>
     entries
         .filter((e) => onList(e, list))
         .map((e) => ({ e, rank: rankOn(e, list) }))

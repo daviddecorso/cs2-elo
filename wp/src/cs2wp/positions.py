@@ -36,7 +36,7 @@ class UnmappedCallouts(Exception):
 
 
 def load_table(path: Path = CT_POSITION_TABLE) -> dict[str, dict]:
-    table = json.loads(path.read_text())
+    table = json.loads(path.read_text(encoding="utf-8"))
     for m, entry in table.items():
         bad = {p for p in entry["callouts"].values() if p is not None} - set(entry["positions"])
         if bad:
@@ -50,7 +50,7 @@ def load_subpositions(
     """Load hand-named CT sub-position clusters, returning {} if absent."""
     if not path.exists():
         return {}
-    raw = json.loads(path.read_text())
+    raw = json.loads(path.read_text(encoding="utf-8"))
     for m, by_pos in raw.items():
         known = set(table[m]["positions"]) if table and m in table else None
         seen: set[str] = set(known or ())
@@ -262,7 +262,7 @@ def callout_report(only: str | None = None, out: Path = WAR_REPORTS / "callouts.
             lines.append(f"| {c} | {r['n'] / total:.2%} | {r['x']:.0f} | {r['y']:.0f} | {r['z']:.0f} | {also} |")
         lines.append("")
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("\n".join(lines))
+    out.write_text("\n".join(lines), encoding="utf-8")
     print(f"wrote {out}")
     return 0
 
@@ -408,7 +408,7 @@ def subpositions_report(only: str | None = None, out: Path = WAR_REPORTS / "ct-s
         )
     lines += ["", "## Cluster details", ""] + sections
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("\n".join(lines) + "\n")
+    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines[:len(summaries) + 6]))
     print(f"\nwrote {out}")
     return 0
@@ -492,7 +492,7 @@ def build(only: str | None = None) -> int:
     df.write_parquet(CT_POSITIONS)
     report = _diagnostics(df, table, coverage, subpositions)
     WAR_REPORTS.mkdir(parents=True, exist_ok=True)
-    (WAR_REPORTS / "ct-positions.md").write_text("\n".join(report) + "\n")
+    (WAR_REPORTS / "ct-positions.md").write_text("\n".join(report) + "\n", encoding="utf-8")
     print("\n".join(report))
     print(f"\nwrote {CT_POSITIONS} ({df.height} player-maps)")
     return 0

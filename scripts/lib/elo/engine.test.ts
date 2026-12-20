@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EloEngine, expectedScore, makeSkillLookup, mapMargin, marginMultiplier } from "./engine.ts";
+import { ASIA, EloEngine, expectedScore, FINE_OCEANIA, isOceaniaInternal, makeSkillLookup, mapMargin, marginMultiplier } from "./engine.ts";
 import { STARTING_PARAMS, type EloParams } from "./params.ts";
 import type { EloMatch, EloPlayers } from "./types.ts";
 
@@ -253,6 +253,19 @@ describe("EloEngine", () => {
         expect(sameRegion.map((p) => p.p)).toEqual(new EloEngine(params, players).run(series.slice(0, 4)).map((p) => p.p));
     });
 
+    it("splits Oceania out of Asia in fineRegions and flags Oceania-internal series", () => {
+        const [au, au2, cn] = [roster("oa", "au"), roster("ob", "nz"), roster("oc", "cn")];
+        const [internal, cross] = new EloEngine(params, players).run([
+            match(0, ["A", "B"], [au, au2], 0),
+            match(DAY, ["A", "C"], [au, cn], 0),
+        ]);
+        expect(internal.regions).toEqual([ASIA, ASIA]);
+        expect(internal.fineRegions).toEqual([FINE_OCEANIA, FINE_OCEANIA]);
+        expect(isOceaniaInternal(internal)).toBe(true);
+        expect(cross.fineRegions).toEqual([FINE_OCEANIA, ASIA]);
+        expect(isOceaniaInternal(cross)).toBe(false);
+    });
+
     it("takes θ at a series only from series with an earlier t", () => {
         const a = roster("v");
         const b = roster("w");
@@ -272,6 +285,54 @@ describe("EloEngine", () => {
         ]);
         expect(preds[0].skillGap).toBe(0);
         expect(preds[1].skillGap).toBeCloseTo(0.25, 10);
+    });
+
+    it("halves an earlier series' weight in θ per skillHalfLife days", () => {
+        const history: Array<[number, number, number]> = [[DAY, 5, 10], [2 * DAY, 10, 10]];
+        const decayed = makeSkillLookup({ k: 10, players: { p: history } }, 1);
+        expect(decayed("p", 2 * DAY)).toBeCloseTo(2.5 / 15, 10);
+        expect(decayed("p", 3 * DAY)).toBeCloseTo((1.25 + 5) / (2.5 + 5 + 10), 10);
+    });
+
+    it("scales the luck weight by the row's reliability under luckReliability", () => {
+        const a = roster("lr");
+        const b = roster("ls");
+        const series = [match(0, ["A", "B"], [a, b], 0, [[13, 3]])];
+        const ratingOf = (luckWeight: number, luckReliability: number) => {
+            const engine = new EloEngine({ ...params, luckWeight, luckReliability }, players, () => ({ xMargin: -4, yHat: 0.3, reliability: 0.5 }));
+            engine.run(series);
+            return engine.teamLineageOf("A")!.rating;
+        };
+        expect(ratingOf(1, 1)).toBeCloseTo(ratingOf(0.5, 0), 10);
+        expect(ratingOf(1, 0)).not.toBeCloseTo(ratingOf(0.5, 0), 4);
+    });
+
+    it("scales K by luckK only on maps with a luck row", () => {
+        const a = roster("lk");
+        const b = roster("lm");
+        const series = [match(0, ["A", "B"], [a, b], 0, [[13, 3], [13, 5]])];
+        const changeOf = (luckK: number, rowAt?: number) => {
+            const lookup = rowAt === undefined ? undefined : (_: string, index: number) => (index === rowAt ? { xMargin: 4, yHat: 0.7 } : undefined);
+            const [pred] = new EloEngine({ ...params, luckK }, players, lookup).run(series);
+            return pred.after[0] - pred.ratings[0];
+        };
+        expect(changeOf(1, 0)).toBe(changeOf(1));
+        expect(changeOf(2)).toBe(changeOf(1));
+        expect(changeOf(2, 0)).toBeGreaterThan(changeOf(1));
+        expect(changeOf(2, 0)).toBeLessThan(2 * changeOf(1));
+    });
+
+    it("scales K by tier1LanK only on tier-1 LAN maps", () => {
+        const a = roster("tl");
+        const b = roster("tm");
+        const changeOf = (tier1LanK: number, tier: number, lan: boolean) => {
+            const series = [{ ...match(0, ["A", "B"], [a, b], 0), tier, lan }];
+            const [pred] = new EloEngine({ ...params, tier1LanK }, players).run(series);
+            return pred.after[0] - pred.ratings[0];
+        };
+        expect(changeOf(0.5, 1, true)).toBeCloseTo(changeOf(1, 1, true) / 2, 10);
+        expect(changeOf(0.5, 1, false)).toBe(changeOf(1, 1, false));
+        expect(changeOf(0.5, 2, true)).toBe(changeOf(1, 2, true));
     });
 
     it("gives players without history their teammates' mean θ and needs 3 with history per side", () => {
@@ -297,5 +358,63 @@ describe("EloEngine", () => {
         const engine = new EloEngine(params, players);
         const m = { ...match(0, ["A", "B"], [roster("l"), roster("m")], 0), forfeit: true };
         expect(engine.run([m])).toHaveLength(0);
+    });
+
+    it("takes debutOffset off an unrated debut's odds without moving any rating", () => {
+        const a = roster("da");
+        const b = roster("db");
+        const c = roster("dc");
+        const feed = [match(0, ["A", "B"], [a, b], 0), match(DAY, ["A", "C"], [a, c], 1), match(2 * DAY, ["A", "C"], [a, c], 1)];
+        const plain = new EloEngine(params, players);
+        const shifted = new EloEngine({ ...params, debutOffset: 200, debutMaps: 1 }, players);
+        const [, p1, p2] = plain.run(feed);
+        const [, s1, s2] = shifted.run(feed);
+        expect(s1.seedsFromMean).toEqual([5, 5]);
+        expect(s1.p).toBeGreaterThan(p1.p);
+        expect(s2.p).toBeCloseTo(p2.p, 10);
+        expect(shifted.teamLineageOf("C")!.rating).toBeCloseTo(plain.teamLineageOf("C")!.rating, 10);
+    });
+
+    it("takes newLanOffset off a new lineage's LAN odds only, without moving any rating", () => {
+        const a = roster("na");
+        const b = roster("nb");
+        const c = roster("nc");
+        const lanFeed = [match(0, ["A", "B"], [a, b], 0), match(DAY, ["A", "C"], [a, c], 1)];
+        const onlineFeed = lanFeed.map((m) => ({ ...m, lan: false }));
+        const shiftedParams = { ...params, newLanOffset: 200, newLanMaps: 2 };
+        const [, lanPlain] = new EloEngine(params, players).run(lanFeed);
+        const shifted = new EloEngine(shiftedParams, players);
+        const [, lanShifted] = shifted.run(lanFeed);
+        expect(lanShifted.p).toBeGreaterThan(lanPlain.p);
+        const [, onlinePlain] = new EloEngine(params, players).run(onlineFeed);
+        const [, onlineShifted] = new EloEngine(shiftedParams, players).run(onlineFeed);
+        expect(onlineShifted.p).toBeCloseTo(onlinePlain.p, 10);
+        expect(lanShifted.after).toEqual(lanPlain.after);
+    });
+
+    it("moves every player by the provisional-scaled player Elo update", () => {
+        const a = roster("pa");
+        const b = roster("pb");
+        const [first, second] = new EloEngine(params, players).run([match(0, ["A", "B"], [a, b], 0), match(DAY, ["A", "B"], [a, b], 0)]);
+        expect(first.playerGap).toBe(0);
+        const delta = 16 * (1 + 0.5 * Math.log(7)) * 0.5 * (1 + 3);
+        expect(second.playerGap).toBeCloseTo(2 * delta, 10);
+    });
+
+    it("blends player Elo into odds by playerBlend, never into lineage ratings", () => {
+        const a = roster("qa");
+        const b = roster("qb");
+        const feed = [match(0, ["A", "B"], [a, b], 0), match(DAY, ["A", "B"], [a, b], 1)];
+        const plain = new EloEngine(params, players);
+        const ignored = new EloEngine({ ...params, playerK: 100 }, players);
+        const blended = new EloEngine({ ...params, playerBlend: 1 }, players);
+        const [, p] = plain.run(feed);
+        const [, i] = ignored.run(feed);
+        const [, s] = blended.run(feed);
+        expect(i.p).toBe(p.p);
+        expect(s.maps[0].p).toBeCloseTo(expectedScore(s.playerGap, params.scale), 10);
+        expect(s.after).toEqual(p.after);
+        const upcoming = blended.predictMatchup(["A", "B"], { t: 2 * DAY, bestOf: 1, lan: true, tier: 1 });
+        expect(upcoming.maps[0].p).toBeCloseTo(expectedScore(blended.playerGap(a, b, 1), params.scale), 10);
     });
 });

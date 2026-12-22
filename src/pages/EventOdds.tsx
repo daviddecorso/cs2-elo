@@ -149,7 +149,6 @@ export const EventOdds = () => {
             />
             <Section
                 title="Placement odds"
-                subtitle="Each match is drawn from Elo series odds; played results are fixed. A team's rating drifts by one random walk per simulation until the event starts."
                 actions={
                     <span className="text-xs font-mono text-muted">
                         {query.trim()
@@ -295,7 +294,6 @@ const ImpactSection = ({ slug }: { slug: string }) => {
     return (
         <Section
             title="VRS impact"
-            subtitle={`Points change at the ${data.checkpoint} VRS list from this event, against the same season without it, over ${data.n.toLocaleString("en-US")} season simulations. One-team estimate: other rosters stay as they are (check against exact reruns: mean error ${data.check.mean}, p95 ${data.check.p95} points). Faded values come from fewer than ${data.minRuns} runs.`}
         >
             <DataTable>
                 <TableHead>
@@ -371,11 +369,6 @@ const BracketSection = ({ stages, liveStages }: { stages: StageBracket[]; liveSt
     return (
         <Section
             title="Bracket"
-            subtitle={
-                activeMode === "sim"
-                    ? "Played results, then the likeliest teams in each match. Here is the chance a team plays that match; wins is the chance it plays and wins it. Click a team to follow it."
-                    : "Liquipedia bracket with played map scores and Elo series win odds on known upcoming matches. Click a team to follow its path."
-            }
             actions={
                 hasSim && hasLive ? (
                     <Segmented

@@ -165,7 +165,6 @@ const EloTable = ({ data, region, query }: { data: EloRankingsData; region: Regi
     return (
         <Section
             title={region}
-            subtitle="Rosters with 15+ rated maps and a series in the last 90 days."
         >
             <DataTable>
                 <TableHead>

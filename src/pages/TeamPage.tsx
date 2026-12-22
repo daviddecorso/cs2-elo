@@ -138,12 +138,9 @@ const shortDate = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.s
 
 const GameLogSection = ({ log }: { log: EloGameLog }) => {
     const { games } = log;
-    const wins = games.filter((g) => g.won).length;
-    const avgOpp = games.reduce((sum, g) => sum + g.oppElo, 0) / games.length;
     return (
         <Section
             title="Game log"
-            subtitle={`Since ${log.from} / ${games.length} series / ${wins}-${games.length - wins} / avg opp Elo ${Math.round(avgOpp)}`}
         >
             <DataTable>
                 <TableHead>
@@ -208,7 +205,7 @@ const EventOddsSection = ({ team, events }: { team: string; events: EventOdds[] 
     });
     if (rows.length === 0) return null;
     return (
-        <Section title="Event odds" subtitle="Simulated chances at announced events.">
+        <Section title="Event odds">
             <DataTable>
                 <TableHead>
                     <Th align="left">Event</Th>
@@ -257,7 +254,7 @@ const InviteSection = ({ team, rosterKeys, invites }: { team: string; rosterKeys
     if (rows.length === 0) return null;
     const fmt = (n: number) => (n >= 999 ? "unranked" : String(n));
     return (
-        <Section title="Major invite odds" subtitle="Chance each rated roster is invited to each Major stage, from simulated VRS snapshots.">
+        <Section title="Major invite odds">
             <DataTable>
                 <TableHead>
                     <Th align="left">Major</Th>
@@ -335,15 +332,6 @@ const PlayersSection = ({ players }: { players: WarPlayer[] }) => {
     return (
         <Section
             title="Players / round-wins above role average"
-            subtitle={
-                <>
-                    WAA per 100 rounds, shrunk toward the league average for sample size. Full breakdown on{" "}
-                    <Link to="/players" className="text-accent hover:underline">
-                        Players
-                    </Link>
-                    .
-                </>
-            }
         >
             <DataTable>
                 <TableHead>
@@ -522,7 +510,6 @@ export const TeamPage = () => {
                     {rosters.length > 0 && (
                         <Section
                             title={rosters.length > 1 ? "Elo rosters" : "Elo roster"}
-                            subtitle="Rosters with 15+ rated maps and a series in the last 90 days. Map offsets are rating points added on each map."
                         >
                             <div className="divide-y divide-line">
                                 {rosters.map((r) => (
@@ -572,15 +559,6 @@ export const TeamPage = () => {
                     {hasStints && (
                         <Section
                             title="Team stats by IGL stint (90% series-bootstrap intervals)"
-                            subtitle={
-                                <>
-                                    Duels per 100 duels, rounds per 100 rounds, post-plant per 100 post-plant rounds. Definitions and every team on{" "}
-                                    <Link to="/rankings?view=duels" className="text-accent hover:underline">
-                                        Rankings
-                                    </Link>
-                                    .
-                                </>
-                            }
                         >
                             {duels.data && <StintSection title="Duels" rows={duelRows} columns={duelColumns(duels.data)} count={duelCount} />}
                             {stats.data && <StintSection title="Rounds" rows={roundRows} columns={roundColumns(stats.data)} count={roundCount} />}

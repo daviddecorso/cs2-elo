@@ -264,7 +264,6 @@ export const Positions = () => {
 
             <Section
                 title="Rifle positions & roles"
-                subtitle="Round wins per 100 rounds. Adj / 100 is measured from the side's rifler average."
                 actions={baselineCount(riflerRows.length, data.cells.filter((c) => !isAwper(c)).length)}
             >
                 <BaselineTable
@@ -278,7 +277,6 @@ export const Positions = () => {
 
             <Section
                 title="AWPers"
-                subtitle="Round wins per 100 rounds. Adj / 100 is measured from the side's AWPer average across maps."
                 actions={baselineCount(awperRows.length, data.cells.filter(isAwper).length)}
             >
                 <BaselineTable
@@ -306,7 +304,6 @@ export const Positions = () => {
             {iglAdj && (
                 <Section
                     title="IGL positional adjustment"
-                    subtitle="Applied on top of map-side-role baselines so the average IGL and the league overall both center on zero."
                 >
                     <DataTable aria-label="IGL positional adjustments by side">
                         <TableHead>

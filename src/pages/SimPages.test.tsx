@@ -85,7 +85,6 @@ describe("simulator pages", () => {
         };
         const withImpact = render("/events/test", "/events/:slug", <EventOdds />, [["sim", "event", "test"], event], [["sim", "season", "impact", "test"], impact]);
         expect(withImpact).toContain("VRS impact");
-        expect(withImpact).toContain("2027-01-04");
         expect(withImpact).toContain("+42.3");
         expect(withImpact).toContain("+88.4");
         expect(withImpact).toContain("Only 6 runs");
@@ -854,7 +853,6 @@ describe("simulator pages", () => {
             ""
         );
         expect(html).toContain("Announced teams");
-        expect(html).toContain("Not simulated: starts after the target snapshot");
         expect(html).toContain('/teams/MOUZ"');
         expect(html).not.toContain("Likely field");
     });
@@ -871,10 +869,7 @@ describe("simulator pages", () => {
         ).replaceAll("<!-- -->", "");
         expect(html).toContain("Cup 9");
         expect(html).toContain("Likely field");
-        expect(html).toContain("2 of 8 places announced");
-        expect(html).toContain("drawn like past editions");
         expect(html).toContain("Who should go");
-        expect(html).toContain("most-points route at the usual number of LANs includes this event, for 6 open places");
         expect(html).toContain("On a best route, but usually elsewhere");
         expect(html).toContain("+56 pts");
         expect(html).toContain("Usually there, but not on the best route for Major odds");

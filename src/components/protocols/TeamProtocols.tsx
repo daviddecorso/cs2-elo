@@ -170,14 +170,10 @@ export const TeamProtocols = ({ team }: { team: string }) => {
     const outliers = rows
         .filter((r) => flags.get(r.zone.id))
         .sort((a, b) => Math.abs(b.diff ?? 0) - Math.abs(a.diff ?? 0));
-    const windowText = data.stint
-        ? `Since ${data.from}, when ${data.stint.label} began`
-        : `Last ${data.window.months ?? 6} months (${data.from} to ${data.window.to})`;
 
     return (
         <Section
             title="Utility protocols"
-            subtitle={`${windowText}. How often the team lands utility in each of the league's landing zones, how early, and who throws it.`}
         >
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <Segmented

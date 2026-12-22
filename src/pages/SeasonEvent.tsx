@@ -90,12 +90,10 @@ export const WhoShouldGo = ({ slug }: { slug: string }) => {
     const qualifying = data.optimal.filter((t) => t.qualifies !== undefined && (t.route || t.pointsRoute));
     const planned: PlanEvents["events"][string] = plans.data?.events[slug] ?? [];
     if (missing.length + extra.length + qualifying.length + planned.length === 0) return null;
-    const open = Math.max(0, data.teams - data.announced);
 
     return (
         <Section
             title="Who should go"
-            subtitle={`The schedule search scores every top-60 team's LAN options at the ${data.target.name} invite snapshot (${data.target.date}). ${data.demand} team${data.demand === 1 ? "'s" : "s'"} most-points route at the usual number of LANs includes this event, for ${open} open place${open === 1 ? "" : "s"}. Each team is optimized with rivals' seasons fixed, so this is what each would choose alone, not a field that could all fit.`}
         >
             <div className="space-y-6">
                 {missing.length > 0 && (
@@ -153,7 +151,6 @@ const LiveBracketSection = ({ stages }: { stages: LiveBracketStage[] }) => {
     return (
         <Section
             title="Bracket"
-            subtitle="Liquipedia bracket with played map scores and Elo series win odds on known upcoming matches. Click a team to follow its path."
         >
             {stages.length > 1 && (
                 <div className="overflow-x-auto">
@@ -198,11 +195,6 @@ export const SeasonEventPage = ({ slug }: { slug: string }) => {
             />
             <Section
                 title={e.simulated ? "Likely field" : "Announced teams"}
-                subtitle={
-                    e.simulated
-                        ? `${data.announced} of ${data.teams || "?"} places announced. The rest are filled the way past editions went: VRS invites down the list, qualifiers and open draws. Share of season simulations each team attends.`
-                        : `${data.announced} of ${data.teams || "?"} places announced. Not simulated: ${e.reason ?? "no simulated format"}.`
-                }
                 actions={
                     <span className="flex flex-wrap gap-1">
                         {e.projection && (

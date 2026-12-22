@@ -397,7 +397,7 @@ describe("Player page", () => {
         expect(html).toContain("Isolation: 12th percentile");
         expect(html).toContain("Firepower: 99th percentile");
         expect(html).not.toContain("Rating: 97th percentile");
-        expect(html).toContain("Style bars compare non-AWPers only");
+        expect(html).toContain("Style (<!-- -->non-AWPers<!-- -->)");
         expect(html).toContain("Production comps");
         expect(html).toContain("Style comps");
         expect(html).toContain('href="/players/apEX"');

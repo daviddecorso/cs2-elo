@@ -1237,7 +1237,7 @@ function mapReliability(): void {
                 }
             }
             const seen = new Map<string, number>();
-            const half = list.map((o, i) => {
+            const half = list.map((_, i) => {
                 if (split === "time") return i < list.length / 2 ? 0 : 1;
                 const k = seen.get(maps[i]) ?? 0;
                 seen.set(maps[i], k + 1);

@@ -371,7 +371,7 @@ Habit says who usually goes; value says who should. `value.ts` tests a team's st
 
 **Habit volume, rejected.** A seventh feature, log(1 + the lineup's places in events of the same category over the prior year), added nothing to free choices (−2.6837 → −2.6842, 0 of 11 months up) or offers (−0.4599 → −0.4594). Within a cell, chosen teams averaged 1.67 on it against 1.60 for every candidate: among free teams of a band, past volume doesn't say who goes ([who attends](#who-attends)).
 
-**Trip cost, rejected for the draw.** Two more features (`TRAVEL_FEATURES`, fit and reported by `backtest-fields` only): *travel*, the [trip cost](#travel-cost) from the team's inferred base in units of $10k (0 online, unknown country 0), and *travelHabit*, travel × the lineup's long-trip experience. Free choices: habit −2.5745, + travel −2.5712 (up in 3 of 12 months), + both −2.5720. Fit on the last year: travel −1.36 per $10k, travelHabit +0.23. The sign is right, but it misses the two-in-three-months bar, so field draws don't use it.
+**Trip cost, rejected for the draw.** Two more features (`TRAVEL_FEATURES`, fit and reported by `backtest-fields` only): *travel*, the [trip cost](#travel-cost) from the team's inferred base in units of $10k (0 online, unknown country 0), and *travelHabit*, travel × the lineup's long-trip experience. Free choices: habit −2.5745, + travel −2.5702 (up in 3 of 12 months), + both −2.5707. Fit on the last year: travel −1.21 per $10k, travelHabit +0.36. The sign is right, but it misses the two-in-three-months bar, so field draws don't use it.
 
 **Trip cost, used for the Expected route** (2026-12-21, `pickSamples` and `fitTripWeight` in `value.ts`, printed by `backtest-fields`). The draw asks which team an event gets. This asks the team's side: a top-150 team attended a LAN through something other than a VRS invite, so which of the LANs starting within 10 days, that also took teams of its band outside VRS invites, did it pick? The fit has affinity's three terms, whether the event is in the team's own region, and the trip per $10k. Without the region term the trip weight inflates, because it stands in for "teams play at home".
 
@@ -379,13 +379,14 @@ Tier 1 LANs are left out of the fit, and the route ignores what a trip to one co
 
 | Held out by month, 2026 | Without trip | With | Months up ≥ 0.01 | |
 | --- | --- | --- | --- | --- |
-| Which of several LANs below tier 1 a team picks (759) | −1.1458 | −1.1172 | 9 of 11 | passes |
+| Which of several LANs below tier 1 a team picks (759) | −1.1458 | −1.1090 | 9 of 11 | passes |
 | The same with tier 1 | −1.2470 | −1.2150 | 8 of 11 | passes |
 | VRS offers accepted (12,726) | −0.4403 | −0.4431 | 0 of 11 | fails |
 | Free LAN places, by event (1,127) | −1.8273 | −1.8143 | 7 of 11 | just misses |
 | All free places (3,063) | −2.5723 | −2.5688 | 3 of 11 | fails |
 
-- **Weight:** −1.47 log-odds per $10k, so a trip $10k dearer has about a quarter of the odds of the same event nearby.
+- **Weight:** −1.33 log-odds per $10k, so a trip $10k dearer has about a quarter of the odds of the same event nearby.
+- **Other rows** of this table, and the money and per-event figures below, predate [practice nights](#travel-cost).
 - **Gate:** checked again on every `simulate-season`. When it fails, `tripWeight` is 0 and the Expected route goes back to attendance odds alone. It also passed as of 2026-06-01 (4 of 4), 09-01 (7 of 7) and 12-01 (8 of 10). Today's 9 of 11 is one month more than it needs.
 - **Rivals' fields don't use it**, since every field test missed the bar. For free LAN places, cost relative to the event's other candidates did no better (−1.8232, 5 of 11; both terms −1.8173, 7 of 11).
 - **Prize money, rejected:** added to the team's pick (all tiers) it scored −1.2510, up in 0 of 11 months.
@@ -1123,7 +1124,9 @@ npm run plan-batch -- [--max N] [--group 10] [--budget-minutes 240] [--min-invit
 
 Before 2026-12-20 a trip to the far side of the world looked free to the planner. Imperial (South America, rank 35) was told to play CyberClash Season 3 in Almaty for about $4k in expected prize. The entry bugs behind that are fixed (see [schedule optimizer](#schedule-optimizer) and [event catalog](#event-catalog)). This part prices the trip.
 
-**Trip cost** (`travel.ts`, `tripCost`). The party is 7 (5 players, coach, manager) in 4 rooms, flying from the team's base to the venue country. Each country is a point in `countryPoints.json`, with large countries moved to their esports hub: Moscow, São Paulo, Shanghai, Toronto, Sydney, Almaty, Buenos Aires, and the central US. The fare per person is $150 within a country, else $100 + $0.10 per great-circle km, plus $300 past 9,000 km. Nights are the event's days plus 2, capped at 10, with one more for long-haul, at $120 per room and $50 per diem per person. Online events cost 0, and an unknown country gives no cost. Only the shape matters, since λ sets the scale.
+**Trip cost** (`travel.ts`, `tripCost`). The party is 7 (5 players, coach, manager) in 4 rooms, flying from the team's base to the venue country. Each country is a point in `countryPoints.json`, with large countries moved to their esports hub: Moscow, São Paulo, Shanghai, Toronto, Sydney, Almaty, Buenos Aires, and the central US. The fare per person is $150 within a country, else $100 + $0.10 per great-circle km, plus $300 past 9,000 km. Nights are the event's days plus 2, capped at 10, with one more for long-haul and 3 practice nights past 4,000 km, at $120 per room and $50 per diem per person. Online events cost 0, and an unknown country gives no cost. The planner needs only the shape, since λ sets the scale, but the Teams tab shows the dollars.
+
+**Calibration.** The dollars have one external check: a Wildcard executive said on a podcast that they spent nearly $130k "just going to VRS lands" in the 2026 season. Pricing the roster's ranked LANs of 2026 below tier 1 gives $99k without practice nights and $114k with them. It's one team, the months covered and what the figure includes are unknown, and the 3 nights are an assumption.
 
 **Home base** (`BaseIndex.profile`). The venue country holding at least 40% of the lineup's LAN days over the last 180 days, weighted with a 90-day half-life. A LAN counts when 3 or more of the nicks attended. Otherwise it's the players' plurality country. A Brazilian roster that bootcamps in Serbia and plays its LANs from there is based in Serbia. *Long-trip experience* = k / (k + 2), where k counts the lineup's trips over 4,000 km in the last 365 days.
 
@@ -1147,24 +1150,24 @@ Before 2026-12-20 a trip to the far side of the world looked free to the planner
 
 The band budget (`BAND_BUDGET`) is 4, 3, 2, 1.5, 1, 0.75, 0.5 and 0.5 for ranks 1–10 … 251+, so a top-10 team pays 4× what a rank 61–100 team would for the same odds. `bandTeam` is the "100 Thieves will fly to Argentina for a Major" term: teams that already make long trips pay up to 2× more.
 
-**Backtest** (`npm run backtest-travel`, 2026-12-20, about 25 minutes). At origins 2026-06-01, 07-06, 08-03, 09-07 and 10-05, it takes 30 teams at ranks 15–80 on the latest list, spread by stride, and skips rosters with no team page. Each origin gets one `plan-schedule --variants-out` run with 40 runs, beam 8 and 2 restarts. Every model is searched at average volume, over λ 100k–1.6M, caps $20k/40k/80k, and covered on or off for `bandTeam`. Picks are scored on the LANs they hold (offered and not announced, up to the horizon and the data's last day) against the LANs 3 or more of the lineup actually attended. The scores are F1, plus smoothed odds lost against `none` and mean net $ per team. Each model is tuned on the origins before 09-01 and scored on the two after. Results are in `.cache/backtest-travel/`.
+**Backtest** (`npm run backtest-travel`, 2026-12-22, about 25 minutes). At origins 2026-06-01, 07-06, 08-03, 09-07 and 10-05, it takes 30 teams at ranks 15–80 on the latest list, spread by stride, and skips rosters with no team page. Each origin gets one `plan-schedule --variants-out` run with 40 runs, beam 8 and 2 restarts. Every model is searched at average volume, over λ 100k–1.6M, caps $20k/40k/80k, and covered on or off for `bandTeam`. Picks are scored on the LANs they hold (offered and not announced, up to the horizon and the data's last day) against the LANs 3 or more of the lineup actually attended. The scores are F1, plus smoothed odds lost against `none` and mean net $ per team. Each model is tuned on the origins before 09-01 and scored on the two after. Results are in `.cache/backtest-travel/`.
 
 | Model, tuned | Tuning F1 | Test F1 | Test precision / recall | Test odds lost |
 | --- | --- | --- | --- | --- |
-| `none` | 0.232 | 0.158 | 16% / 16% | 0 |
-| `cap` $20k | 0.232 | 0.158 | 16% / 16% | 0 |
-| `band` λ 100k | 0.236 | 0.174 | 18% / 17% | 0.003 |
-| `global` λ 800k | 0.240 | 0.181 | 19% / 18% | 0 |
-| `gate` λ 100k | 0.243 | 0.182 | 19% / 18% | 0.005 |
-| `penaltyCap` λ 200k, $20k | 0.232 | 0.182 | 19% / 18% | 0 |
-| **`bandTeam` λ 200k, uncovered** | 0.232 | 0.182 | 19% / 18% | 0 |
+| `none` | 0.222 | 0.136 | 14% / 13% | 0 |
+| `cap` $20k | 0.222 | 0.136 | 14% / 13% | 0 |
+| `global` λ 100k | 0.244 | 0.157 | 17% / 14% | 0.008 |
+| `band` λ 100k | 0.239 | 0.168 | 19% / 15% | 0.005 |
+| `gate` λ 100k | 0.229 | 0.173 | 18% / 16% | 0.006 |
+| `penaltyCap` λ 200k, $20k | 0.234 | 0.175 | 19% / 16% | 0 |
+| **`bandTeam` λ 200k, uncovered** | 0.234 | 0.175 | 19% / 16% | 0 |
 
-On tuning, every variant scored F1 0.227–0.243, `bandTeam` covered 0.227–0.232 and uncovered 0.228–0.232.
+On tuning, every variant scored F1 0.222–0.244, `bandTeam` 0.229–0.234 covered or not.
 
-- **Every penalty beats no cost** on test, 0.158 → about 0.18, at no measurable cost in odds. `gate` ties, but gives up the most odds.
+- **Every penalty beats no cost** on test, 0.136 → 0.16–0.18. The default ties for best at no measurable cost in odds.
 - **Caps never bind.** Mean net cost per team is negative under every model, since prize outweighs the trip on most picks. `cap` matches `none` exactly, and `penaltyCap` matches `bandTeam`.
-- **The margins are small.** 2 test origins of about 30 teams; tuning F1 spans 0.227–0.243 for all 44 variants. The penalty mostly drops a few far trips; most options for ranks 15–80 are already in-region.
-- **Covered isn't measured here.** Few ranks 15–80 picks are tier-1 invites, so on and off differ by 0.001 F1. It's off by default because only the uncovered setting was validated; turn it on with `--covered`.
+- **The margins are small.** 2 test origins of about 30 teams; tuning F1 spans 0.222–0.244 across all variants. The penalty mostly drops a few far trips; most options for ranks 15–80 are already in-region.
+- **Covered isn't measured here.** Few ranks 15–80 picks are tier-1 invites, so on and off barely differ. It's off by default because only the uncovered setting was validated; turn it on with `--covered`.
 - **Caveat:** "best" means closest to what teams did, at the least cost in odds. It isn't proven optimal, since outcomes off the path taken can't be observed.
 
 **Default:** `bandTeam`, λ $200k per 1.0 of smoothed odds, covered off (`DEFAULT_COST`). Plans carry `cost` (model, base, λ, cap, covered); each searched option carries `travel` (trip, prize, net, main trip $ and km, covered); and each schedule carries `net`. No page shows the plans' costs; the Teams tab's [routes](#routes) show `tripCost` for each LAN.

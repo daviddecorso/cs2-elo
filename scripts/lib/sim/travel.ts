@@ -21,6 +21,9 @@ export const DEFAULT_TRAVEL = {
     perDiem: 50,
     /** Nights beyond the event's days: arrival and departure, plus one for jet lag on long-haul. */
     extraNights: 2,
+    /** Nights to acclimatize and practice before playing, on trips past `practiceKm`. */
+    practiceNights: 3,
+    practiceKm: 4000,
     /** Days a team stays at most, since most are out before a long event's playoffs. */
     maxDays: 10,
 };
@@ -45,7 +48,7 @@ export const tripCost = (base: string, venue: string, days: number, prices: Trav
     if (km === null) return null;
     const longHaul = km > prices.longHaulKm;
     const fare = base.toLowerCase() === venue.toLowerCase() ? prices.domesticFare : prices.fareBase + prices.farePerKm * km + (longHaul ? prices.longHaulSurcharge : 0);
-    const nights = Math.min(Math.max(1, days), prices.maxDays) + prices.extraNights + (longHaul ? 1 : 0);
+    const nights = Math.min(Math.max(1, days), prices.maxDays) + prices.extraNights + (longHaul ? 1 : 0) + (km > prices.practiceKm ? prices.practiceNights : 0);
     return prices.party * fare + nights * (prices.rooms * prices.roomNight + prices.party * prices.perDiem);
 };
 

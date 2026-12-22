@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addDays } from "../liquipedia/rawStore.ts";
 import type { PastEdition } from "./history.ts";
-import { BaseIndex, distanceKm, tripCost } from "./travel.ts";
+import { BaseIndex, DEFAULT_TRAVEL, distanceKm, tripCost } from "./travel.ts";
 
 const lan = (country: string, startDate: string, nicks: string[], days = 5): PastEdition => ({
     page: `${country}-${startDate}`,
@@ -40,6 +40,12 @@ describe("tripCost", () => {
         expect(near).toBeLessThan(far);
         expect(distanceKm("br", "kz")).toBeGreaterThan(9000);
         expect(far - near).toBeGreaterThan(8000);
+    });
+
+    it("adds practice nights only past the practice distance", () => {
+        const without = { ...DEFAULT_TRAVEL, practiceNights: 0 };
+        expect(tripCost("de", "fr", 5)).toBe(tripCost("de", "fr", 5, without));
+        expect(tripCost("de", "us", 5)! - tripCost("de", "us", 5, without)!).toBe(3 * (4 * 120 + 7 * 50));
     });
 
     it("caps the stay at a long event", () => {

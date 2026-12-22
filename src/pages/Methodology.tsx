@@ -246,6 +246,13 @@ export const Methodology = () => {
                             temperature parameter (0.8) softens the compound probabilities. Without this correction,
                             Bo3 forecasts become overconfident despite calibrated individual maps.
                         </p>
+                        <p>
+                            Because a series ends once a team wins the majority of maps, the same compounded map
+                            probability also gives the odds of each final score (2–0, 2–1, 1–2, 0–2). A map is a race
+                            to 13 rounds, so each map&apos;s win probability also implies an expected round margin, fitted
+                            on the past year of CS2 maps. Matches show it as a projected score like 13–9. It&apos;s an
+                            average, like a betting spread, not the most likely exact score.
+                        </p>
                     </Section>
 
                     <Section title="LAN vs. Online & Event tiers">

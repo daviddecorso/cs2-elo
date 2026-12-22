@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { MatchSide, ScheduledMatch } from "../elo/types.ts";
 import {
     computeExcitement,
+    compactProjection,
     formatMatchTime,
     getExcitementTier,
     isUpset,
@@ -144,6 +145,8 @@ export const MatchCard = ({
     const { text: excitementText } = EXCITEMENT_STYLES[getExcitementTier(excitement)];
     const isCompleted = match.status === "completed";
     const upset = isUpset(match);
+    const projection = isCompleted ? null : compactProjection(match);
+    const projectionLabel = match.bestOf === 1 ? "Projected map" : "Projected series";
     const { localTime, localDate, utcTooltip } = formatMatchTime(match.t, match.dateExact);
 
     const statusNode: ReactNode = isCompleted ? (
@@ -215,9 +218,16 @@ export const MatchCard = ({
                         isWinner={isCompleted && match.winner === 1}
                         showScore={showScore}
                     />
-                    <div className="px-2.5 py-1 text-[11px] font-mono text-muted truncate">
-                        {match.eventName}
-                        {match.section && <span className="text-muted/70"> · {match.section}</span>}
+                    <div className="flex items-center justify-between gap-2 px-2.5 py-1 text-[11px] font-mono text-muted">
+                        <span className="min-w-0 truncate">
+                            {match.eventName}
+                            {match.section && <span className="text-muted/70"> · {match.section}</span>}
+                        </span>
+                        {projection !== null && (
+                            <span className="shrink-0 whitespace-nowrap text-fg" title="Score in listed team order">
+                                {`${projectionLabel}: ${projection}`}
+                            </span>
+                        )}
                     </div>
                 </div>
             </article>

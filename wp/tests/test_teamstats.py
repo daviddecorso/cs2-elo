@@ -1,11 +1,13 @@
+import json
+
 import numpy as np
 import polars as pl
 import pytest
 from scipy.special import expit
 
 from cs2wp.teamfactor import window_persistence
-from cs2wp.teamstats import (STATS, fit_logit_ridge, long_maps, per_team, raw_ratings, side_design, side_gate,
-                             stat_maps)
+from cs2wp.teamstats import (STATS, event_side_ratings, export_public, fit_logit_ridge, long_maps, per_team, raw_ratings, side_design,
+                             side_gate, stat_maps)
 
 
 def _residuals(maps):
@@ -128,3 +130,44 @@ def test_window_persistence_separates_signal_from_noise():
     noise = window_persistence(_persistence_maps(0.0), resid_col="stat", min_window=100, resamples=50)
     assert strong["windows"] == 4 and strong["r"] > 0.8 and strong["r_ci"][0] > 0.5
     assert abs(noise["r"]) < 0.4 and noise["r_ci"][0] < 0
+
+
+def test_public_export_keeps_the_team_side_ratings_separate_from_stints(tmp_path):
+    side_est = pl.DataFrame([
+        {"unit_type": "stint", "unit_id": "Team Spirit#0", "label": "Team Spirit (IGL)", "lp_team": "Team Spirit",
+         "igl_player": "IGL", "maps": 20, "side": "ct_def", "rounds": 300, "per100": 1.0,
+         "per100_p5": 0.5, "per100_p95": 1.5},
+        {"unit_type": "team", "unit_id": "Team Spirit", "label": "Team Spirit", "lp_team": "Team Spirit",
+         "igl_player": None, "maps": 40, "side": "ct_def", "rounds": 600, "per100": 2.0,
+         "per100_p5": 1.5, "per100_p95": 2.5},
+    ], schema_overrides={"igl_player": pl.String})
+    side = {"stint": {
+        "gate": {"gain": 0.1, "gain_ci": (0.01, 0.2)},
+        "split": {"ct_def": {"r": 0.5, "r_ci": (0.3, 0.7)}, "t_off": {"r": None, "r_ci": (None, None)}},
+    }}
+
+    assert export_public(pl.DataFrame(schema={"unit_type": pl.String, "rounds": pl.Int64}), side_est, {}, side,
+                         {"published": [], "side": True}, 300, tmp_path) == 0
+
+    payload = json.loads((tmp_path / "team-stats.json").read_text())
+    assert payload["teams"][0]["ct_def"]["per100"] == 1.0
+    assert payload["team_estimates"] == [{
+        "team_id": "Team Spirit", "label": "Team Spirit", "lp_team": "Team Spirit", "igl_player": None,
+        "maps": 40, "rounds": 600, "ct_def": {"per100": 2.0, "p5": 1.5, "p95": 2.5},
+    }]
+
+
+def test_event_side_ratings_follow_the_event_a_team_over_performed_in():
+    rng = np.random.default_rng(0)
+    rows = []
+    for event, date in (("E1", "2026-01-01"), ("E2", "2026-02-01")):
+        for ct, t in (("A", "B"), ("B", "A"), ("A", "C"), ("C", "A"), ("B", "C"), ("C", "B")):
+            for _ in range(150):
+                p_ct = 0.5 - (0.2 if t == "A" and event == "E1" else 0.0)
+                rows.append({"ct_lp_team": ct, "t_lp_team": t, "event": event, "date": date, "p_econ": 0.5,
+                             "ct_win": bool(rng.random() < p_ct)})
+    est = event_side_ratings(pl.DataFrame(rows)).filter(pl.col("team") == "A")
+    t_off = dict(zip(est["event"], est["t_off"]))
+
+    assert t_off["E1"] > t_off["E2"] + 2
+    assert est["ct_rounds"].min() == 300

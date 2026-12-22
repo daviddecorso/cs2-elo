@@ -73,6 +73,10 @@ describe("buildMatches", () => {
                 region: "Europe",
                 vrs: { rank: 5, points: 1800, teamName: "PARIVISION" },
                 departed: [],
+                prevRank: 1,
+                change: 0,
+                history: [],
+                sos: null,
             },
             {
                 rank: 2,
@@ -85,6 +89,10 @@ describe("buildMatches", () => {
                 region: "Europe",
                 vrs: { rank: 12, points: 1600, teamName: "Team Beta" },
                 departed: [],
+                prevRank: 2,
+                change: 0,
+                history: [],
+                sos: null,
             },
         ];
 
@@ -192,6 +200,7 @@ describe("buildMatches", () => {
                 asked.push(args);
                 return { kind: "shortlist", maps: ["Mirage"] };
             },
+            roundMarginSlope: 3.5,
         });
 
         expect(out.upcoming).toHaveLength(2);
@@ -207,6 +216,10 @@ describe("buildMatches", () => {
         expect(major.p).toBeGreaterThan(0.5);
         expect(major.seriesOdds?.bo3).toBeGreaterThan(major.seriesOdds!.bo1);
         expect(major.maps.length).toBeGreaterThan(0);
+        expect(major.maps.every((m) => m.margin !== undefined && Math.sign(m.margin) === Math.sign(m.p - 0.5))).toBe(true);
+        const scores = major.seriesScores!;
+        expect(scores.reduce((n, s) => n + s.p, 0)).toBeCloseTo(1, 3);
+        expect(scores.filter((s) => s.score[0] > s.score[1]).reduce((n, s) => n + s.p, 0)).toBeCloseTo(major.p, 3);
 
         const unrated = out.upcoming[1];
         expect(unrated.sides[1].team).toBe("New Org");

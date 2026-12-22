@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ScheduledMatch } from "../elo/types.ts";
-import { computeExcitement, getExcitementTier, groupByDay, isUpset, sortMatches } from "./matches.ts";
+import { compactProjection, computeExcitement, getExcitementTier, groupByDay, isUpset, projectedScore, sortMatches } from "./matches.ts";
 
 const makeMatch = (overrides: Partial<ScheduledMatch> = {}): ScheduledMatch => ({
     id: "m1",
@@ -73,5 +73,61 @@ describe("match utilities", () => {
         expect(sortMatches([earlyLow, lateHigh], "excitement", "asc", TOP_RATING).map((m) => m.id)).toEqual(["late", "early"]);
         expect(sortMatches([lateHigh, earlyLow], "time", "asc", TOP_RATING).map((m) => m.id)).toEqual(["early", "late"]);
         expect(sortMatches([earlyLow, lateHigh], "time", "desc", TOP_RATING).map((m) => m.id)).toEqual(["late", "early"]);
+    });
+});
+
+describe("score projections", () => {
+    it("turns a round margin into a regulation score for the favourite", () => {
+        expect(projectedScore(3.6)).toEqual([13, 9]);
+        expect(projectedScore(-1.6)).toEqual([11, 13]);
+        expect(projectedScore(1.6)).toEqual([13, 11]);
+        expect(projectedScore(-1.2)).toBeNull();
+        expect(projectedScore(0.4)).toBeNull();
+        expect(projectedScore(14)).toEqual([13, 0]);
+    });
+
+    it("shows the likeliest series score for Bo3", () => {
+        const match = makeMatch({
+            seriesScores: [
+                { score: [2, 0], p: 0.3 },
+                { score: [2, 1], p: 0.32 },
+                { score: [1, 2], p: 0.2 },
+                { score: [0, 2], p: 0.18 },
+            ],
+        });
+        expect(compactProjection(match)).toBe("2–1");
+    });
+
+    it("keeps series projections in team order and does not substitute map scores", () => {
+        const match = makeMatch({
+            seriesScores: [
+                { score: [1, 2], p: 0.6 },
+                { score: [2, 1], p: 0.4 },
+            ],
+            maps: [{ map: "Mirage", p: 0.8, margin: 4 }],
+        });
+        expect(compactProjection(match)).toBe("1–2");
+        expect(compactProjection(makeMatch({ bestOf: 0, seriesScores: match.seriesScores }))).toBe("1–2");
+        expect(compactProjection(makeMatch({ seriesScores: [], maps: [{ map: "Mirage", p: 0.8, margin: 4 }] }))).toBeNull();
+        expect(compactProjection(makeMatch({ maps: [{ map: "Mirage", p: 0.8, margin: 4 }] }))).toBeNull();
+    });
+
+    it("projects a Bo1 on its vetoed map, else the pool mean", () => {
+        const bo1: Partial<ScheduledMatch> = {
+            bestOf: 1,
+            seriesScores: [
+                { score: [1, 0], p: 0.6 },
+                { score: [0, 1], p: 0.4 },
+            ],
+            maps: [
+                { map: "Mirage", p: 0.7, margin: 4.4 },
+                { map: "Nuke", p: 0.6, margin: 1.6 },
+            ],
+        };
+        expect(compactProjection(makeMatch({ ...bo1, veto: { kind: "shortlist", maps: ["Nuke"] } }))).toBe("13–11");
+        expect(compactProjection(makeMatch(bo1))).toBe("13–10");
+        expect(compactProjection(makeMatch({ ...bo1, maps: [{ map: "Nuke", p: 0.51, margin: 1.4 }] }))).toBe("Even");
+        expect(compactProjection(makeMatch({ ...bo1, maps: [{ map: "Nuke", p: 0.51, margin: 0.1 }] }))).toBe("Even");
+        expect(compactProjection(makeMatch({ ...bo1, maps: [] }))).toBeNull();
     });
 });

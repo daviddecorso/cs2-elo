@@ -59,5 +59,6 @@ data/external/
 data/sim/veto-model.json
 public/data/war/heatmaps/
 public/data/war/protocols/
-# Prediction-market prices: offline Elo benchmark only, never published.
+# Prediction-market and bookmaker prices: offline Elo benchmark only, never published.
 data/markets/polymarket/
+data/markets/cs2odds/

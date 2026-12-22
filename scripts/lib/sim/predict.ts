@@ -24,7 +24,7 @@ export interface SeriesModel {
 export interface PredictorOptions {
     /** Random-walk variance of a team's rating, Elo² per day (`npm run fit-sim-noise`); 0 holds ratings fixed. */
     driftPerDay: number;
-    /** Every horizon `setHorizon` will be called with, in days. */
+    /** Every horizon `setHorizon` will be called with, in days; 0 has no drift and always works. */
     horizons: number[];
     /** Rating for teams with no Elo lineage. */
     fallbackRating: number;
@@ -110,7 +110,7 @@ export class Predictor implements SeriesModel {
 
     setHorizon(days: number): void {
         const i = this.horizons.indexOf(Math.max(0, days));
-        if (i < 0) throw new Error(`Horizon ${days} wasn't registered`);
+        if (i < 0 && days > 0) throw new Error(`Horizon ${days} wasn't registered`);
         this.horizonIndex = i;
     }
 

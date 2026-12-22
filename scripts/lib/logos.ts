@@ -1,9 +1,25 @@
+import { teamSlug } from "../../src/utils/teams.ts";
+
 export interface LogoEntry {
     slug: string;
     hasDark: boolean;
 }
 
 export type LogoManifest = Record<string, LogoEntry>;
+
+/** Event slug → file names (without extension) under `public/logos/events/`. */
+export type EventLogoManifest = Record<string, { light: string; dark?: string }>;
+
+export interface EventIcon {
+    pagename?: string;
+    icon?: string;
+    icondark?: string;
+    iconurl?: string;
+    icondarkurl?: string;
+}
+
+/** Named after the image, not the event, so editions of a series share one download. */
+export const iconFileName = (image: string): string => teamSlug(image.replace(/\.[a-z0-9]+$/i, ""));
 
 export interface RawTemplate {
     page?: string;
@@ -15,7 +31,7 @@ export interface RawTemplate {
     imagedarkurl?: string;
 }
 
-export { teamSlug } from "../../src/utils/teams.ts";
+export { teamSlug };
 
 export const isDefaultLogo = (tmpl: RawTemplate): boolean => {
     const img = (tmpl.image ?? "").toLowerCase();

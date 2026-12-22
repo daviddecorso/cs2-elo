@@ -6,30 +6,47 @@ import { buttonClasses, type ButtonSize, type ButtonVariant } from "./buttonStyl
 export const labelClass =
     "text-[11px] font-mono uppercase tracking-wider text-muted font-medium";
 
+const LABEL_TONES = { muted: "text-muted", fg: "text-fg", accent: "text-accent" } as const;
+const LABEL_WEIGHTS = { medium: "font-medium", semibold: "font-semibold", bold: "font-bold" } as const;
+
 export interface LabelProps extends React.HTMLAttributes<HTMLElement> {
-    as?: "div" | "span" | "label";
+    as?: "div" | "span" | "label" | "h2";
     htmlFor?: string;
+    /** Use instead of a color/weight in `className`: Tailwind emits `text-muted` and `font-medium` after most overrides, so those lose. */
+    tone?: keyof typeof LABEL_TONES;
+    weight?: keyof typeof LABEL_WEIGHTS;
+    /** Explains the label on hover. */
+    hint?: string;
 }
 
 export const Label = ({
     as: Tag = "div",
+    tone = "muted",
+    weight = "medium",
+    hint,
     className = "",
+    children,
     ...props
-}: LabelProps) => <Tag className={`${labelClass} ${className}`} {...props} />;
+}: LabelProps) => (
+    <Tag
+        className={`text-[11px] font-mono uppercase tracking-wider ${LABEL_TONES[tone]} ${LABEL_WEIGHTS[weight]} ${className}`}
+        {...props}
+    >
+        {hint ? <Tooltip content={hint}>{children}</Tooltip> : children}
+    </Tag>
+);
 
 export interface PageHeaderProps {
     title: React.ReactNode;
-    subtitle?: React.ReactNode;
     eyebrow?: React.ReactNode;
     actions?: React.ReactNode;
     className?: string;
-    /** Fixes the title block's width so `actions` wrap at the same width whatever the title/subtitle text. */
+    /** Fixes the title block's width so `actions` wrap at the same width whatever the title text. */
     stableWrap?: boolean;
 }
 
 export const PageHeader = ({
     title,
-    subtitle,
     eyebrow,
     actions,
     className = "",
@@ -39,9 +56,6 @@ export const PageHeader = ({
         <div className={`min-w-0 ${stableWrap ? "sm:w-xl max-w-full" : ""}`}>
             {eyebrow !== undefined && <Label className="mb-1">{eyebrow}</Label>}
             <h1 className="text-xl font-bold tracking-tight text-fg">{title}</h1>
-            {subtitle !== undefined && (
-                <div className="text-xs font-mono text-muted mt-0.5">{subtitle}</div>
-            )}
         </div>
         {actions !== undefined && (
             <div className="flex flex-wrap items-end gap-3">{actions}</div>
@@ -332,13 +346,14 @@ export interface StatTileProps {
     label: React.ReactNode;
     value: React.ReactNode;
     caption?: React.ReactNode;
+    hint?: string;
     className?: string;
 }
 
-export const StatTile = ({ label, value, caption, className = "" }: StatTileProps) => {
+export const StatTile = ({ label, value, caption, hint, className = "" }: StatTileProps) => {
     return (
         <div className={className}>
-            <Label>{label}</Label>
+            <Label hint={hint}>{label}</Label>
             <div className="text-3xl font-mono font-bold text-fg mt-1">
                 {value}
             </div>
@@ -497,11 +512,17 @@ export const HeaderHint = ({ hint, children }: { hint: string; children: React.R
 );
 
 /** "Updated {date}", with each source's date on hover. */
-export const DataFreshness = ({ date, items }: { date: string; items: Array<{ label: string; value: string }> }) => (
-    <Tooltip content={items.map((i) => `${i.label}: ${i.value}`).join("\n")}>
-        <span className="underline decoration-dotted decoration-muted/50 underline-offset-2">Updated {date}</span>
-    </Tooltip>
-);
+export const DataFreshness = ({ date, items }: { date: string; items: Array<{ label: string; value: string }> }) => {
+    const details = items.map((i) => `${i.label}: ${i.value}`).join("\n");
+    return (
+        <>
+            <Tooltip content={details}>
+                <span className="underline decoration-dotted decoration-muted/50 underline-offset-2">Updated {date}</span>
+            </Tooltip>
+            <span className="sr-only">{details}</span>
+        </>
+    );
+};
 
 const FOCUSABLE =
     'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';

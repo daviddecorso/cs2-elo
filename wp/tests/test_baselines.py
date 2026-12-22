@@ -159,3 +159,34 @@ def test_assign_roles_and_fit_subpositions_keep_unsplit_unchanged():
     sub_a_tun = sub_cells.filter((pl.col("map") == "de_a") & (pl.col("side") == CT) & (pl.col("role") == "A Tunnels")).row(0, named=True)
     assert sub_a_doors["wpa_parent"] == pytest.approx(sub_a_tun["wpa_parent"])
     assert sub_a_doors["wpa_parent"] == pytest.approx(parent_a["wpa_baseline"], abs=1e-4)
+
+
+def test_export_public_writes_positions_json(tmp_path):
+    import json
+    from cs2wp.baselines import export_public
+
+    cells = pl.DataFrame({
+        "map": ["de_dust2", "de_dust2", "de_dust2", "de_mirage"],
+        "side": [CT, CT, T, CT],
+        "role": ["B Doors", "AWPer", "Entry", "AWPer"],
+        "position": ["B", None, None, None],
+        "rounds": [1000, 1000, 1000, 1000],
+        "events": [10, 10, 10, 10],
+        "wpa_opp_raw": [0.015, 0.035, -0.01, 0.041],
+        "wpa_opp_parent": [0.018, 0.038, -0.008, 0.038],
+        "wpa_opp_weight": [0.6, 0.5, 0.7, 0.5],
+        "wpa_opp_baseline": [0.016, 0.036, -0.009, 0.040],
+    })
+    assert export_public(cells, out_dir=tmp_path) == 0
+    data = json.loads((tmp_path / "positions.json").read_text(encoding="utf-8"))
+    assert data["credit"] == "wpa_opp"
+    assert data["nonAwperMeansPer100"]["ct"] == pytest.approx(1.6)
+    assert data["nonAwperMeansPer100"]["t"] == pytest.approx(-0.9)
+    assert data["awperMeansPer100"]["ct"] == pytest.approx(3.8)
+    assert data["awperMeansPer100"]["t"] == pytest.approx(0.0)
+    cell = {(c["map"], c["side"], c["role"]): c for c in data["cells"]}
+    assert cell[("dust2", "CT", "B Doors")]["position"] == "B"
+    assert cell[("dust2", "CT", "B Doors")]["adjustmentPer100"] == pytest.approx(0.0)
+    assert cell[("dust2", "CT", "AWPer")]["adjustmentPer100"] == pytest.approx(0.2)
+    assert cell[("mirage", "CT", "AWPer")]["adjustmentPer100"] == pytest.approx(-0.2)
+    assert cell[("dust2", "T", "Entry")]["adjustmentPer100"] == pytest.approx(0.0)

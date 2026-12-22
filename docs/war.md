@@ -181,6 +181,8 @@ uv run cs2wp baselines   # data/war/role-baselines.parquet, data/war/role-rounds
 
 The per-cell table is in the report. `role-rounds.parquet` has one row per player-map-side, with `role`, `role_source`, the credit sums and `<version>_above` = credit − baseline · rounds. That's the input for the later items, not WAR itself.
 
+`--publish` writes `public/data/war/positions.json` for the `/positions` page. Its `adjustmentPer100` is the cell baseline's distance below its group's round-weighted side mean, where the groups are AWPers (`awperMeansPer100`) and everyone else (`nonAwperMeansPer100`), and the page shows each group in its own table. Centering on the all-role mean made almost every rifle spot look hard, because AWPers (CT 3.9 per 100) pull that mean above every rifle position except Mirage Short. WAA subtracts the baseline itself, so the centering only changes the display.
+
 The credits are from a dry-run model (the Phase 5 gate hasn't run), so rerun `cs2wp baselines` after the real `cs2wp credit`.
 
 ## Expected duels
@@ -431,6 +433,8 @@ Findings:
 - **The player-WAR version** reproduces Stage 1 and fails for the same reason: too little archive.
 
 `team-stats.json` publishes `tpv`, `rwoe_econ`, `ct_def` and `t_off` for 62 stints. All but `tpv` appear on the Rounds tab of `/rankings` (`src/pages/TeamRounds.tsx`) and on each team page.
+
+**T and CT ratings by event.** `uv run cs2wp team-side-events` reads the cached `team-rounds.parquet` (CPU, seconds, no refit of `p_econ`) and writes `public/data/war/team-side-events.json` for the "T and CT ratings by event" chart on the team page's Overview tab, beside the Elo history. One joint logistic ridge fits a CT and T rating per team (penalty 100, the stint gate's alpha) plus a per-team-per-event deviation (penalty 100), so a thin event shrinks toward the team's own level, not the league's. Opponents get the same terms. Rows need 100+ rounds on each side. The event penalty is untuned and the output has no intervals or gate, so it is descriptive. It only covers events with parsed demos, through whatever date `team-rounds.parquet` was last built.
 
 ## Tactics stats
 

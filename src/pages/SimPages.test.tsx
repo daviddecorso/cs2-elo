@@ -8,15 +8,12 @@ import { EventList, EventOdds } from "./EventOdds.tsx";
 import { Major } from "./Major.tsx";
 import { MajorHistory } from "./MajorHistory.tsx";
 import { VrsSim } from "./VrsSim.tsx";
-import { defaultSchedule } from "../sim/plan.ts";
-import { testPlan } from "../sim/testPlan.ts";
 import type {
     EventOdds as EventOddsData,
     EventWhy,
     InviteOdds,
     MajorHistory as MajorHistoryData,
     PlanEvents,
-    PlanIndex,
     SeasonEventFile,
     SeasonImpact,
     SeasonIndex,
@@ -346,7 +343,6 @@ describe("simulator pages", () => {
         );
         expect(html).toContain("PGL Major Singapore 2026");
         expect(html).toContain("Announced events only");
-        expect(html).toContain("(estimated)");
         expect(html).toContain("not yet checked against");
         expect(html).toContain("No prize distribution on Liquipedia yet");
         expect(html).toContain("not intact");
@@ -641,11 +637,16 @@ describe("simulator pages", () => {
         ],
     };
 
-    it("renders the season calendar with assumed-data badges and unsimulated reasons", () => {
+    it("renders the season calendar with one status chip per event and the favourites", () => {
         const html = render("/vrs-sim", "/vrs-sim", <VrsSim />, [["sim", "season", "index"], seasonIndex]);
         expect(html).toContain("PGL Łódź 2027");
-        expect(html).toMatch(/assumed (<!-- -->)?field/);
-        expect(html).toMatch(/Not simulated: (<!-- -->)?field unknown/);
+        expect(html).toContain(">estimated<");
+        expect(html).toContain(">not simulated<");
+        expect(html).not.toMatch(/assumed (<!-- -->)?field/);
+        expect(html).toContain("LAN · Tier 1 · Europe · $1,000,000");
+        expect(html).toMatch(/aria-label="MOUZ"[^>]*href="\/teams\/MOUZ"/);
+        expect(html).toMatch(/aria-label="HEROIC"[^>]*opacity-50/);
+        expect(html).not.toMatch(/aria-label="MOUZ"[^>]*opacity-50/);
         expect(html).not.toContain("CCT Europe 2026 Series #17");
     });
 
@@ -681,7 +682,7 @@ describe("simulator pages", () => {
         expect(html).toContain("95%");
     });
 
-    it("renders a team's recommended schedules beside the season rules, and the picker at the average pick", () => {
+    it("renders one route per team: the borderline default, other goals and LAN counts, and a custom schedule", () => {
         const summary = (mean: number, invite: number | null) => ({ mean, p10: mean - 100, p90: mean + 100, invite });
         const schedule: SeasonTeamSchedule = {
             generatedAt: "",
@@ -698,7 +699,7 @@ describe("simulator pages", () => {
             candidates: [
                 { slug: "lodz", name: "PGL Łódź 2027", startDate: "2027-03-18", endDate: "2027-03-28", region: "Europe", announced: true, reach: 1, attend: 1, generic: false, assumedInvite: false },
                 { slug: "iem-us", name: "IEM United States 2027", startDate: "2027-04-05", endDate: "2027-04-11", region: "Americas", announced: false, reach: 0.4, attend: 0.3, generic: false, assumedInvite: false },
-                { slug: "cup-9", name: "Cup 9", startDate: "2027-04-20", endDate: "2027-04-23", region: "Europe", announced: false, reach: 0.5, attend: 0.1, generic: true, projected: 0.6, assumedInvite: true },
+                { slug: "cup-9", name: "Cup 9", startDate: "2027-04-08", endDate: "2027-04-12", region: "Europe", announced: false, reach: 0.5, attend: 0.1, generic: true, projected: 0.6, assumedInvite: true },
             ],
             requiresQualifying: [
                 { slug: "q", name: "Qualifier Cup", startDate: "2027-02-01", endDate: "2027-02-05", reach: 0.2 },
@@ -712,46 +713,58 @@ describe("simulator pages", () => {
                     qualified: 0.18,
                 },
             ],
+            habit: { low: 1, average: 1, high: 2 },
             rules: summary(1900, 1),
-            recommended: [
-                { volumes: ["low", "average", "high"], goals: ["points"], mask: 2, dropsAnnounced: ["lodz"], exact: summary(1937, 0.98), estimate: summary(1941, 0.97) },
-            ],
+            expected: summary(1900, 0.5),
+            recommended: [],
             subsets: [
-                [0, 1800, 1700, 1900, 0.9],
-                [2, 1941, 1841, 2041, 0.97],
+                [0, 1800, 1700, 1900, 0.5],
+                [1, 1850, 1750, 1950, 0.55],
+                [2, 1941, 1841, 2041, 0.6],
+                [4, 1820, 1720, 1920, 0.52],
+                [3, 1990, 1890, 2090, 0.66],
+                [5, 1870, 1770, 1970, 0.57],
             ],
         };
-        const html = render(
-            "/vrs-sim?view=schedules&team=MOUZ",
-            "/vrs-sim",
-            <VrsSim />,
-            [["sim", "season", "index"], { ...seasonIndex, schedules: [{ team: "MOUZ", teamName: "MOUZ", rosterKey: "mouz", region: "Europe", file: "MOUZ.json" }] }],
-            [["sim", "season", "team", "MOUZ.json"], schedule],
-            [["sim", "plan", "index"], null]
-        );
-        expect(html).toContain("Recommended LAN schedules for the");
-        expect(html).toContain("Season rules");
-        expect(html).toContain("1937");
-        expect(html).toContain("98%");
-        expect(html).toMatch(/Drops announced: (<!-- -->)?PGL Łódź 2027/);
-        expect(html).toContain("One-team estimate");
-        expect(html).toContain("Qualifier Cup");
-        expect(html.replaceAll("<!-- -->", "")).toContain("ESL Pro League Season 25 via ECL S52 Europe: qualifies in 18% of runs when entered");
-        expect(html).toMatch(/projected (<!-- -->)?60%/);
-        expect(html).toContain("assumed invite");
+        const page = (params: string, file: SeasonTeamSchedule = schedule) =>
+            render(
+                `/vrs-sim?view=teams&team=MOUZ${params}`,
+                "/vrs-sim",
+                <VrsSim />,
+                [["sim", "season", "index"], { ...seasonIndex, schedules: [{ team: "MOUZ", teamName: "MOUZ", rosterKey: "mouz", region: "Europe", file: "MOUZ.json" }] }],
+                [["sim", "season", "team", "MOUZ.json"], file]
+            ).replaceAll("<!-- -->", "");
 
-        const planIndex: PlanIndex = { generatedAt: "", teams: [{ team: "MOUZ", teamName: "MOUZ", file: "MOUZ.json", asOf: "2026-11-12", target: seasonIndex.target, generatedAt: "" }] };
-        const withPlan = render(
-            "/vrs-sim?view=schedules&team=MOUZ",
-            "/vrs-sim",
-            <VrsSim />,
-            [["sim", "season", "index"], { ...seasonIndex, schedules: [{ team: "MOUZ", teamName: "MOUZ", rosterKey: "mouz", region: "Europe", file: "MOUZ.json" }] }],
-            [["sim", "season", "team", "MOUZ.json"], schedule],
-            [["sim", "plan", "index"], planIndex]
-        );
-        expect(withPlan).toContain("Schedules for the");
-        expect(withPlan).not.toContain("Recommended LAN schedules for the");
-        expect(withPlan).toContain("Qualifier Cup");
+        const moved = page("");
+        expect(moved).toContain("Optimal route");
+        expect(moved).toContain("2 LANs instead of the usual 1: +6 Major odds");
+        expect(moved).toContain("66%");
+        expect(moved).toContain("+16 vs expected");
+        expect(moved).toContain("+90 vs expected");
+        expect(moved).toContain("range 1890–2090");
+        expect(moved).toContain('aria-label="Remove PGL Łódź 2027"');
+        expect(moved).toContain('aria-label="Swap in Cup 9"');
+        expect(moved).toContain("clashes with IEM United States 2027");
+        expect(moved).toContain("ESL Pro League Season 25</span> via ECL S52 Europe: qualifies in 18% of runs when entered");
+        expect(moved).toContain("Qualifier Cup");
+        expect(moved).toContain("projected 60%");
+        expect(moved).toContain("assumed invite");
+
+        const oneLan = page("&lans=1");
+        expect(oneLan).not.toContain("instead of the usual");
+        expect(oneLan).toContain('aria-label="Remove IEM United States 2027"');
+        expect(oneLan).toContain('aria-label="Add PGL Łódź 2027"');
+
+        expect(page("&goal=points")).toContain("Most points");
+        const expected = page("&goal=expected");
+        expect(expected).toContain("Expected route");
+        expect(expected).toContain('aria-label="Remove PGL Łódź 2027"');
+
+        const custom = page("&picks=gone,lodz");
+        expect(custom).toContain("Custom schedule");
+        expect(custom).toContain("Reset");
+        expect(custom).toContain('aria-label="Remove PGL Łódź 2027"');
+        expect(custom).toContain('aria-label="Add IEM United States 2027"');
 
         const why: EventWhy = {
             n: 120,
@@ -764,73 +777,48 @@ describe("simulator pages", () => {
             ],
             prize: 42000,
         };
-        const explained: SeasonTeamSchedule = {
+        const major = page("", {
             ...schedule,
-            candidates: schedule.candidates.map((c) => (c.slug === "iem-us" ? { ...c, why } : c)),
-            recommended: schedule.recommended.map((r) => ({ ...r, exact: { ...r.exact, inviteCi: [0.83, 1] as [number, number] } })),
-        };
-        const whyHtml = render(
-            "/vrs-sim?view=schedules&team=MOUZ",
-            "/vrs-sim",
-            <VrsSim />,
-            [["sim", "season", "index"], { ...seasonIndex, schedules: [{ team: "MOUZ", teamName: "MOUZ", rosterKey: "mouz", region: "Europe", file: "MOUZ.json" }] }],
-            [["sim", "season", "team", "MOUZ.json"], explained],
-            [["sim", "plan", "index"], null]
-        ).replaceAll("<!-- -->", "");
-        expect(whyHtml).toContain("likely 3-4");
-        expect(whyHtml).toContain("alone +141 pts, +7 invite");
-        expect(whyHtml).toContain("in this schedule +141 pts");
-        expect(whyHtml).toContain("Points by source (+64 in all)");
-        expect(whyHtml).toContain("LAN wins");
-        expect(whyHtml).toContain("Expected prize $42,000");
-        expect(whyHtml).toContain("(83%–100%)");
+            candidates: schedule.candidates.map((c) => (c.slug === "lodz" ? { ...c, required: true } : c.slug === "iem-us" ? { ...c, why } : c)),
+            subsets: schedule.subsets.filter((s) => s[0] & 1),
+        });
+        expect(major).toContain("always attends");
+        expect(major).not.toContain('aria-label="Remove PGL Łódź 2027"');
+        expect(major).toContain("likely 3-4");
+        expect(major).toContain("Points by source (+64 in all)");
+        expect(major).toContain("LAN wins");
+        expect(major).toContain("Expected prize $42,000");
+        expect(major).not.toContain("to the club");
+        expect(major).not.toContain("Est. travel");
 
-        const withMajor: SeasonTeamSchedule = {
-            ...explained,
-            candidates: explained.candidates.map((c) => (c.slug === "lodz" ? { ...c, required: true } : c)),
-            recommended: [{ ...explained.recommended[0], mask: 1, dropsAnnounced: [] }],
-            subsets: [
-                [1, 1900, 1800, 2000, 0.9],
-                [3, 1960, 1860, 2060, 0.95],
-            ],
-        };
-        const majorHtml = render(
-            "/vrs-sim?view=schedules&team=MOUZ",
-            "/vrs-sim",
-            <VrsSim />,
-            [["sim", "season", "index"], { ...seasonIndex, schedules: [{ team: "MOUZ", teamName: "MOUZ", rosterKey: "mouz", region: "Europe", file: "MOUZ.json" }] }],
-            [["sim", "season", "team", "MOUZ.json"], withMajor],
-            [["sim", "plan", "index"], null]
-        ).replaceAll("<!-- -->", "");
-        expect(majorHtml).toMatch(/<input(?=[^>]*aria-label="PGL Łódź 2027")(?=[^>]*disabled="")(?=[^>]*checked="")/);
-        expect(majorHtml).toContain("always attends");
-        expect(majorHtml).toContain("alone +60 pts, +5 invite");
-        expect(majorHtml).not.toContain("alone +0 pts");
-    });
+        const split = page("", {
+            ...schedule,
+            candidates: schedule.candidates.map((c) => (c.slug === "iem-us" ? { ...c, why: { ...why, clubShare: 27500 } } : c)),
+        });
+        expect(split).toContain("Expected prize $42,000, $27,500 of it to the club");
 
-    it("explains a route option's finishes and points by source", () => {
-        const plan = testPlan();
-        const why: EventWhy = { n: 280, points: 48, parts: [10, 3, 12, 8, 15], place: [["1", 0.2, 90], ["2", 0.3, 50], ["DNQ", 0.5, 4]], prize: 0 };
-        const searched = plan.schedules[defaultSchedule(plan)].options[0];
-        const explained = {
-            ...plan,
-            options: plan.options.map((o) => (o.id === searched ? { ...o, alone: { invite: 0.12, smooth: 0.1, points: 40.5 }, why } : o)),
-        };
-        const planIndex: PlanIndex = {
-            generatedAt: "",
-            teams: [{ team: plan.team, teamName: plan.teamName, file: "100_Thieves.json", asOf: plan.asOf, target: plan.target, generatedAt: "" }],
-        };
-        const html = render(
-            "/vrs-sim?view=plan&team=100_Thieves",
-            "/vrs-sim",
-            <VrsSim />,
-            [["sim", "season", "index"], seasonIndex],
-            [["sim", "plan", "index"], planIndex],
-            [["sim", "plan", "team", "100_Thieves.json"], explained]
-        ).replaceAll("<!-- -->", "");
-        expect(html).not.toContain("Compare options");
-        expect(html).toContain("likely DNQ");
-        expect(html).toContain("+48 pts when it goes");
+        const viaQualifier = page("&picks=lodz,iem-us", {
+            ...schedule,
+            tripWeight: -1.4,
+            candidates: schedule.candidates.map((c) =>
+                c.slug === "lodz"
+                    ? {
+                          ...c,
+                          announced: false,
+                          viaQualifier: true as const,
+                          qualify: { entered: 0.8, qualified: 0.5, feeders: [{ slug: "lodz-eu", name: "Łódź Europe Qualifier", startDate: "2027-01-09", endDate: "2027-01-12" }] },
+                          trip: 10000,
+                          why: { ...why, place: [["1", 0.1, 150], ["5-8", 0.3, 30], ["DNQ", 0.6, 2]] },
+                      }
+                    : { ...c, trip: c.slug === "iem-us" ? 21000 : null }
+            ),
+        });
+        expect(viaQualifier).toContain("40% to qualify");
+        expect(viaQualifier).toContain("likely 5-8 if it does");
+        expect(viaQualifier).toContain("Only through Łódź Europe Qualifier (Jan 9–Jan 12): can enter in 80% of");
+        expect(viaQualifier).toContain("no qual.");
+        expect(viaQualifier).toContain("$10k");
+        expect(viaQualifier).toContain("Est. travel $25k");
     });
 
     const fieldFile: SeasonEventFile = {
@@ -846,8 +834,9 @@ describe("simulator pages", () => {
             { team: "Sashi", attend: 0.3, source: "open", win: 0.02, finish: "5-8" },
         ],
         optimal: [
-            { team: "HEROIC", teamName: "HEROIC", region: "Europe", attend: 0.2, reach: 0.7, picks: [{ goal: "points", volumes: ["average", "high"] }], dropped: false, points: 55.5, invite: 0.08, finish: "3-4" },
-            { team: "MOUZ", teamName: "MOUZ", region: "Europe", attend: 0.9, reach: 1, picks: [], dropped: true, points: 3, invite: 0, finish: "1" },
+            { team: "HEROIC", teamName: "HEROIC", region: "Europe", attend: 0.2, reach: 0.7, route: false, pointsRoute: true, dropped: false, points: 55.5, invite: 0.08, finish: "3-4" },
+            { team: "MOUZ", teamName: "MOUZ", region: "Europe", attend: 0.9, reach: 1, route: false, pointsRoute: false, dropped: true, points: 3, invite: 0, finish: "1" },
+            { team: "BIG", teamName: "BIG", region: "Europe", attend: 0.3, reach: 0, qualifies: 0.37, route: true, pointsRoute: true, dropped: false, points: 12, invite: 0.02, finish: "5-8" },
         ],
         demand: 1,
     };
@@ -885,88 +874,58 @@ describe("simulator pages", () => {
         expect(html).toContain("2 of 8 places announced");
         expect(html).toContain("drawn like past editions");
         expect(html).toContain("Who should go");
-        expect(html).toContain("average-volume schedule includes this event, for 6 open places");
-        expect(html).toContain("Recommended, but usually elsewhere");
+        expect(html).toContain("most-points route at the usual number of LANs includes this event, for 6 open places");
+        expect(html).toContain("On a best route, but usually elsewhere");
         expect(html).toContain("+56 pts");
-        expect(html).toContain("Usually there, but no recommended schedule needs it");
-        expect(html).toContain("dropped");
+        expect(html).toContain("Usually there, but not on the best route for Major odds");
+        expect(html).toContain("announced, not on route");
+        expect(html.split("On a best route through its qualifier")).toHaveLength(2);
+        expect(html.split("On a best route through its qualifier")[0]).not.toContain("/teams/BIG");
+        expect(html.split("On a best route through its qualifier")[1]).toContain("37%");
         expect(html).toContain("invite or qualifier");
         expect(html).toContain("worth +3.1 invite");
         expect(html).toContain("Last edition on Liquipedia");
         expect(html).toContain("Liquipedia");
 
-        const list = render(
-            "/events",
-            "/events",
-            <EventList />,
-            [["sim", "events"], []],
-            [["sim", "season", "index"], { ...seasonIndex, events: [...seasonIndex.events, fieldFile.event as SeasonIndex["events"][number]], fields: ["cup-9"] }]
-        );
-        expect(list).toContain("Season calendar");
-        expect(list).toContain('/events/cup-9"');
-        expect(list).not.toContain('/events/lodz"');
+        const listAt = (path: string) =>
+            render(
+                path,
+                "/events",
+                <EventList />,
+                [["sim", "events"], [{ slug: "past-masters", name: "Past Masters", startDate: "2026-01-05", endDate: "2026-01-12", lan: true }]],
+                [["sim", "season", "index"], { ...seasonIndex, events: [...seasonIndex.events, { ...(fieldFile.event as SeasonIndex["events"][number]), endDate: "2999-01-01" }], fields: ["cup-9"] }]
+            );
+        const all = listAt("/events?show=all");
+        expect(all).toContain('/events/cup-9"');
+        expect(all).not.toContain('/events/lodz"');
+        expect(all).not.toContain('/events/past-masters"');
+        expect(listAt("/events")).not.toContain('/events/cup-9"');
+        expect(listAt("/events?show=lan")).toContain('/events/cup-9"');
+        expect(listAt("/events?q=cup")).not.toContain('/events/cup-9"');
+        expect(listAt("/events?show=all&q=cup")).toContain('/events/cup-9"');
+        const past = listAt("/events?view=past");
+        expect(past).toContain('/events/past-masters"');
+        expect(past).not.toContain('/events/cup-9"');
     });
 
-    it("renders a team's plan: schedules against the season rules, and the average route with qualifier branches", () => {
-        const plan = testPlan();
-        const planIndex: PlanIndex = {
-            generatedAt: "",
-            teams: [{ team: plan.team, teamName: plan.teamName, file: "100_Thieves.json", asOf: plan.asOf, target: plan.target, generatedAt: "" }],
-        };
-        const html = render(
-            "/vrs-sim?view=plan&team=100_Thieves",
-            "/vrs-sim",
-            <VrsSim />,
-            [["sim", "season", "index"], { ...seasonIndex, asOf: "2026-11-21" }],
-            [["sim", "plan", "index"], planIndex],
-            [["sim", "plan", "team", "100_Thieves.json"], plan]
-        ).replaceAll("<!-- -->", "");
-        expect(html).toContain("Schedules for the FiRe Major Buenos Aires 2027 invite");
-        expect(html).toContain("Season rules");
-        expect(html).toContain("Announced only");
-        expect(html).toMatch(/\+26<span[^>]*> \(21 to 31\)/);
-        expect(html).toContain("83%");
-        expect(html).toContain("older than the season simulation (2026-11-21)");
-        expect(html).toContain("Best for low volume, average volume");
-        expect(html).toContain("via PGL Cluj-Napoca 2027 Closed Qualifier: enters 100%, qualifies 81% of those");
-        expect(html).toContain("worth +14.3");
-        expect(html).not.toContain("no measurable gain");
-
-        const high = render(
-            "/vrs-sim?view=plan&team=100_Thieves&plan=0",
-            "/vrs-sim",
-            <VrsSim />,
-            [["sim", "season", "index"], seasonIndex],
-            [["sim", "plan", "index"], planIndex],
-            [["sim", "plan", "team", "100_Thieves.json"], plan]
-        );
-        expect(high).toContain("no measurable gain");
-    });
-
-    it("renders every published plan", () => {
-        const dir = path.resolve(__dirname, "../../public/data/sim");
+    it("renders the default route of every published team", () => {
+        const dir = path.resolve(__dirname, "../../public/data/sim/season");
         const read = (file: string) => (fs.existsSync(path.join(dir, file)) ? JSON.parse(fs.readFileSync(path.join(dir, file), "utf-8")) : undefined);
-        const index: PlanIndex | undefined = read("plan/index.json");
-        const season: SeasonIndex | undefined = read("season/index.json");
-        if (!index || !season) return;
-        for (const entry of index.teams) {
-            const plan = read(`plan/${entry.file}`);
+        const season: SeasonIndex | undefined = read("index.json");
+        for (const entry of season?.schedules ?? []) {
             const html = render(
-                `/vrs-sim?view=plan&team=${entry.team.replace(/ /g, "_")}`,
+                `/vrs-sim?view=teams&team=${entry.team.replace(/ /g, "_")}`,
                 "/vrs-sim",
                 <VrsSim />,
                 [["sim", "season", "index"], season],
-                [["sim", "plan", "index"], index],
-                [["sim", "plan", "team", entry.file], plan]
-            ).replaceAll("<!-- -->", "");
-            expect(html).toContain(`>${entry.teamName}</h2>`);
-            expect(html).toContain("Schedules for the");
-            expect(html).toContain("Season rules");
+                [["sim", "season", "team", entry.file], read(`teams/${entry.file}`)]
+            );
+            expect(html).toMatch(/Optimal route|No schedules for/);
         }
     });
 
-    it("says when no team plans are published", () => {
-        const html = render("/vrs-sim?view=plan", "/vrs-sim", <VrsSim />, [["sim", "season", "index"], seasonIndex], [["sim", "plan", "index"], null]);
+    it("says when the simulation has no team schedules", () => {
+        const html = render("/vrs-sim?view=teams", "/vrs-sim", <VrsSim />, [["sim", "season", "index"], seasonIndex]);
         expect(html).toContain("No team schedules in this simulation.");
     });
 });

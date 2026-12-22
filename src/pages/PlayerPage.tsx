@@ -4,28 +4,19 @@ import { Link, useParams } from "react-router-dom";
 
 const MapTendencies = lazy(() => import("../components/heatmap/MapTendencies.tsx"));
 const PlayerProtocols = lazy(() => import("../components/protocols/PlayerProtocols.tsx"));
-import { DataTable, Row, TableBody, TableHead, Td, Th } from "../components/DataTable.tsx";
-import { Badge, EmptyState, Inset, Label, LoadingBar, PageHeader, Section, Segmented, StatTile } from "../components/ui.tsx";
+import { Badge, EmptyState, Label, LoadingBar, PageHeader, Section, StatTile, Tooltip } from "../components/ui.tsx";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
 import { PercentileRow } from "../components/PercentileRow.tsx";
 import { RateCell } from "../components/RateCell.tsx";
 import { TeamLink } from "../components/TeamLink.tsx";
-import { TeamLogo } from "../components/TeamLogo.tsx";
 import { HltvGapValue, MapWinsValue, PlayerLink, RateValue, WaaRateValue } from "../components/WarValues.tsx";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { formatMapName } from "../war/heatmap.ts";
-import { WAA_CREDIT, rankPlayers, signed, waaRate } from "../war/players.ts";
+import { WAA_CREDIT, rankPlayers, signed } from "../war/players.ts";
+import { STAT_HINTS, STYLE_HINTS } from "../war/statHints.ts";
 import { clutchQuery, heatmapIndexQuery, playerWarQuery, styleQuery } from "../data/queries.ts";
 import { liquipediaUrl } from "../utils/liquipedia.ts";
 import type { PlayerWarData, StyleComp, StyleData, StyleMetric, StylePlayer, WarPlayer } from "../war/types.ts";
-
-const VIEWS = ["overview", "style", "maps"] as const;
-type View = (typeof VIEWS)[number];
-const VIEW_OPTIONS: Array<{ value: View; label: string }> = [
-    { value: "overview", label: "Overview" },
-    { value: "style", label: "Style" },
-    { value: "maps", label: "Map tendencies" },
-];
 
 const pct = (n: number | null) => (n === null ? "–" : `${Math.round(n * 100)}%`);
 
@@ -34,90 +25,93 @@ const findPlayer = (players: WarPlayer[], param: string) =>
     players.find((p) => p.name.toLowerCase() === param.toLowerCase()) ??
     players.find((p) => p.steamid === param);
 
-const ProfileRow = ({ label, children }: { label: React.ReactNode; children: React.ReactNode }) => (
-    <div className="flex items-baseline justify-between gap-3 py-1.5">
-        <dt className="text-xs text-muted shrink-0">{label}</dt>
+const ProfileRow = ({ label, hint, children }: { label: React.ReactNode; hint?: string; children: React.ReactNode }) => (
+    <div className="flex items-baseline justify-between gap-3 py-1">
+        <dt className="text-xs text-muted shrink-0">{hint ? <Tooltip content={hint}>{label}</Tooltip> : label}</dt>
         <dd className="text-xs font-mono tabular-nums text-fg text-right min-w-0 truncate">{children}</dd>
     </div>
 );
 
-const BreakdownCell = ({ label, value, caption }: { label: string; value: React.ReactNode; caption: string }) => (
-    <Inset className="p-3.5">
-        <div className="space-y-1 min-w-0">
-            <Label>{label}</Label>
-            <div className="text-lg font-mono font-semibold tabular-nums text-fg leading-tight">{value}</div>
-            <div className="text-[11px] text-muted">{caption}</div>
-        </div>
-    </Inset>
+const BreakdownCell = ({ label, hint, value }: { label: string; hint: string; value: React.ReactNode }) => (
+    <div className="min-w-0">
+        <Label hint={hint}>{label}</Label>
+        <div className="text-sm font-mono font-semibold tabular-nums text-fg mt-0.5">{value}</div>
+    </div>
 );
+
+const rankIn = <T,>(items: T[], target: T | undefined, getValue: (item: T) => number | null) => {
+    if (!target || getValue(target) === null) return undefined;
+    const scored = items
+        .flatMap((item) => {
+            const value = getValue(item);
+            return value !== null ? [{ item, value }] : [];
+        })
+        .sort((a, b) => b.value - a.value);
+    const index = scored.findIndex((entry) => entry.item === target);
+    return index >= 0 ? { rank: index + 1, of: scored.length } : undefined;
+};
 
 const HeroStrip = ({
     player,
     data,
     rank,
     of,
-    styleData,
-    styleRow,
-    onOpenStyle,
 }: {
     player: WarPlayer;
     data: PlayerWarData;
     rank?: number;
     of: number;
-    styleData?: StyleData | null;
-    styleRow?: StylePlayer;
-    onOpenStyle: () => void;
 }) => {
-    const est = player.metrics[WAA_CREDIT];
-    const archetype = styleRow?.archetype ? styleData?.archetypes[styleRow.archetype] : undefined;
+    const { data: clutch } = useQuery(clutchQuery);
+    const clutchRow = clutch?.players.find((p) => p.steamid === player.steamid);
     const poolLabel = player.isIgl ? "IGLs" : "non-IGLs";
+    const hltvRank = useMemo(() => rankIn(data.players, player, (p) => p.rating3), [data.players, player]);
+    const adrRank = useMemo(() => rankIn(data.players, player, (p) => p.adr), [data.players, player]);
+    const kdRank = useMemo(() => rankIn(data.players, player, (p) => p.kd), [data.players, player]);
+    const clutchRank = useMemo(
+        () => rankIn(clutch?.players ?? [], clutchRow, (p) => p.clutch.per100),
+        [clutch?.players, clutchRow]
+    );
+    const rankCaption = (r?: { rank: number; of: number }) => (r ? `Rank ${r.rank} / ${r.of}` : undefined);
 
     return (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-6 gap-y-5 py-4 border-y border-line">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             <StatTile
                 label={`${data.metric} / 100`}
+                hint={STAT_HINTS.perHundred}
                 value={<WaaRateValue player={player} />}
                 caption={rank ? `Rank ${rank} / ${of} ${poolLabel}` : `${player.rounds.toLocaleString("en-US")} rounds`}
             />
             <StatTile
-                label="Map wins"
-                value={<MapWinsValue est={est} />}
-                caption={`${player.maps} maps`}
+                label="HLTV 3.0"
+                hint={STAT_HINTS.hltv3}
+                value={<span className="tabular-nums">{player.rating3 !== null ? player.rating3.toFixed(2) : "–"}</span>}
+                caption={rankCaption(hltvRank)}
             />
             <StatTile
-                label="HLTV 3.0"
-                value={<span className="tabular-nums">{player.rating3 !== null ? player.rating3.toFixed(2) : "–"}</span>}
-                caption={`K/D ${player.kd !== null ? player.kd.toFixed(2) : "–"} · ADR ${player.adr !== null ? player.adr.toFixed(1) : "–"}`}
+                label="ADR"
+                hint={STAT_HINTS.adr}
+                value={<span className="tabular-nums">{player.adr !== null ? player.adr.toFixed(1) : "–"}</span>}
+                caption={rankCaption(adrRank)}
             />
-            <div className="min-w-0">
-                <Label>{archetype ? "Archetype" : "Roles"}</Label>
-                {archetype ? (
-                    <>
-                        <div className="text-xl sm:text-2xl font-bold tracking-tight text-accent mt-1.5 leading-snug truncate">
-                            {archetype.label}
-                        </div>
-                        <div className="text-xs text-muted mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                            <span className="truncate">{archetype.description}</span>
-                            <button
-                                type="button"
-                                onClick={onOpenStyle}
-                                className="font-mono text-accent hover:underline cursor-pointer shrink-0"
-                            >
-                                Style →
-                            </button>
-                        </div>
-                    </>
-                ) : (
-                    <>
-                        <div className="text-xl sm:text-2xl font-bold tracking-tight text-fg mt-1.5 leading-snug truncate">
-                            {player.tRole} / {player.ctRole}
-                        </div>
-                        <div className="text-xs font-mono text-muted mt-1">
-                            AWP {pct(player.awpShare)} · Opening {pct(player.entryShare)}
-                        </div>
-                    </>
-                )}
-            </div>
+            <StatTile
+                label="K/D"
+                hint={STAT_HINTS.kd}
+                value={<span className="tabular-nums">{player.kd !== null ? player.kd.toFixed(2) : "–"}</span>}
+                caption={rankCaption(kdRank)}
+            />
+            <StatTile
+                label="Clutch / 100"
+                hint={STAT_HINTS.clutch}
+                value={<RateCell rate={clutchRow?.clutch} />}
+                caption={
+                    clutchRow
+                        ? clutchRank
+                            ? `Rank ${clutchRank.rank} / ${clutchRank.of} · ${clutchRow.entries} clutches`
+                            : `${clutchRow.entries} clutches`
+                        : "No data"
+                }
+            />
         </div>
     );
 };
@@ -126,32 +120,22 @@ const MetricsSection = ({ player, data }: { player: WarPlayer; data: PlayerWarDa
     const est = player.metrics[WAA_CREDIT];
 
     return (
-        <Section
-            title={`${data.metric} breakdown`}
-            subtitle={`Unshrunk per-100-round components over ${player.maps} maps (${player.rounds.toLocaleString("en-US")} rounds). Context + usage + conversion = unshrunk rate.`}
-        >
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-                <BreakdownCell
-                    label="Unshrunk / 100"
-                    value={<RateValue est={est} />}
-                    caption="Before sample shrinkage"
-                />
+        <Section title={`${data.metric} breakdown`}>
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+                <BreakdownCell label="Map wins" hint={STAT_HINTS.mapWins} value={<MapWinsValue est={est} />} />
+                <BreakdownCell label="Unshrunk / 100" hint={STAT_HINTS.unshrunk} value={<RateValue est={est} />} />
                 <BreakdownCell
                     label="Context"
+                    hint={STAT_HINTS.context}
                     value={
                         <span className="text-muted">
                             {est.context !== undefined ? signed(est.context) : "–"}
                         </span>
                     }
-                    caption="Team & opponent state"
                 />
-                <BreakdownCell
-                    label="Usage"
-                    value={<RateValue est={est.usage} />}
-                    caption="Gear, utility & drops"
-                />
-                <BreakdownCell label="Conversion" value={<RateValue est={est.conversion} />} caption="Value made of resources" />
-                <BreakdownCell label="vs HLTV" value={<HltvGapValue gap={est.hltvGap} />} caption="Std. gap vs Rating 3.0" />
+                <BreakdownCell label="Usage" hint={STAT_HINTS.usage} value={<RateValue est={est.usage} />} />
+                <BreakdownCell label="Conversion" hint={STAT_HINTS.conversion} value={<RateValue est={est.conversion} />} />
+                <BreakdownCell label="vs HLTV" hint={STAT_HINTS.hltvGap} value={<HltvGapValue gap={est.hltvGap} />} />
             </div>
         </Section>
     );
@@ -173,7 +157,7 @@ const CompList = ({
     items: Array<StyleComp & { name: string }>;
     teamById: Map<string, string | null>;
 }) => (
-    <Inset className="p-4 space-y-2.5">
+    <div className="space-y-1">
         <Label>{title}</Label>
         <ul className="divide-y divide-line/60">
             {items.map((c, idx) => {
@@ -195,7 +179,7 @@ const CompList = ({
                 );
             })}
         </ul>
-    </Inset>
+    </div>
 );
 
 const StyleSection = ({
@@ -203,16 +187,13 @@ const StyleSection = ({
     data,
     row,
     war,
-    isLoading,
 }: {
     player: WarPlayer;
     data?: StyleData | null;
     row?: StylePlayer;
     war?: PlayerWarData;
-    isLoading: boolean;
 }) => {
-    if (isLoading) return <LoadingBar label="Loading style profile…" />;
-    if (!data || !row) return <EmptyState>{`No style profile available for ${player.name}.`}</EmptyState>;
+    if (!data || !row) return null;
 
     const archetype = row.archetype ? data.archetypes[row.archetype] : undefined;
     const runnerUp = row.runnerUp ? data.archetypes[row.runnerUp] : undefined;
@@ -231,7 +212,6 @@ const StyleSection = ({
             .filter(([key, m]) => m.group === group && row.values[key])
             .map(([key, m]: [string, StyleMetric]) => {
                 const { value, pct: pctVal } = row.values[key];
-                const pool = m.pool === "role" ? rolePool : "all qualified players";
                 const formatted = styleValue(key, value);
                 return (
                     <PercentileRow
@@ -240,18 +220,15 @@ const StyleSection = ({
                         value={formatted}
                         pct={pctVal}
                         tone={group}
-                        detail={`${formatted} ${m.unit}\nPercentile among ${pool}`}
+                        detail={[STYLE_HINTS[key], `${formatted} ${m.unit}`].filter(Boolean).join("\n")}
                     />
                 );
             });
 
     return (
-        <Section
-            title="Style"
-            subtitle={`Percentiles among the ${data.players.length} players with ${data.minRounds}+ rounds. Style bars compare ${rolePool} only. Hover a metric for units.`}
-        >
+        <Section id="style" className="scroll-mt-4" title="Style">
             {archetype && (
-                <Inset className="p-4 sm:p-5 flex flex-wrap items-start justify-between gap-4">
+                <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
                     <div className="space-y-1 min-w-0 max-w-2xl">
                         <Label>Archetype</Label>
                         <div className="text-xl font-bold tracking-tight text-accent">{archetype.label}</div>
@@ -260,41 +237,36 @@ const StyleSection = ({
                     {runnerUp && (
                         <div className="space-y-1 shrink-0">
                             <Label>Next closest</Label>
-                            <div className="text-xs font-mono text-fg">
-                                <Badge tone="neutral" className="text-xs px-2 py-0.5 normal-case">
-                                    {runnerUp.label}
-                                </Badge>
-                            </div>
+                            <Badge tone="neutral" className="text-xs px-2 py-0.5 normal-case">
+                                {runnerUp.label}
+                            </Badge>
                         </div>
                     )}
-                </Inset>
+                </div>
             )}
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <Inset className="p-4 space-y-2">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-10 gap-y-6">
+                <div className="space-y-1">
                     <div className="flex items-baseline justify-between gap-2 pb-1.5 border-b border-line/70">
                         <Label>Production</Label>
                         <span className="text-[10px] font-mono text-muted">Value · 0–100 pct</span>
                     </div>
                     <div>{bars("production")}</div>
-                </Inset>
-                <Inset className="p-4 space-y-2">
+                </div>
+                <div className="space-y-1">
                     <div className="flex items-baseline justify-between gap-2 pb-1.5 border-b border-line/70">
                         <Label>Style ({rolePool})</Label>
                         <span className="text-[10px] font-mono text-muted">Value · vs role median</span>
                     </div>
                     <div>{bars("style")}</div>
-                </Inset>
+                </div>
             </div>
 
             {(prodComps.length > 0 || styleComps.length > 0) && (
-                <div className="space-y-2.5 pt-2">
+                <div className="pt-2">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {prodComps.length > 0 && <CompList title="Production comps" items={prodComps} teamById={teamById} />}
                         {styleComps.length > 0 && <CompList title="Style comps" items={styleComps} teamById={teamById} />}
-                    </div>
-                    <div className="text-xs text-muted">
-                        Similarity is 100 minus the RMS percentile gap; a random pair scores about 59.
                     </div>
                 </div>
             )}
@@ -328,197 +300,105 @@ const ProfileSection = ({
 }) => {
     const r = player.resources;
     return (
-        <Section title="Profile" subtitle="Roles, CT positions, duels, box score and resources over the same window.">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <Inset className="p-4 space-y-4">
-                    <div className="space-y-1.5">
-                        <Label>Roles</Label>
+        <Section title="Profile">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-6">
+                <div className="space-y-1">
+                    <Label>Roles</Label>
+                    <dl className="divide-y divide-line/60">
+                        <ProfileRow label="T / CT role" hint={`T: ${STAT_HINTS.tRole}\nCT: ${STAT_HINTS.ctRole}`}>
+                            {player.tRole} / {player.ctRole}
+                        </ProfileRow>
+                        <ProfileRow label="AWP buy share" hint={STAT_HINTS.awpShare}>{pct(player.awpShare)}</ProfileRow>
+                        <ProfileRow label="Opening duel share" hint={STAT_HINTS.entryShare}>{pct(player.entryShare)}</ProfileRow>
+                        <ProfileRow label="IGL rounds" hint={STAT_HINTS.iglShare}>{pct(player.iglShare)}</ProfileRow>
+                    </dl>
+                </div>
+
+                <div className="space-y-1">
+                    <Label>CT positions</Label>
+                    {player.ctByMap.length === 0 ? (
+                        <div className="text-xs font-mono text-muted py-1">–</div>
+                    ) : (
                         <dl className="divide-y divide-line/60">
-                            <ProfileRow label="T / CT role">
-                                {player.tRole} / {player.ctRole}
-                            </ProfileRow>
-                            <ProfileRow label="AWP buy share">{pct(player.awpShare)}</ProfileRow>
-                            <ProfileRow label="Opening duel share">{pct(player.entryShare)}</ProfileRow>
-                            <ProfileRow label="IGL rounds">{pct(player.iglShare)}</ProfileRow>
+                            {player.ctByMap.map((m) => {
+                                const hasHeatmap = availableMaps.has(m.map);
+                                const mapLabel = (
+                                    <>
+                                        <span>{formatMapName(m.map)}</span>
+                                        <span className="ml-1 font-mono text-[11px] text-muted">{`(${m.maps}m)`}</span>
+                                    </>
+                                );
+                                return (
+                                    <ProfileRow
+                                        key={m.map}
+                                        label={
+                                            hasHeatmap ? (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => onOpenMap(m.map)}
+                                                    className="text-fg hover:text-accent hover:underline cursor-pointer text-left"
+                                                >
+                                                    {mapLabel}
+                                                </button>
+                                            ) : (
+                                                <span className="text-fg">{mapLabel}</span>
+                                            )
+                                        }
+                                    >
+                                        {m.role}
+                                    </ProfileRow>
+                                );
+                            })}
                         </dl>
-                    </div>
+                    )}
+                </div>
 
-                    <div className="space-y-1.5 pt-2 border-t border-line">
-                        <div className="flex items-baseline justify-between gap-2">
-                            <Label>CT positions by map</Label>
-                            {availableMaps.size > 0 && <span className="text-[10px] font-mono text-muted">Click map for heatmap</span>}
-                        </div>
-                        {player.ctByMap.length === 0 ? (
-                            <div className="text-xs font-mono text-muted">–</div>
-                        ) : (
-                            <dl className="divide-y divide-line/60">
-                                {player.ctByMap.map((m) => {
-                                    const hasHeatmap = availableMaps.has(m.map);
-                                    const mapLabel = (
-                                        <>
-                                            <span>{formatMapName(m.map)}</span>
-                                            <span className="ml-1 font-mono text-[11px] text-muted">{`(${m.maps}m)`}</span>
-                                        </>
-                                    );
-                                    return (
-                                        <ProfileRow
-                                            key={m.map}
-                                            label={
-                                                hasHeatmap ? (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => onOpenMap(m.map)}
-                                                        className="text-fg hover:text-accent hover:underline cursor-pointer text-left"
-                                                    >
-                                                        {mapLabel}
-                                                    </button>
-                                                ) : (
-                                                    <span className="text-fg">{mapLabel}</span>
-                                                )
-                                            }
-                                        >
-                                            {m.role}
-                                        </ProfileRow>
-                                    );
-                                })}
-                            </dl>
-                        )}
-                    </div>
-                </Inset>
-
-                <Inset className="p-4 space-y-1.5">
+                <div className="space-y-1">
                     <Label>Duels &amp; box score</Label>
                     <dl className="divide-y divide-line/60">
-                        <ProfileRow label="Kills above expected">
-                            {signed(player.killsAbove, 1)} <span className="text-muted">({signed(player.killsAbovePer100)} / 100)</span>
+                        <ProfileRow label="Gun duels" hint={STAT_HINTS.gunDuels}>{player.duels.toLocaleString("en-US")}</ProfileRow>
+                        <ProfileRow label="Rating 2.0 (approx)" hint={STAT_HINTS.rating2}>
+                            {player.rating2Approx !== null ? player.rating2Approx.toFixed(2) : "–"}
                         </ProfileRow>
-                        <ProfileRow label="Gun duels">{player.duels.toLocaleString("en-US")}</ProfileRow>
-                        <ProfileRow label="HLTV Rating 3.0">{player.rating3 !== null ? player.rating3.toFixed(2) : "–"}</ProfileRow>
-                        <ProfileRow label="Rating 2.0 (approx)">{player.rating2Approx !== null ? player.rating2Approx.toFixed(2) : "–"}</ProfileRow>
-                        <ProfileRow label="HLTV Swing">{player.swing !== null ? signed(player.swing) : "–"}</ProfileRow>
-                        <ProfileRow label="K/D · ADR">
+                        <ProfileRow label="HLTV Swing" hint={STAT_HINTS.swing}>{player.swing !== null ? signed(player.swing) : "–"}</ProfileRow>
+                        <ProfileRow label="K/D · ADR" hint={STAT_HINTS.kdAdr}>
                             {player.kd !== null ? player.kd.toFixed(2) : "–"} · {player.adr !== null ? player.adr.toFixed(1) : "–"}
                         </ProfileRow>
                     </dl>
-                </Inset>
+                </div>
 
-                <Inset className="p-4 space-y-1.5">
+                <div className="space-y-1">
                     <Label>Resources &amp; support</Label>
                     {!r ? (
-                        <div className="text-xs font-mono text-muted">–</div>
+                        <div className="text-xs font-mono text-muted py-1">–</div>
                     ) : (
                         <dl className="divide-y divide-line/60">
-                            <div className="py-1.5 space-y-1.5">
+                            <div className="py-1 space-y-1.5">
                                 <div className="flex items-baseline justify-between gap-3">
-                                    <dt className="text-xs text-muted shrink-0">Equip (eco / force / full)</dt>
+                                    <dt className="text-xs text-muted shrink-0">
+                                        <Tooltip content={STAT_HINTS.equipShare}>Eco / force / full</Tooltip>
+                                    </dt>
                                     <dd className="text-xs font-mono tabular-nums text-fg text-right">
                                         {pct(r.equipShare.eco)} / {pct(r.equipShare.force)} / {pct(r.equipShare.full)}
                                     </dd>
                                 </div>
                                 <EquipShareBar eco={r.equipShare.eco} force={r.equipShare.force} full={r.equipShare.full} />
                             </div>
-                            <ProfileRow label="AWP rounds">{pct(r.awpRate)}</ProfileRow>
-                            <ProfileRow label="Drops rec / given (per 100)">
+                            <ProfileRow label="AWP rounds" hint={STAT_HINTS.awpRounds}>{pct(r.awpRate)}</ProfileRow>
+                            <ProfileRow label="Drops in / out (per 100)" hint={STAT_HINTS.drops}>
                                 {r.dropsReceivedPer100?.toFixed(1) ?? "–"} / {r.dropsGivenPer100?.toFixed(1) ?? "–"}
                             </ProfileRow>
-                            <ProfileRow label="Team flash / smoke duels">
+                            <ProfileRow label="Flash / smoke duels" hint={STAT_HINTS.support}>
                                 {pct(r.flashSupportShare)} / {pct(r.smokeSupportShare)}
                             </ProfileRow>
-                            <ProfileRow label="Deaths traded">{pct(r.tradedDeathRate)}</ProfileRow>
-                            {r.flashGift !== null && <ProfileRow label="Kills from team flashes">{signed(r.flashGift, 1)}</ProfileRow>}
+                            <ProfileRow label="Deaths traded" hint={STAT_HINTS.tradedDeaths}>{pct(r.tradedDeathRate)}</ProfileRow>
+                            {r.flashGift !== null && (
+                                <ProfileRow label="Kills off team flashes" hint={STAT_HINTS.flashGift}>{signed(r.flashGift, 1)}</ProfileRow>
+                            )}
                         </dl>
                     )}
-                </Inset>
+                </div>
             </div>
-        </Section>
-    );
-};
-
-const ClutchSection = ({ steamid }: { steamid: string }) => {
-    const { data } = useQuery(clutchQuery);
-    const meta = data?.player_stats.clutch;
-    const row = data?.players.find((p) => p.steamid === steamid);
-    if (!meta || !row) return null;
-    return (
-        <Section
-            title="Clutch conversion"
-            subtitle={
-                <>
-                    Round wins per 100 clutches above the win-probability model's expectation at even Elo. A tendency, not a skill
-                    rating.{" "}
-                    <Link to="/players?view=clutch" className="text-accent hover:underline">
-                        Every player
-                    </Link>
-                    .
-                </>
-            }
-        >
-            <Inset className="p-4 grid grid-cols-2 sm:grid-cols-3 gap-4 items-center">
-                <div>
-                    <Label>Clutches</Label>
-                    <div className="text-lg font-mono font-semibold tabular-nums text-fg mt-0.5">{row.entries}</div>
-                </div>
-                <div>
-                    <Label>Per 100</Label>
-                    <div className="text-base font-mono mt-0.5">
-                        <RateCell rate={row.clutch} />
-                    </div>
-                </div>
-                <div className="col-span-2 sm:col-span-1 sm:text-right">
-                    <Link to="/players?view=clutch" className="text-xs font-mono text-accent hover:underline">
-                        Clutch leaderboard →
-                    </Link>
-                </div>
-            </Inset>
-        </Section>
-    );
-};
-
-const TeammatesSection = ({ player, data }: { player: WarPlayer; data: PlayerWarData }) => {
-    const mates = data.players
-        .filter((p) => p.lpTeam !== null && p.lpTeam === player.lpTeam && p.steamid !== player.steamid)
-        .sort((a, b) => waaRate(b) - waaRate(a));
-    if (!player.lpTeam || mates.length === 0) return null;
-    return (
-        <Section
-            title="Teammates"
-            subtitle={
-                <>
-                    Other qualified players currently on <TeamLink team={player.lpTeam} logoSize={13} />.
-                </>
-            }
-        >
-            <DataTable>
-                <TableHead>
-                    <Th align="left">Player</Th>
-                    <Th align="left" className="hidden sm:table-cell">
-                        T / CT role
-                    </Th>
-                    <Th>Rounds</Th>
-                    <Th>{data.metric} / 100</Th>
-                </TableHead>
-                <TableBody>
-                    {mates.map((p) => (
-                        <Row key={p.steamid}>
-                            <Td className="font-sans">
-                                <span className="inline-flex items-center gap-1.5">
-                                    <PlayerLink name={p.name} />
-                                    {p.isIgl && <Badge tone="accent">IGL</Badge>}
-                                </span>
-                            </Td>
-                            <Td className="hidden sm:table-cell text-muted">
-                                {p.tRole} / {p.ctRole}
-                            </Td>
-                            <Td align="right" className="text-muted tabular-nums">
-                                {p.rounds.toLocaleString("en-US")}
-                            </Td>
-                            <Td align="right">
-                                <WaaRateValue player={p} />
-                            </Td>
-                        </Row>
-                    ))}
-                </TableBody>
-            </DataTable>
         </Section>
     );
 };
@@ -526,12 +406,10 @@ const TeammatesSection = ({ player, data }: { player: WarPlayer; data: PlayerWar
 export const PlayerPage = () => {
     const { player: param = "" } = useParams();
     const [queryParams, setQueryParams] = useQueryParams();
-    const requestedView = queryParams.get("view") as View | null;
-    const view: View = requestedView && VIEWS.includes(requestedView) ? requestedView : "overview";
     const selectedMap = queryParams.get("map") ?? undefined;
 
     const { data, isLoading, error } = useQuery(playerWarQuery);
-    const { data: styleData, isLoading: styleLoading } = useQuery(styleQuery);
+    const { data: styleData } = useQuery(styleQuery);
     const player = useMemo(() => (data ? findPlayer(data.players, param) : undefined), [data, param]);
 
     const { data: heatmapIndex } = useQuery({
@@ -575,108 +453,70 @@ export const PlayerPage = () => {
         );
     }
 
-    const handleViewChange = (next: View) => {
-        setQueryParams({
-            view: next === "overview" ? null : next,
-            map: next === "maps" ? selectedMap ?? null : null,
-        });
-    };
+    const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
     const handleOpenMap = (map: string) => {
-        setQueryParams({ view: "maps", map });
+        setQueryParams({ map });
+        scrollTo("map-tendencies");
     };
 
     return (
-        <div className="space-y-8">
-            <PageHeader
-                eyebrow={
-                    <Link to="/players" className="hover:text-accent">
-                        Players
-                    </Link>
-                }
-                title={
-                    <span className="inline-flex items-center gap-3">
-                        {player.lpTeam && <TeamLogo team={player.lpTeam} size={32} />}
-                        {player.name}
-                        {player.isIgl && <Badge tone="accent">IGL</Badge>}
-                    </span>
-                }
-                subtitle={
-                    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
-                        {player.lpTeam ? <TeamLink team={player.lpTeam} logoSize={14} /> : <span>No current team</span>}
-                        <span aria-hidden="true" className="text-line">·</span>
-                        <span>
-                            {player.tRole} (T) / {player.ctRole} (CT)
-                        </span>
-                        <span aria-hidden="true" className="text-line">·</span>
-                        <span>
-                            {player.maps} maps ({player.rounds.toLocaleString("en-US")} rds)
-                        </span>
-                        {player.lpPlayer && (
-                            <>
-                                <span aria-hidden="true" className="text-line">·</span>
-                                <a href={liquipediaUrl(player.lpPlayer)} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
-                                    Liquipedia ↗
-                                </a>
-                            </>
-                        )}
-                    </span>
-                }
-                actions={
-                    <Segmented
-                        aria-label="Player section"
-                        options={VIEW_OPTIONS}
-                        value={view}
-                        onChange={handleViewChange}
-                    />
-                }
-            />
-
-            {view === "overview" && (
-                <div className="space-y-10">
-                    <HeroStrip
-                        player={player}
-                        data={data}
-                        rank={rank}
-                        of={of}
-                        styleData={styleData}
-                        styleRow={styleRow}
-                        onOpenStyle={() => handleViewChange("style")}
-                    />
-                    <MetricsSection player={player} data={data} />
-                    <ProfileSection player={player} availableMaps={availableMaps} onOpenMap={handleOpenMap} />
-                    <ClutchSection steamid={player.steamid} />
-                    <TeammatesSection player={player} data={data} />
+        <div className="space-y-10">
+            <div className="space-y-2">
+                <Link
+                    to="/players"
+                    className="text-xs font-mono text-muted hover:text-fg transition-colors inline-flex items-center gap-1"
+                >
+                    ← Players
+                </Link>
+                <PageHeader title={player.name} />
+                <div className="flex flex-wrap items-center gap-2">
+                    {player.lpTeam ? (
+                        <div className="flex items-center gap-1.5 text-xs text-muted">
+                            <TeamLink team={player.lpTeam} logoSize={20} />
+                        </div>
+                    ) : (
+                        <span className="text-xs text-muted">No current team</span>
+                    )}
+                    <span className="font-mono text-muted text-xs">/</span>
+                    <Badge>{player.tRole} (T)</Badge>
+                    <Badge>{player.ctRole} (CT)</Badge>
+                    {player.isIgl && <Badge tone="accent">IGL</Badge>}
+                    {player.lpPlayer && (
+                        <a
+                            href={liquipediaUrl(player.lpPlayer)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-mono text-xs text-accent hover:underline"
+                        >
+                            Liquipedia ↗
+                        </a>
+                    )}
                 </div>
-            )}
+            </div>
 
-            {view === "style" && (
-                <StyleSection
-                    player={player}
-                    data={styleData}
-                    row={styleRow}
-                    war={data}
-                    isLoading={styleLoading}
-                />
-            )}
+            <div className="space-y-8">
+                <HeroStrip player={player} data={data} rank={rank} of={of} />
+                <MetricsSection player={player} data={data} />
+                <ProfileSection player={player} availableMaps={availableMaps} onOpenMap={handleOpenMap} />
+            </div>
 
-            {view === "maps" && (
-                <Suspense fallback={<LoadingBar label="Loading map tendencies…" />}>
-                    <div className="space-y-10">
-                        <MapTendencies
-                            steamid={player.steamid}
-                            selectedMap={selectedMap}
-                            onSelectMap={(map) => setQueryParams({ view: "maps", map })}
-                            showEmpty
-                        />
-                        {player.lpTeam && <PlayerProtocols steamid={player.steamid} team={player.lpTeam} />}
-                    </div>
-                </Suspense>
-            )}
+            <StyleSection player={player} data={styleData} row={styleRow} war={data} />
 
-            <div className="space-y-1 pt-2 border-t border-line/60">
+            <Suspense fallback={<div className="text-xs font-mono text-muted">Loading map tendencies…</div>}>
+                <div id="map-tendencies" className="space-y-10 scroll-mt-4">
+                    <MapTendencies
+                        steamid={player.steamid}
+                        selectedMap={selectedMap}
+                        onSelectMap={(map) => setQueryParams({ map })}
+                        showEmpty
+                    />
+                    {player.lpTeam && <PlayerProtocols steamid={player.steamid} team={player.lpTeam} />}
+                </div>
+            </Suspense>
+
+            <div className="pt-2 border-t border-line/60">
                 <LiquipediaCredit what="Team, roster and player page data" />
-                <div className="text-xs text-muted">Match demos from HLTV.org, parsed with awpy.</div>
             </div>
         </div>
     );

@@ -7,9 +7,10 @@ export interface MarketRow {
     event: string;
     tier: number;
     lan: boolean;
-    volume: number;
+    /** Dollar volume (Polymarket) or independent books (CS2Odds). */
+    depth: number;
     close: number;
-    /** Price 24h before start; null when the market wasn't trading yet or sat at its seed. */
+    /** Polymarket: price 24h before start. CS2Odds: first recorded price, at least 3h out. Null when there's none. */
     open: number | null;
     closeAgeMin: number;
 }
@@ -149,7 +150,13 @@ const formLead = (lo: number, hi: number): Pick => (_r, f) => {
     return Math.abs(d) >= lo && Math.abs(d) < hi ? (d > 0 ? 0 : 1) : null;
 };
 
-export function printDiagnosis(rows: MarketRow[], predictions: SeriesPrediction[], split: string, provisionalMaps: number) {
+export function printDiagnosis(
+    rows: MarketRow[],
+    predictions: SeriesPrediction[],
+    split: string,
+    provisionalMaps: number,
+    depthBucket: (depth: number) => string,
+) {
     const features = sideFeatures(predictions);
     const h1 = rows.filter((r) => dayOf(r.pred.t) < split);
     const h2 = rows.filter((r) => dayOf(r.pred.t) >= split);
@@ -174,8 +181,7 @@ export function printDiagnosis(rows: MarketRow[], predictions: SeriesPrediction[
     const [dlo, dhi] = quantiles90(w1.map((w, d) => wmean(g2, w2[d]) - wmean(g1, w)));
     console.log(`\nGain after ${split} minus before: ${fmt(mean(g2) - mean(g1))} (90% CI ${fmt(dlo)} to ${fmt(dhi)})`);
 
-    const volBucket = (v: number) => (v < 10_000 ? "<10k" : v < 100_000 ? "10k-100k" : "100k+");
-    const cell = (r: MarketRow) => `${volBucket(r.volume)} tier ${r.tier >= 3 ? "3+" : r.tier}`;
+    const cell = (r: MarketRow) => `${depthBucket(r.depth)}, tier ${r.tier >= 3 ? "3+" : r.tier}`;
     const share = (rs: MarketRow[]) => {
         const m = new Map<string, number>();
         for (const r of rs) m.set(cell(r), (m.get(cell(r)) ?? 0) + 1 / rs.length);
@@ -190,13 +196,13 @@ export function printDiagnosis(rows: MarketRow[], predictions: SeriesPrediction[
         const c = wmean(rs.map((r) => loss(r.close, r.pred.y)), ww);
         return `Elo ${e.toFixed(4)}  close ${c.toFixed(4)}  gain ${fmt(c - e)}`;
     };
-    console.log("Mix control (volume × tier cells)");
+    console.log("Mix control (depth × tier cells)");
     console.log(`  before ${split}:            ${lls(h1)}`);
     console.log(`  after, as played:          ${lls(h2)}`);
     console.log(`  after, at the earlier mix: ${lls(h2, reweight)}`);
     console.log("  Cell mix, before → after:");
     for (const c of [...new Set([...s1.keys(), ...s2.keys()])].sort()) {
-        console.log(`    ${c.padEnd(18)} ${((s1.get(c) ?? 0) * 100).toFixed(1).padStart(5)}% → ${((s2.get(c) ?? 0) * 100).toFixed(1).padStart(5)}%`);
+        console.log(`    ${c.padEnd(28)} ${((s1.get(c) ?? 0) * 100).toFixed(1).padStart(5)}% → ${((s2.get(c) ?? 0) * 100).toFixed(1).padStart(5)}%`);
     }
 
     console.log("\nOriented features: A is the side carrying the feature. d = mean logit(close A) − logit(Elo A); > 0 means the market likes A more than Elo does.");

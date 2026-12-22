@@ -4,9 +4,15 @@
     "liquipedia": "",
     "snapshotDate": "2027-04-05",
     "snapshotEstimated": true,
-    "previousMajor": { "event": "pgl-major-singapore-2026", "stage3From": "playoffs", "stage2From": "stage3" },
+    "previousMajor": {
+        "event": "pgl-major-singapore-2026",
+        "slots": {
+            "stage3": { "Europe": 7, "Americas": 1, "Asia": 0 },
+            "stage2": { "Europe": 7, "Americas": 1, "Asia": 0 }
+        }
+    },
     "stage1": { "Europe": 6, "Americas": 6, "Asia": 4 },
     "minRetained": 3,
-    "source": "Valve Major Supplemental Rulebook (vendor/counter-strike_rules_and_regs/major-supplemental-rulebook.md)",
+    "source": "Valve Major Supplemental Rulebook (vendor/counter-strike_rules_and_regs/major-supplemental-rulebook.md) and Singapore 2026 results",
     "verified": true
 }

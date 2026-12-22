@@ -510,8 +510,9 @@ def export_public(est: pl.DataFrame, teams: dict, g: dict, min_rounds: int, out_
         print("No duel stat passed its gate; skipping team-duels.json.")
         return 1
     stint = est.filter((pl.col("unit_type") == "stint") & (pl.col("rounds") >= min_rounds))
+    team = est.filter((pl.col("unit_type") == "team") & (pl.col("rounds") >= min_rounds))
     stats = set(stint["stat"].unique().to_list())
-    meta, records = {}, {}
+    meta, records, team_records = {}, {}, {}
     for stat in g["published"]:
         t = teams["stint"][stat]
         el = t["elo"]
@@ -525,7 +526,17 @@ def export_public(est: pl.DataFrame, teams: dict, g: dict, min_rounds: int, out_
                 "stint_id": r["unit_id"], "label": r["label"], "lp_team": r["lp_team"],
                 "liquipedia_url": f"https://liquipedia.net/counterstrike/{r['lp_team'].replace(' ', '_')}",
                 "igl_player": r["igl_player"], "maps": int(r["maps"]), "rounds": int(r["rounds"])})
-            rec[f"{weight_of(stat)}"] = round(float(r["weight"]))
+            count_key = "opening_duels" if weight_of(stat) == "duels_open" else "duels"
+            rec[count_key] = round(float(r["weight"]))
+            rec[stat.removesuffix("_open")] = {k: round(float(r[c]), 3) for k, c in (
+                ("per100", "per100"), ("p5", "per100_p5"), ("p95", "per100_p95"), ("per100_rounds", "per100_rounds"),
+                ("per100_rounds_p5", "per100_rounds_p5"), ("per100_rounds_p95", "per100_rounds_p95"))}
+        for r in team.filter(pl.col("stat") == source).iter_rows(named=True):
+            rec = team_records.setdefault(r["unit_id"], {
+                "team_id": r["unit_id"], "label": r["label"], "lp_team": r["lp_team"], "igl_player": None,
+                "maps": int(r["maps"]), "rounds": int(r["rounds"])})
+            count_key = "opening_duels" if weight_of(stat) == "duels_open" else "duels"
+            rec[count_key] = round(float(r["weight"]))
             rec[stat.removesuffix("_open")] = {k: round(float(r[c]), 3) for k, c in (
                 ("per100", "per100"), ("p5", "per100_p5"), ("p95", "per100_p95"), ("per100_rounds", "per100_rounds"),
                 ("per100_rounds_p5", "per100_rounds_p5"), ("per100_rounds_p95", "per100_rounds_p95"))}
@@ -537,6 +548,7 @@ def export_public(est: pl.DataFrame, teams: dict, g: dict, min_rounds: int, out_
         "stats": {s.removesuffix("_open"): m for s, m in meta.items()},
         "source": SOURCE,
         "teams": sorted(records.values(), key=lambda r: -r["rounds"]),
+        "team_estimates": sorted(team_records.values(), key=lambda r: -r["rounds"]),
     }
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "team-duels.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")

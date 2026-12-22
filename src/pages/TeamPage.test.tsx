@@ -71,9 +71,8 @@ const render = (url: string) => {
     queryClient.setQueryData(["sim", "event", event.slug], event);
     queryClient.setQueryData(["sim", "invites"], [{ slug: invite.slug, name: invite.name, snapshotDate: invite.snapshotDate }]);
     queryClient.setQueryData(["sim", "invites", invite.slug], invite);
-    queryClient.setQueryData(["sim", "plan", "index"], {
-        generatedAt: "",
-        teams: [{ team: "Team Vitality", teamName: "Team Vitality", file: "Team_Vitality.json", asOf: "", target: { slug: "", name: "", date: "", estimated: false }, generatedAt: "" }],
+    queryClient.setQueryData(["sim", "season", "index"], {
+        schedules: [{ team: "Team Vitality", teamName: "Team Vitality", rosterKey: "", region: "Europe", file: "Team_Vitality.json" }],
     });
     return renderToString(
         <QueryClientProvider client={queryClient}>
@@ -90,8 +89,9 @@ describe("TeamPage", () => {
     it("gathers rosters, event and invite odds, stints and players for one team", () => {
         const html = render("/teams/Team_Vitality");
         expect(html).toContain("Team Vitality");
-        expect(html).toContain("Elo #1 (1950)");
-        expect(html).toContain("VRS #1 (2000 pts)");
+        expect(html).toContain("1950");
+        expect(html).toContain("#1 overall");
+        expect(html).toContain("2000 pts");
         expect(html).toContain("ZywOo");
         expect(html).toContain("+12");
         expect(html).toContain("IEM Test 2026");
@@ -99,21 +99,27 @@ describe("TeamPage", () => {
         expect(html).toContain("34%");
         expect(html).toContain("Test Major 2027");
         expect(html).toContain("92%");
-        expect(html).toContain("RW over econ");
-        expect(html).toContain("+7.19");
-        expect(html).toContain("Post-plant T");
-        expect(html).toContain("+6.60");
-        expect(html).toContain("+2.15");
-        expect(html).toContain("IGL");
-        expect(html).not.toContain("FURIA");
-        expect(html).not.toContain("donk");
         expect(html).toContain("https://liquipedia.net/counterstrike/Team_Vitality");
         expect(html).toContain('href="/vrs-sim?view=teams&amp;team=Team_Vitality"');
+        expect(html).not.toContain("RW over econ");
+
+        const stats = render("/teams/Team_Vitality?tab=stats");
+        expect(stats).toContain("RW over econ");
+        expect(stats).toContain("+7.19");
+        expect(stats).toContain("Post-plant T");
+        expect(stats).toContain("+6.60");
+        expect(stats).not.toContain("IEM Test 2026");
+
+        const players = render("/teams/Team_Vitality?tab=players");
+        expect(players).toContain("+2.15");
+        expect(players).toContain("IGL");
+        expect(players).not.toContain("FURIA");
+        expect(players).not.toContain("donk");
     });
 
     it("omits sections the team has no data for", () => {
-        const html = render("/teams/Team_Spirit");
-        expect(html).not.toContain("Season schedules");
+        const html = render("/teams/Team_Spirit?tab=stats");
+        expect(html).not.toContain("Season route");
         expect(html).toContain("Execution");
         expect(html).not.toContain("RW over econ");
         expect(html).not.toContain("IEM Test 2026");

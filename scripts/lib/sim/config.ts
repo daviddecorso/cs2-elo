@@ -70,6 +70,8 @@ export interface EventConfig {
     /** Best-of → who acts at each veto step before the decider (`F` bans first, the lower seed); defaults in the veto model. */
     vetoOrder?: Record<number, string>;
     stages: StageConfig[];
+    /** Team → placement label for teams already out of an event under way. */
+    settled?: Record<string, string>;
     /** `region` is null when the country is unknown or outside Valve's three regions. */
     location?: { region: Region | null; country: string };
     /** Hand-keyed rule; otherwise the catalog parses one from Liquipedia's participant rows. */

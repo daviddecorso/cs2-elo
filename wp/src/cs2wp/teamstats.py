@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import polars as pl
 from scipy.optimize import minimize
-from scipy.sparse import csr_matrix
+from scipy.sparse import csr_matrix, hstack
 from scipy.special import expit
 
 from . import duelstats as ds
@@ -49,6 +49,9 @@ ALPHA_GRID = (25.0, 50.0, 100.0, 200.0, 400.0, 800.0, 1600.0)
 RAW_K_GRID = (50.0, 100.0, 200.0, 400.0, 800.0, 1600.0, 3200.0)
 MIN_PRIOR_ROUNDS = 2000
 SIDE_RESAMPLES = 100
+SIDE_ALPHA = 100.0
+SIDE_EVENT_ALPHA = 100.0
+SIDE_EVENT_MIN_ROUNDS = 100
 
 
 def team_rounds(refs, residuals: pl.DataFrame, resources: pl.DataFrame, duels: pl.DataFrame,
@@ -332,6 +335,61 @@ def side_ratings(r: pl.DataFrame, alpha: float, resamples: int, seed: int = 0) -
     return pl.concat(out)
 
 
+def event_side_ratings(rounds: pl.DataFrame, alpha: float = SIDE_ALPHA, event_alpha: float = SIDE_EVENT_ALPHA) -> pl.DataFrame:
+    """Per team and event adjusted T and CT ratings, in win-rate points per 100 rounds at the league's CT rate.
+
+    One joint fit: each team has an overall CT and T rating (penalty `alpha`) plus a per-event deviation (penalty
+    `event_alpha`), so a thin event pulls toward the team's own level and not toward the league. Opponents get the same
+    terms, which prices their strength into each event."""
+    r = rounds.filter(pl.col("p_econ").is_not_null())
+    ct_teams, t_teams, events = r["ct_lp_team"].to_list(), r["t_lp_team"].to_list(), r["event"].to_list()
+    teams = sorted(set(ct_teams) | set(t_teams))
+    pairs = sorted(set(zip(ct_teams, events)) | set(zip(t_teams, events)))
+    tidx, pidx = {t: i for i, t in enumerate(teams)}, {p: i for i, p in enumerate(pairs)}
+    ct_t = np.array([tidx[t] for t in ct_teams], dtype=np.int64)
+    t_t = np.array([tidx[t] for t in t_teams], dtype=np.int64)
+    ct_p = np.array([pidx[(t, e)] for t, e in zip(ct_teams, events)], dtype=np.int64)
+    t_p = np.array([pidx[(t, e)] for t, e in zip(t_teams, events)], dtype=np.int64)
+    n_t, n_p = len(teams), len(pairs)
+    # Scaling a column by 1/sqrt(ratio) multiplies its effective penalty by the ratio.
+    scale = math.sqrt(alpha / event_alpha)
+    X = hstack([side_design(ct_t, t_t, n_t), side_design(ct_p, t_p, n_p) * scale]).tocsr()
+    p_econ = np.clip(r["p_econ"].to_numpy(), 1e-6, 1 - 1e-6)
+    y = r["ct_win"].cast(pl.Float64).to_numpy()
+    b = fit_logit_ridge(X, y, np.log(p_econ / (1 - p_econ)), alpha)
+    team_ct, team_t = b[:n_t], b[n_t:2 * n_t]
+    ev_ct, ev_t = b[2 * n_t:2 * n_t + n_p] * scale, b[2 * n_t + n_p:] * scale
+    pbar = float(y.mean())
+    per100 = 100 * pbar * (1 - pbar)
+    ct_rounds, t_rounds = np.bincount(ct_p, minlength=n_p), np.bincount(t_p, minlength=n_p)
+    span = {e: (a, z) for e, a, z in r.group_by("event").agg(pl.col("date").min().alias("start"), pl.col("date").max().alias("end")).iter_rows()}
+    rows = []
+    for (team, event), i in pidx.items():
+        j = tidx[team]
+        rows.append({"team": team, "event": event, "start": span[event][0], "end": span[event][1],
+                     "ct_rounds": int(ct_rounds[i]), "t_rounds": int(t_rounds[i]),
+                     "ct_def": round(per100 * float(team_ct[j] + ev_ct[i]), 2),
+                     "t_off": round(per100 * float(team_t[j] + ev_t[i]), 2)})
+    return pl.DataFrame(rows).sort("team", "start")
+
+
+def export_event_side_ratings(rounds: pl.DataFrame, out_dir: Path = PUBLIC_WAR, min_rounds: int = SIDE_EVENT_MIN_ROUNDS) -> int:
+    """`team-side-events.json`: one row per team and event with at least `min_rounds` rounds on each side."""
+    est = event_side_ratings(rounds).filter((pl.col("ct_rounds") >= min_rounds) & (pl.col("t_rounds") >= min_rounds))
+    payload = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "min_rounds": min_rounds,
+               "alpha": SIDE_ALPHA, "event_alpha": SIDE_EVENT_ALPHA, "source": SOURCE, "events": est.to_dicts()}
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "team-side-events.json").write_text(json.dumps(payload, separators=(",", ":")) + "\n", encoding="utf-8")
+    print(f"wrote {est.height} team-event ratings to {out_dir / 'team-side-events.json'}")
+    return 0
+
+
+def build_event_side_ratings() -> int:
+    if not TEAM_ROUNDS.exists():
+        raise FileNotFoundError(f"{TEAM_ROUNDS} not found; run `cs2wp team-stats` first")
+    return export_event_side_ratings(pl.read_parquet(TEAM_ROUNDS))
+
+
 def side_split_half(r: pl.DataFrame, alpha: float, min_rounds: float, resamples: int, seed: int = 0) -> dict:
     """Alternating-series split-half r of `d` and `o` per unit, fit with the gate's alpha."""
     long = pl.concat([r.select("key", "series", "date", pl.col(c).alias("unit")) for c in ("ct_unit", "t_unit")]).unique()
@@ -514,13 +572,19 @@ def export_public(est: pl.DataFrame, side_est: pl.DataFrame, res: dict, side: di
         print("No team round stat passed its gate; skipping team-stats.json.")
         return 1
     stint = est.filter((pl.col("unit_type") == "stint") & (pl.col("rounds") >= min_rounds))
-    meta, records = {}, {}
+    team = est.filter((pl.col("unit_type") == "team") & (pl.col("rounds") >= min_rounds))
+    meta, records, team_records = {}, {}, {}
 
     def record(r: dict) -> dict:
         return records.setdefault(r["unit_id"], {
             "stint_id": r["unit_id"], "label": r["label"], "lp_team": r["lp_team"],
             "liquipedia_url": f"https://liquipedia.net/counterstrike/{r['lp_team'].replace(' ', '_')}",
             "igl_player": r["igl_player"], "maps": int(r["maps"]), "rounds": int(r["rounds"])})
+
+    def team_record(r: dict) -> dict:
+        return team_records.setdefault(r["unit_id"], {
+            "team_id": r["unit_id"], "label": r["label"], "lp_team": r["lp_team"], "igl_player": None,
+            "maps": int(r["maps"]), "rounds": int(r["rounds"])})
 
     for stat in g["published"]:
         t = res["stint"][stat]
@@ -530,6 +594,8 @@ def export_public(est: pl.DataFrame, side_est: pl.DataFrame, res: dict, side: di
                       "descriptive": not (el is not None and ds._passes(el["gain_ci"]))}
         for r in stint.filter(pl.col("stat") == stat).iter_rows(named=True):
             record(r)[stat] = _rate(r)
+        for r in team.filter(pl.col("stat") == stat).iter_rows(named=True):
+            team_record(r)[stat] = _rate(r)
     if g["side"]:
         gt, sh = side["stint"]["gate"], side["stint"]["split"]
         for s, label in SIDE_LABELS.items():
@@ -541,12 +607,20 @@ def export_public(est: pl.DataFrame, side_est: pl.DataFrame, res: dict, side: di
             record(r)
         for r in rows.filter(pl.col("unit_id").is_in(list(records))).iter_rows(named=True):
             records[r["unit_id"]][r["side"]] = _rate(r)
+        team_rows = side_est.filter(pl.col("unit_type") == "team")
+        team_totals = team_rows.group_by("unit_id").agg(
+            pl.col("rounds").sum(), pl.col("label", "lp_team", "maps").first())
+        for r in team_totals.filter(pl.col("rounds") >= min_rounds).iter_rows(named=True):
+            team_record(r)
+        for r in team_rows.filter(pl.col("unit_id").is_in(list(team_records))).iter_rows(named=True):
+            team_records[r["unit_id"]][r["side"]] = _rate(r)
     payload = {
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "min_rounds": min_rounds,
         "stats": meta,
         "source": SOURCE,
         "teams": sorted(records.values(), key=lambda r: -r["rounds"]),
+        "team_estimates": sorted(team_records.values(), key=lambda r: -r["rounds"]),
     }
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "team-stats.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")

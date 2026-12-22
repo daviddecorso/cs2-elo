@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { DataTable, Row, TableBody, TableHead, Td, Th } from "../components/DataTable.tsx";
 import { Badge, EmptyState, Inset, LoadingBar, PageHeader, Section, Segmented } from "../components/ui.tsx";
@@ -273,19 +272,7 @@ export const MajorHistory = () => {
 
     return (
         <div className="space-y-10">
-            <PageHeader
-                eyebrow="Major backtest"
-                title="Past Majors"
-                subtitle={
-                    <>
-                        {data.majors.length} Majors / {data.n.toLocaleString("en-US")} simulations per forecast / generated{" "}
-                        {data.generatedAt.slice(0, 10)} /{" "}
-                        <Link to="/major" className="text-accent hover:underline">
-                            upcoming Major
-                        </Link>
-                    </>
-                }
-            />
+            <PageHeader eyebrow="Major backtest" title="Past Majors" />
 
             <Comparison data={data} />
 

@@ -1,8 +1,9 @@
+import json
 import math
 
 import polars as pl
 
-from cs2wp.clutch import centred, entries
+from cs2wp.clutch import centred, entries, export_public
 from cs2wp.states import CT, T
 
 NAN = math.nan
@@ -46,3 +47,35 @@ def test_centring_zeroes_each_bucket():
     out = centred(rows)
     sums = out.group_by("opp").agg(pl.col("conv").sum())
     assert all(abs(v) < 1e-12 for v in sums["conv"])
+
+
+def test_public_export_keeps_team_clutch_fit_separate_from_stints(tmp_path):
+    def gate(passed):
+        return {"year": {"r": 0.5 if passed else None, "r_ci": (0.2, 0.7) if passed else (None, None)},
+                "season": {"r": None, "r_ci": (None, None), "pairs": 0},
+                "split": {"r": None, "r_ci": (None, None), "pairs": 0}, "r_elo": None, "entries": 120}
+
+    res = {
+        "clutch": {"stint": gate(True), "team": gate(False), "player": gate(False)},
+        "adv": {"stint": gate(False), "team": gate(False)},
+        "disadv": {"stint": gate(False), "team": gate(False)},
+    }
+    est = pl.DataFrame([
+        {"cls": "clutch", "unit_type": "stint", "unit_id": "Team Spirit#0", "n": 120,
+         "mean": 0.01, "p5": 0.005, "p95": 0.015},
+        {"cls": "clutch", "unit_type": "team", "unit_id": "Team Spirit", "n": 120,
+         "mean": 0.02, "p5": 0.015, "p95": 0.025},
+    ])
+    residuals = pl.DataFrame({"stint_id": ["Team Spirit#0", "Team Spirit#0"],
+                              "stint_label": ["Team Spirit (IGL)", "Team Spirit (IGL)"],
+                              "lp_team": ["Team Spirit", "Team Spirit"], "igl_player": ["IGL", "IGL"],
+                              "key": ["1/m1", "2/m1"]})
+
+    assert export_public(est, res, {}, residuals, tmp_path) == 0
+
+    payload = json.loads((tmp_path / "clutch.json").read_text())
+    assert payload["teams"][0]["clutch"]["per100"] == 1.0
+    assert payload["team_estimates"] == [{
+        "team_id": "Team Spirit", "label": "Team Spirit", "lp_team": "Team Spirit", "igl_player": None,
+        "maps": 2, "clutch": {"per100": 2.0, "p5": 1.5, "p95": 2.5, "entries": 120},
+    }]

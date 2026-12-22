@@ -654,7 +654,7 @@ def export_public(est: pl.DataFrame, side_est: pl.DataFrame, zs: dict, side: dic
     if not g["published"]:
         print("No tactics stat passed its gates; skipping tactics.json.")
         return 1
-    meta, records = {}, {}
+    meta, records, team_records = {}, {}, {}
 
     def record(x: dict) -> dict:
         return records.setdefault(x["unit_id"], {
@@ -662,7 +662,13 @@ def export_public(est: pl.DataFrame, side_est: pl.DataFrame, zs: dict, side: dic
             "liquipedia_url": f"https://liquipedia.net/counterstrike/{x['lp_team'].replace(' ', '_')}",
             "igl_player": x["igl_player"], "maps": int(x["maps"])})
 
+    def team_record(x: dict) -> dict:
+        return team_records.setdefault(x["unit_id"], {
+            "team_id": x["unit_id"], "label": x["label"], "lp_team": x["lp_team"], "igl_player": None,
+            "maps": int(x["maps"]), "rounds": int(x["rounds"])})
+
     stint = est.filter((pl.col("unit_type") == "stint") & (pl.col("rounds") >= min_rounds))
+    team = est.filter((pl.col("unit_type") == "team") & (pl.col("rounds") >= min_rounds))
     for stat in (s for s in g["published"] if s in ZERO_SUM):
         t = zs["stint"][stat]
         el = t["elo"]
@@ -670,6 +676,8 @@ def export_public(est: pl.DataFrame, side_est: pl.DataFrame, zs: dict, side: dic
                       "descriptive": not (el is not None and ds._passes(el["gain_ci"]))}
         for x in stint.filter(pl.col("stat") == stat).iter_rows(named=True):
             record(x)[stat] = _rate(x["per100_rounds"], x["per100_rounds_p5"], x["per100_rounds_p95"])
+        for x in team.filter(pl.col("stat") == stat).iter_rows(named=True):
+            team_record(x)[stat] = _rate(x["per100_rounds"], x["per100_rounds_p5"], x["per100_rounds_p95"])
     st = side_est.filter((pl.col("unit_type") == "stint") & (pl.col("rounds") >= 2 * MIN_SIDE_N))
     for stat in (s for s in g["published"] if s in SIDE_STATS):
         s = side[stat]["stint"]
@@ -678,8 +686,17 @@ def export_public(est: pl.DataFrame, side_est: pl.DataFrame, zs: dict, side: dic
                       "season_r_ci": list(s["season"]["t_off"]["r_ci"]), "descriptive": True}
         for x in st.filter(pl.col("stat") == stat).iter_rows(named=True):
             record(x)[f"{stat}_{x['side']}"] = _rate(x["per100"], x["per100_p5"], x["per100_p95"])
+        team_side = side_est.filter((pl.col("unit_type") == "team") & (pl.col("stat") == stat))
+        team_totals = team_side.group_by("unit_id").agg(
+            pl.col("rounds").sum(), pl.col("label", "lp_team", "maps").first())
+        for x in team_totals.filter(pl.col("rounds") >= min_rounds).iter_rows(named=True):
+            team_record(x)
+        for x in team_side.filter((pl.col("rounds") >= 2 * MIN_SIDE_N)
+                                  & pl.col("unit_id").is_in(list(team_records))).iter_rows(named=True):
+            team_records[x["unit_id"]][f"{stat}_{x['side']}"] = _rate(x["per100"], x["per100_p5"], x["per100_p95"])
     payload = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "min_rounds": min_rounds,
-               "stats": meta, "source": SOURCE, "teams": sorted(records.values(), key=lambda x: -x["maps"])}
+               "stats": meta, "source": SOURCE, "teams": sorted(records.values(), key=lambda x: -x["maps"]),
+               "team_estimates": sorted(team_records.values(), key=lambda x: -x["maps"])}
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "tactics.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {len(records)} stints to {out_dir / 'tactics.json'}")

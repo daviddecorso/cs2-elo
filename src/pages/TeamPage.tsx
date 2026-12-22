@@ -2,9 +2,12 @@ import { Suspense, lazy, useMemo } from "react";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
 import { DataTable, Row, TableBody, TableHead, Td, Th } from "../components/DataTable.tsx";
-import { Badge, DataRow, EmptyState, Inset, Label, LoadingBar, PageHeader, Section, Tooltip } from "../components/ui.tsx";
+import { Badge, DataRow, EmptyState, Label, LoadingBar, PageHeader, Section, Segmented, StatTile, Toolbar, Tooltip } from "../components/ui.tsx";
+import { buttonClasses } from "../components/buttonStyles.ts";
+import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
 import { TeamLogo } from "../components/TeamLogo.tsx";
+import { FavoriteStar } from "../components/FavoriteStar.tsx";
 import { StintTable } from "../components/StintTable.tsx";
 import { PlayerLink, WaaRateValue } from "../components/WarValues.tsx";
 import { waaRate } from "../war/players.ts";
@@ -12,7 +15,7 @@ import { liquipediaUrl } from "../utils/liquipedia.ts";
 import { teamFromParam } from "../utils/teams.ts";
 import { percent } from "../utils/format.ts";
 import { fetchSimJson } from "../sim/fetch.ts";
-import { eloGamesQuery, eloRankingsQuery, planIndexQuery, playerWarQuery, tacticsQuery, teamDuelsQuery, teamStatsQuery } from "../data/queries.ts";
+import { eloGamesQuery, eloRankingsQuery, playerWarQuery, tacticsQuery, teamDuelsQuery, teamSideEventsQuery, teamStatsQuery } from "../data/queries.ts";
 import {
     duelColumns,
     duelCount,
@@ -25,28 +28,69 @@ import {
 } from "../war/teamColumns.ts";
 import { getRosterKey } from "../vrs/types.ts";
 import type { EloGameLog, EloRoster } from "../elo/types.ts";
+import { SeriesLineChart } from "../components/charts/SeriesLineChart.tsx";
+import { SideEventsChart } from "../components/charts/SideEventsChart.tsx";
+import { halfYearStarts, monthYear, weeklyRatingHistory } from "../utils/teamCharts.ts";
 import { TeamLink } from "../components/TeamLink.tsx";
 import { RosterPlayers } from "../components/RosterPlayers.tsx";
 import { VrsRosterDetails } from "../components/VrsRosterDetails.tsx";
 import { matchEloRoster, standingsQuery } from "../data/standings.ts";
 import type { EventIndexEntry, EventOdds, InviteIndexEntry, InviteOdds, InviteOddsRoster, SeasonIndex } from "../sim/types.ts";
+import { inviteRostersFor } from "../sim/inviteMatch.ts";
 import type { WarPlayer } from "../war/types.ts";
 
 const TeamProtocols = lazy(() => import("../components/protocols/TeamProtocols.tsx"));
 
+const RatingHistory = ({ log }: { log: EloGameLog }) => {
+    const weekly = useMemo(() => weeklyRatingHistory(log), [log]);
+    const weeklyTicks = useMemo(() => halfYearStarts(weekly.map((p) => p.label)), [weekly]);
+    const years = useMemo(() => weeklyTicks.filter((label) => label.slice(5, 7) === "01"), [weeklyTicks]);
+    const ratings = weekly.map((p) => p.elo as number);
+    const peak = Math.max(...ratings);
+    const low = Math.min(...ratings);
+    const elo = [{ key: "elo", label: "Elo", color: "var(--color-accent)", width: 2 }];
+    const round = (v: number) => String(Math.round(v));
+    if (weekly.length < 2) return null;
+    return (
+        <SeriesLineChart
+            title={`Team Elo history since ${monthYear(weekly[0].label)}`}
+            actions={
+                <span className="text-[11px] font-mono text-muted">
+                    Peak <span className="text-fg font-semibold">{peak}</span> · Low <span className="text-fg font-semibold">{low}</span>
+                </span>
+            }
+            data={weekly}
+            series={elo}
+            format={round}
+            ticks={weeklyTicks}
+            tickFormatter={monthYear}
+            dividers={years}
+        />
+    );
+};
+
+
+type TeamTab = "overview" | "matches" | "stats" | "players";
+
+const TEAM_TABS: Array<{ value: TeamTab; label: string }> = [
+    { value: "overview", label: "Overview" },
+    { value: "matches", label: "Matches" },
+    { value: "stats", label: "Stats" },
+    { value: "players", label: "Players" },
+];
 
 const signed = (n: number, digits = 0) => (n > 0 ? `+${n.toFixed(digits)}` : n.toFixed(digits));
 
 const RosterCard = ({ roster }: { roster: EloRoster }) => {
     const offsets = Object.entries(roster.mapOffsets).sort((a, b) => b[1] - a[1]);
     return (
-        <Inset className="grid grid-cols-1 md:grid-cols-3 gap-x-6 gap-y-4 text-xs font-mono">
-            <div className="space-y-1">
+        <div className="grid grid-cols-1 md:grid-cols-3 divide-y divide-line md:divide-y-0 md:divide-x text-xs font-mono">
+            <div className="space-y-1.5 pb-4 md:pb-0 md:pr-6">
                 <Label>Roster</Label>
                 <div className="font-sans text-fg whitespace-normal">
                     <RosterPlayers players={roster.players} />
                 </div>
-                <dl className="space-y-0.5 pt-1">
+                <dl className="space-y-1 pt-1">
                     <DataRow label="Elo rank">
                         <Link to={`/rankings?q=${encodeURIComponent(roster.team)}`} className="text-accent hover:underline">
                             #{roster.rank}
@@ -55,26 +99,36 @@ const RosterCard = ({ roster }: { roster: EloRoster }) => {
                     <DataRow label="Rating">{Math.round(roster.rating)}</DataRow>
                 </dl>
             </div>
-            <dl className="space-y-0.5">
+            <div className="space-y-1.5 py-4 md:py-0 md:px-6">
                 <Label>Activity</Label>
-                <DataRow label="Maps rated">{roster.maps}</DataRow>
-                <DataRow label="Last series">{roster.lastMatch}</DataRow>
-                <DataRow label="Region">{roster.region ?? "–"}</DataRow>
-                <DataRow label="VRS roster">
-                    {roster.vrs ? `#${roster.vrs.rank} ${roster.vrs.teamName} (${Math.round(roster.vrs.points)})` : "Unranked"}
-                </DataRow>
-                {roster.departed.length > 0 && <DataRow label="Left squad">{roster.departed.join(", ")}</DataRow>}
-            </dl>
-            <dl className="space-y-0.5">
-                <Label>Map offsets</Label>
-                {offsets.length === 0 && <div className="text-muted">–</div>}
-                {offsets.map(([map, offset]) => (
-                    <DataRow key={map} label={map}>
-                        <span className={offset > 0 ? "text-up" : offset < 0 ? "text-down" : "text-muted"}>{signed(offset)}</span>
+                <dl className="space-y-1">
+                    <DataRow label="Maps rated">{roster.maps}</DataRow>
+                    <DataRow label="Last series">{roster.lastMatch}</DataRow>
+                    <DataRow label="SOS rank (90d)">
+                        {roster.sos ? `#${roster.sos.rank} (avg opp Elo ${roster.sos.elo}, ${roster.sos.series} series)` : "–"}
                     </DataRow>
-                ))}
-            </dl>
-        </Inset>
+                    <DataRow label="Region">{roster.region ?? "–"}</DataRow>
+                    <DataRow label="VRS roster">
+                        {roster.vrs ? `#${roster.vrs.rank} ${roster.vrs.teamName} (${Math.round(roster.vrs.points)})` : "Unranked"}
+                    </DataRow>
+                    {roster.departed.length > 0 && <DataRow label="Left squad">{roster.departed.join(", ")}</DataRow>}
+                </dl>
+            </div>
+            <div className="space-y-1.5 pt-4 md:pt-0 md:pl-6">
+                <Label>Map offsets</Label>
+                {offsets.length === 0 ? (
+                    <div className="text-muted">–</div>
+                ) : (
+                    <dl className="space-y-1">
+                        {offsets.map(([map, offset]) => (
+                            <DataRow key={map} label={map}>
+                                <span className={offset > 0 ? "text-up" : offset < 0 ? "text-down" : "text-muted"}>{signed(offset)}</span>
+                            </DataRow>
+                        ))}
+                    </dl>
+                )}
+            </div>
+        </div>
     );
 };
 
@@ -198,11 +252,8 @@ const EventOddsSection = ({ team, events }: { team: string; events: EventOdds[] 
     );
 };
 
-/** VRS names often differ from Liquipedia's, so rosters match by player key first and by name only as a fallback. */
 const InviteSection = ({ team, rosterKeys, invites }: { team: string; rosterKeys: Set<string>; invites: InviteOdds[] }) => {
-    const rows = invites.flatMap((inv) =>
-        inv.rosters.filter((r) => rosterKeys.has(r.rosterKey) || r.teamName === team).map((r) => ({ invite: inv, roster: r }))
-    );
+    const rows = invites.flatMap((inv) => inviteRostersFor(inv, team, rosterKeys).map((r) => ({ invite: inv, roster: r })));
     if (rows.length === 0) return null;
     const fmt = (n: number) => (n >= 999 ? "unranked" : String(n));
     return (
@@ -336,12 +387,14 @@ const PlayersSection = ({ players }: { players: WarPlayer[] }) => {
 export const TeamPage = () => {
     const { team: param = "" } = useParams();
     const team = teamFromParam(param);
+    const [queryParams, setQueryParams] = useQueryParams();
 
     const elo = useQuery(eloRankingsQuery);
     const games = useQuery(eloGamesQuery(team));
     const duels = useQuery(teamDuelsQuery);
     const stats = useQuery(teamStatsQuery);
     const tactics = useQuery(tacticsQuery);
+    const sideEvents = useQuery(teamSideEventsQuery);
     const war = useQuery(playerWarQuery);
     const eventIndex = useQuery({
         queryKey: ["sim", "events"],
@@ -356,8 +409,6 @@ export const TeamPage = () => {
         queryFn: () => fetchSimJson<SeasonIndex>("season/index.json"),
     });
     const hasSchedule = !!seasonIndex.data?.schedules?.some((s) => s.team === team);
-    const planIndex = useQuery(planIndexQuery);
-    const hasPlan = !!planIndex.data?.teams.some((t) => t.team === team);
     const events = useQueries({
         queries: (eventIndex.data ?? []).map((e) => ({
             queryKey: ["sim", "event", e.slug],
@@ -388,6 +439,7 @@ export const TeamPage = () => {
     const roundRows = useMemo(() => (stats.data?.teams ?? []).filter((t) => t.lp_team === team), [stats.data, team]);
     const tacticsRows = useMemo(() => (tactics.data?.teams ?? []).filter((t) => t.lp_team === team), [tactics.data, team]);
     const players = useMemo(() => (war.data?.players ?? []).filter((p) => p.lpTeam === team), [war.data, team]);
+    const sideEventRows = useMemo(() => (sideEvents.data?.events ?? []).filter((e) => e.team === team), [sideEvents.data, team]);
     const eventData = events.flatMap((q) => (q.data ? [q.data] : []));
     const inviteData = invites.flatMap((q) => (q.data ? [q.data] : []));
 
@@ -408,106 +460,145 @@ export const TeamPage = () => {
     }
 
     const top = rosters[0];
+    const hasGames = !!games.data?.games.length;
+    const tabs = TEAM_TABS.filter(
+        (t) =>
+            (t.value !== "overview" || rosters.length > 0) &&
+            (t.value !== "matches" || hasGames) &&
+            (t.value !== "players" || players.length > 0)
+    );
+    const requestedTab = queryParams.get("tab");
+    const activeTab: TeamTab = tabs.find((t) => t.value === requestedTab)?.value ?? tabs[0]?.value ?? "stats";
+    const seasonSimPath = `/vrs-sim?view=teams&team=${encodeURIComponent(team.replace(/ /g, "_"))}`;
 
     return (
         <div className="space-y-10">
-            <PageHeader
-                eyebrow={
-                    <Link to="/rankings" className="hover:text-accent">
-                        Rankings
+            <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                    <Link to="/rankings" className={buttonClasses({ variant: "ghost", size: "sm", className: "-ml-3" })}>
+                        ← Back to Rankings
                     </Link>
-                }
-                title={
-                    <span className="inline-flex items-center gap-3">
-                        <TeamLogo team={team} size={32} />
-                        {team}
-                    </span>
-                }
-                subtitle={
-                    <>
-                        {top?.region ?? "Region unknown"}
-                        {top && ` / Elo #${top.rank} (${Math.round(top.rating)})`}
-                        {top?.vrs && ` / VRS #${top.vrs.rank} (${Math.round(top.vrs.points)} pts)`} /{" "}
-                        <a href={liquipediaUrl(team)} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
-                            Liquipedia
-                        </a>
-                        {(hasSchedule || hasPlan) && (
-                            <>
-                                {" / "}
-                                <Link to={`/vrs-sim?view=teams&team=${encodeURIComponent(team.replace(/ /g, "_"))}`} className="text-accent hover:underline">
-                                    Season schedules
-                                </Link>
-                            </>
-                        )}
-                    </>
-                }
-            />
-
-            {rosters.length > 0 && (
-                <Section
-                    title={rosters.length > 1 ? "Elo rosters" : "Elo roster"}
-                    subtitle="Rosters with 15+ rated maps and a series in the last 90 days. Map offsets are rating points added on each map."
-                >
-                    <div className="space-y-3">
-                        {rosters.map((r) => (
-                            <RosterCard key={r.rank} roster={r} />
-                        ))}
-                    </div>
-                    <LiquipediaCredit what="Match, roster, map and team logo data" />
-                </Section>
-            )}
-
-            {standings && vrsRosters.length > 0 && (
-                <Section
-                    title="Valve Regional Standings"
-                    actions={
-                        <Link to="/vrs" className="text-xs font-mono text-accent hover:underline">
-                            {standings.asOf ? `Live as of ${standings.asOf}` : `Snapshot ${standings.snapshotDate}`}
-                        </Link>
-                    }
-                >
-                    <div className="space-y-3">
-                        {vrsRosters.map((v) => (
-                            <VrsRosterDetails key={v.rosterKey} roster={v} />
-                        ))}
-                    </div>
-                    <LiquipediaCredit what="Standings and roster data" />
-                </Section>
-            )}
-
-            {games.data && games.data.games.length > 0 && <GameLogSection log={games.data} />}
-
-            <EventOddsSection team={team} events={eventData} />
-            <InviteSection team={team} rosterKeys={rosterKeys} invites={inviteData} />
-
-            {hasStints && (
-                <Section
-                    title="Team stats by IGL stint (90% series-bootstrap intervals)"
-                    subtitle={
-                        <>
-                            Duels per 100 duels, rounds per 100 rounds, post-plant per 100 post-plant rounds. Definitions and every team on{" "}
-                            <Link to="/rankings?view=duels" className="text-accent hover:underline">
-                                Rankings
+                    <div className="flex items-center gap-2">
+                        {hasSchedule && (
+                            <Link to={seasonSimPath} className={buttonClasses({ size: "sm" })}>
+                                Season route
                             </Link>
-                            .
-                        </>
-                    }
-                >
-                    {duels.data && <StintSection title="Duels" rows={duelRows} columns={duelColumns(duels.data)} count={duelCount} />}
-                    {stats.data && <StintSection title="Rounds" rows={roundRows} columns={roundColumns(stats.data)} count={roundCount} />}
-                    {tactics.data && <StintSection title="Tactics" rows={tacticsRows} columns={tacticsColumns(tactics.data)} />}
-                    <div className="space-y-1">
-                        <LiquipediaCredit what="Team pages, rosters and IGLs" />
-                        <div className="text-xs text-muted">Match demos from HLTV.org, parsed with awpy.</div>
+                        )}
+                        <a href={liquipediaUrl(team)} target="_blank" rel="noopener noreferrer" className={buttonClasses({ size: "sm" })}>
+                            Liquipedia ↗
+                        </a>
                     </div>
-                </Section>
+                </div>
+                <PageHeader
+                    title={
+                        <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-2xl">
+                            <TeamLogo team={team} size={32} />
+                            <span>{team}</span>
+                            <FavoriteStar team={team} />
+                        </span>
+                    }
+                    actions={
+                        top && (
+                            <div className="flex flex-wrap items-baseline gap-x-6 gap-y-3 sm:gap-8 sm:text-right max-w-full">
+                                <StatTile label="Elo" value={Math.round(top.rating)} caption={`#${top.rank} overall`} />
+                                {top.vrs && <StatTile label="VRS" value={`#${top.vrs.rank}`} caption={`${Math.round(top.vrs.points)} pts`} />}
+                            </div>
+                        )
+                    }
+                />
+            </div>
+
+            <Toolbar>
+                <Segmented
+                    aria-label="Team view"
+                    options={tabs}
+                    value={activeTab}
+                    onChange={(tab) => setQueryParams({ tab: tab === "overview" ? null : tab })}
+                />
+            </Toolbar>
+
+            {activeTab === "overview" && (
+                <>
+                    {rosters.length > 0 && (
+                        <Section
+                            title={rosters.length > 1 ? "Elo rosters" : "Elo roster"}
+                            subtitle="Rosters with 15+ rated maps and a series in the last 90 days. Map offsets are rating points added on each map."
+                        >
+                            <div className="divide-y divide-line">
+                                {rosters.map((r) => (
+                                    <div key={r.rank} className="py-5 first:pt-0 last:pb-0">
+                                        <RosterCard roster={r} />
+                                    </div>
+                                ))}
+                            </div>
+                            <LiquipediaCredit what="Match, roster, map and team logo data" />
+                        </Section>
+                    )}
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 [&>*:only-child]:lg:col-span-2">
+                        {games.data && <RatingHistory log={games.data} />}
+                        {sideEventRows.length > 1 && <SideEventsChart events={sideEventRows} />}
+                    </div>
+
+                    {standings && vrsRosters.length > 0 && (
+                        <Section
+                            title="Valve Regional Standings"
+                            actions={
+                                <Link to="/vrs" className="text-xs font-mono text-accent hover:underline">
+                                    {standings.asOf ? `Live as of ${standings.asOf}` : `Snapshot ${standings.snapshotDate}`}
+                                </Link>
+                            }
+                        >
+                            <div className="divide-y divide-line">
+                                {vrsRosters.map((v) => (
+                                    <div key={v.rosterKey} className="py-5 first:pt-0 last:pb-0">
+                                        <VrsRosterDetails roster={v} />
+                                    </div>
+                                ))}
+                            </div>
+                            <LiquipediaCredit what="Standings and roster data" />
+                        </Section>
+                    )}
+
+                    <EventOddsSection team={team} events={eventData} />
+                    <InviteSection team={team} rosterKeys={rosterKeys} invites={inviteData} />
+                </>
             )}
 
-            <Suspense fallback={null}>
-                <TeamProtocols team={team} />
-            </Suspense>
+            {activeTab === "matches" && games.data && <GameLogSection log={games.data} />}
 
-            <PlayersSection players={players} />
+            {activeTab === "stats" && (
+                <>
+                    {hasStints && (
+                        <Section
+                            title="Team stats by IGL stint (90% series-bootstrap intervals)"
+                            subtitle={
+                                <>
+                                    Duels per 100 duels, rounds per 100 rounds, post-plant per 100 post-plant rounds. Definitions and every team on{" "}
+                                    <Link to="/rankings?view=duels" className="text-accent hover:underline">
+                                        Rankings
+                                    </Link>
+                                    .
+                                </>
+                            }
+                        >
+                            {duels.data && <StintSection title="Duels" rows={duelRows} columns={duelColumns(duels.data)} count={duelCount} />}
+                            {stats.data && <StintSection title="Rounds" rows={roundRows} columns={roundColumns(stats.data)} count={roundCount} />}
+                            {tactics.data && <StintSection title="Tactics" rows={tacticsRows} columns={tacticsColumns(tactics.data)} />}
+                            <div className="space-y-1">
+                                <LiquipediaCredit what="Team pages, rosters and IGLs" />
+                                <div className="text-xs text-muted">Match demos from HLTV.org, parsed with awpy.</div>
+                            </div>
+                        </Section>
+                    )}
+
+                    <Suspense fallback={null}>
+                        <TeamProtocols team={team} />
+                    </Suspense>
+                </>
+            )}
+
+            {activeTab === "players" && <PlayersSection players={players} />}
         </div>
     );
 };

@@ -5,7 +5,7 @@ import { BAND_LABELS, BANDS, bandOf, fitFieldModel } from "./lib/sim/fieldModel.
 import { CATEGORIES, HISTORY_FROM, loadHistory, readHistoryRows } from "./lib/sim/history.ts";
 import { AFFINITY_FEATURES, AffinityIndex, affinityLogLikelihood, affinitySamples, fitAffinity, nickCountries, type AffinityFeature } from "./lib/sim/affinity.ts";
 import { DEFAULT_TREND, RATE_DAYS, unannouncedCell, unannouncedEvents } from "./lib/sim/unannounced.ts";
-import { locationOf, parseVrsLabel, qualifierTargets, rankedRules, roleOf } from "./lib/sim/catalog.ts";
+import { clubPartOf, locationOf, parseVrsLabel, qualifierTargets, rankedRules, roleOf } from "./lib/sim/catalog.ts";
 import { qualifierLinks, type LinkEnd } from "./lib/sim/qualifierLinks.ts";
 import { readJson } from "./lib/sim/inputs.ts";
 import { backtestProjections } from "./lib/sim/series.ts";
@@ -13,7 +13,8 @@ import { addDays } from "./lib/liquipedia/rawStore.ts";
 import { liveEngine } from "./lib/elo/adjustments.ts";
 import { loadFeed } from "./lib/elo/history.ts";
 import { DEFAULT_PARAMS } from "./lib/elo/params.ts";
-import { acceptanceLogLikelihood, CHOICE_FEATURES, choiceLogLikelihood, EloTimeline, fitAcceptance, fitChoice, HABIT_ONLY, valueSamples } from "./lib/sim/value.ts";
+import { acceptanceLogLikelihood, ALL_FEATURES, CHOICE_FEATURES, CHOICE_USE, choiceLogLikelihood, EloTimeline, fitAcceptance, fitChoice, fitTripWeight, HABIT_ONLY, PICK_GAIN, pickSamples, valueSamples } from "./lib/sim/value.ts";
+import { BaseIndex } from "./lib/sim/travel.ts";
 
 /** Leave-future-out gate for the season simulation's field and activity models; see `docs/vrs-simulator.md`, "Field and activity models". */
 
@@ -287,7 +288,8 @@ console.log(`  Coefficients on the last year: ${AFFINITY_FEATURES.map((f, i) => 
 
 const feed = loadFeed();
 const timeline = new EloTimeline(liveEngine(DEFAULT_PARAMS, feed.players).run(feed.matches), (link) => feed.players[link]?.nick ?? link);
-const valueAll = valueSamples(editions, lists, affinityIndex, nickCountries(editions), timeline, { from: addDays(TEST_FROM, -365), to: addDays(lastDay, 1) });
+const countries = nickCountries(editions);
+const valueAll = valueSamples(editions, lists, affinityIndex, countries, timeline, { from: addDays(TEST_FROM, -365), to: addDays(lastDay, 1) }, new BaseIndex(editions, countries));
 const VALUE_GAIN = 0.01;
 const valueMonths: Array<{ month: string; choice: [number, number]; offer: [number, number]; n: [number, number] }> = [];
 for (const month of months) {
@@ -317,6 +319,123 @@ console.log(`  Coefficients on the last year: choice ${choiceBeta.map((b) => b.t
 const choicePass = improved("choice", 0) * 3 >= tested(0) * 2;
 const offerPass = improved("offer", 1) * 3 >= tested(1) * 2;
 console.log(`  Ships where it passes (strength adds ≥ ${VALUE_GAIN} in 2 of every 3 months): choices ${choicePass ? "yes" : "no"}, offers ${offerPass ? "yes" : "no"}.`);
+
+// --- Travel: does trip cost from the inferred base explain free choices beyond habit? Same months and gate as strength
+
+const travelSets: Array<[string, number[]]> = [
+    ["habit (shipped)", CHOICE_USE],
+    ["+ trip cost", [...CHOICE_USE, 6]],
+    ["+ cost × experience", [...CHOICE_USE, 6, 7]],
+];
+const travelMonths = months.flatMap((month) => {
+    const from = `${month}-01`;
+    const test = valueAll.choices.filter((s) => s.date.startsWith(month));
+    if (test.length === 0) return [];
+    const train = valueAll.choices.filter((s) => s.date >= addDays(from, -365) && s.date < from);
+    return [{ n: test.length, ll: travelSets.map(([, use]) => choiceLogLikelihood(fitChoice(train, use), test)) }];
+});
+const travelN = travelMonths.reduce((s, m) => s + m.n, 0);
+const travelBeta = fitChoice(
+    valueAll.choices.filter((s) => s.date >= addDays(lastDay, -365)),
+    travelSets.at(-1)![1]
+);
+console.log(`\nTrip cost from the inferred base, held out by month (${travelN} free choices), mean log-likelihood and months up ≥ ${VALUE_GAIN} over habit:`);
+travelSets.forEach(([name], i) => {
+    const ll = travelMonths.reduce((s, m) => s + m.ll[i] * m.n, 0) / Math.max(1, travelN);
+    const up = travelMonths.filter((m) => m.ll[i] - m.ll[0] >= VALUE_GAIN).length;
+    console.log(`  ${name.padEnd(22)} ${ll.toFixed(4)}${i ? `; up in ${up} of ${travelMonths.length} months` : ""}`);
+});
+console.log(`  Coefficients on the last year: ${CHOICE_FEATURES.map((f, i) => `${f} ${travelBeta[i].toFixed(2)}`).join(", ")}.`);
+
+// --- Travel, team side: which of several LANs around the same dates a team plays; weighs trips in the season simulator's Expected route
+
+const picks = pickSamples(editions, affinityIndex, new BaseIndex(editions, countries), { from: addDays(TEST_FROM, -365), to: addDays(lastDay, 1) });
+const trip = fitTripWeight(picks, addDays(lastDay, 1));
+console.log(`\nTrip cost in a team's pick among LANs around the same dates, held out by month (${trip.picks} picks), mean log-likelihood:`);
+console.log(`  habit and region ${trip.habit.toFixed(4)} → with trip cost ${trip.withTrip.toFixed(4)}; up ≥ ${PICK_GAIN} in ${trip.up} of ${trip.months} months; ${trip.fitted.toFixed(2)} log-odds per $10k.`);
+console.log(`  Expected route weighs trips below tier 1: ${trip.weight ? "yes" : "no"}.`);
+
+// --- Tier 1 VRS invites: do organizer loyalty, money or the trip explain who accepts, beyond the shipped model? Reported, not gated
+
+const LOYALTY_DAYS = 500;
+const TIER1_ACCEPTANCE = 0.7;
+const MIN_TIER1_TRAIN = 30;
+const clubByPage = new Map<string, number>();
+const paidByPage = new Map<string, Array<number | null>>();
+for (const r of readHistoryRows().placementRows) {
+    if (r.pagename !== r.parent || !(Number(r.prizemoney) > 0)) continue;
+    const page = String(r.pagename);
+    paidByPage.set(page, [...(paidByPage.get(page) ?? []), clubPartOf(r)]);
+}
+for (const [page, parts] of paidByPage) {
+    const known = parts.filter((x) => x !== null);
+    if (known.length === parts.length) clubByPage.set(page, known.reduce((a, b) => a + b, 0) / known.length);
+}
+// A page Liquipedia renamed is in the history under both names.
+const uniqueEditions = [
+    ...new Map(editions.map((e) => [e.tier === 1 ? [e.startDate, e.endDate, e.organizer, e.prizePool, e.role].join("|") : e.page, e])).values(),
+];
+const tier1Lans = uniqueEditions.filter((e) => e.tier === 1 && e.kind === "lan" && e.role === "main");
+const tier1ByPage = new Map(tier1Lans.map((e) => [e.page, e]));
+const sameLineup = (a: string[], b: Set<string>) => a.filter((nick) => b.has(nick.toLowerCase())).length >= 3;
+/** Whether the lineup played a past tier 1 LAN; null when it neither played nor ranked with the better 60% of the field. */
+const tookPart = (e: (typeof editions)[number], nicks: Set<string>): boolean | null => {
+    if (e.attendees.some((a) => sameLineup((a.players ?? []).map((p) => p.nick), nicks))) return true;
+    const ranks = e.attendees.flatMap((a) => a.globalRank ?? []).sort((a, b) => a - b);
+    const cutoff = ranks[Math.floor((ranks.length - 1) * 0.6)] ?? 0;
+    const rank = listByDate.get(e.listDate ?? "")?.find((r) => sameLineup(r.players, nicks))?.globalRank ?? Infinity;
+    return rank <= cutoff ? false : null;
+};
+const smoothedRate = (took: boolean[], weight: number, prior: number) => (took.filter(Boolean).length + weight * prior) / (took.length + weight);
+/** How much more often the lineup played this organizer's tier 1 LANs than tier 1 LANs in general, in fifths. */
+const loyaltyTo = (e: (typeof editions)[number], players: string[]): number => {
+    const nicks = new Set(players.map((p) => p.toLowerCase()));
+    const past = tier1Lans
+        .filter((x) => x.startDate < e.startDate && x.startDate >= addDays(e.startDate, -LOYALTY_DAYS))
+        .flatMap((x) => {
+            const took = tookPart(x, nicks);
+            return took === null ? [] : [{ organizer: x.organizer, took }];
+        });
+    const overall = smoothedRate(past.map((x) => x.took), 4, TIER1_ACCEPTANCE);
+    return 5 * (smoothedRate(past.filter((x) => x.organizer === e.organizer).map((x) => x.took), 2, overall) - overall);
+};
+const tier1Offers = valueSamples(
+    uniqueEditions,
+    lists,
+    new AffinityIndex(uniqueEditions),
+    countries,
+    timeline,
+    { from: addDays(TEST_FROM, -365), to: addDays(lastDay, 1) },
+    new BaseIndex(uniqueEditions, countries)
+).offers.map((s) => ({ ...s, event: tier1ByPage.get(s.page!) }));
+type Tier1Offer = (typeof tier1Offers)[number];
+const tier1Tests: Array<[string, (s: Tier1Offer, e: (typeof editions)[number]) => number]> = [
+    ["today's model", () => 0],
+    ["+ organizer loyalty", (s, e) => loyaltyTo(e, s.players!)],
+    ["+ club share / team", (_, e) => (clubByPage.has(e.page) ? clubByPage.get(e.page)! / 1e5 - 0.45 : 0)],
+    ["+ prize pool / team", (_, e) => e.prizePool / e.teams / 1e5 - 0.75],
+    ["+ trip cost", (s) => s.row[6] - 1],
+];
+const TESTED = CHOICE_FEATURES.indexOf("travel");
+const tier1Results = tier1Tests.map(([name, valueOf]) => {
+    const samples = tier1Offers.map((s) => ({ ...s, row: s.row.map((x, i) => (i === TESTED ? (s.event ? valueOf(s, s.event) : 0) : x)) }));
+    const use = [...ALL_FEATURES, TESTED];
+    const byMonth = months.flatMap((month) => {
+        const from = `${month}-01`;
+        const train = samples.filter((s) => s.date >= addDays(from, -365) && s.date < from);
+        const test = samples.filter((s) => s.event && s.date.startsWith(month));
+        if (test.length === 0 || train.filter((s) => s.event).length < MIN_TIER1_TRAIN) return [];
+        return [{ n: test.length, ll: acceptanceLogLikelihood(fitAcceptance(train, use), test) }];
+    });
+    const n = byMonth.reduce((s, m) => s + m.n, 0);
+    const fitted = fitAcceptance(samples.filter((s) => s.date >= addDays(lastDay, -365)), use).beta[TESTED];
+    return { name, byMonth, n, ll: byMonth.reduce((s, m) => s + m.ll * m.n, 0) / Math.max(1, n), fitted };
+});
+console.log(`\nTier 1 VRS invites accepted, held out by month (${tier1Results[0].n} invites), mean log-likelihood and months up ≥ ${VALUE_GAIN} over today's model:`);
+tier1Results.forEach(({ name, byMonth, ll, fitted }, i) => {
+    const up = byMonth.filter((m, j) => m.ll - tier1Results[0].byMonth[j].ll >= VALUE_GAIN).length;
+    console.log(`  ${name.padEnd(22)} ${ll.toFixed(4)}${i ? `; up in ${up} of ${byMonth.length} months; coefficient ${fitted.toFixed(2)}` : ""}`);
+});
 
 // --- Qualifier links: do the rules find who filled past qualifier slots? Reported, not gated
 

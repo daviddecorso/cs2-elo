@@ -150,7 +150,7 @@ Results on 2026-11-17 data (seeds 1 and 7 gave the same numbers apart from regre
 - `kind`: `lan` when the row's `type` contains "Offline" (so "Online/Offline" leagues with a LAN final count as LANs), else `online`.
 - `role`: `qualifier` when `liquipediatiertype` is "Qualifier" or `publishertier` ends in "Qualifier", else `main`.
 - `ranked`: Valve's rule below.
-- `qualifies` (`qualifierTargets`): for a qualifier, the event whose participant rows name it in `qualifierpage`, with that many slots; else the nearest ancestor page with a tournament row, with 1 slot.
+- `qualifies` (`qualifierTargets`): for a qualifier, the event whose participant rows name it in `qualifierpage`, with that many slots; else the nearest ancestor page with a tournament row, with as many slots as the qualifier's own Liquipedia bracket sends on, or 1 without a bracket.
 - `series`: the row's `seriespage`.
 - `projection`: set on a [projected edition](#projected-editions), with its basis and the chance a run plays it.
 
@@ -199,7 +199,9 @@ A row with no team count (-1) takes the median of its series' finished editions 
 
 The split (`fitPrizeSplits`) averages each finished offline event's per-position share of its total in `placements.json`. It uses events of the same tier and field size, then any tier of that size, then a 1/position fallback. On 2026-11-17 data, tier 1 with 16 teams (10 events) pays 1st 31%, 2nd 16%, 3rd 11%, 4th 8.6%, 5–6 5.8%, 7–8 4.4%, 9–12 2.2% and 13–16 1.1% each. A zero prize pool simulates with zero prizes.
 
-**Location.** `location.country` is the row's `country1`. Its region comes from Valve's `getCountryRegion` (`region.js`): EU and MENA are Europe, NA and SA are Americas, and the rest are Asia. An online event without a country takes its region from its page or name (`regionFromName`: "Europe", "South_America", "Asia-Pacific", "Nordics"…). Africa, an unknown code and a missing country give `region: null`, which the optimizer treats as cross-region.
+**Location.** `location.country` is the row's `country1`. Its region comes from Valve's `getCountryRegion` (`region.js`): EU and MENA are Europe, NA and SA are Americas, and the rest are Asia. An event without a country takes its region from `locations.region1` (`REGION1`: Europe, CIS, MENA, Turkey… → Europe; North/South America, Brazil → Americas; Asia-Pacific, Oceania, China… → Asia), then from its page or name (`regionFromName`: "Europe", "South_America", "Asia-Pacific", "Nordics"…). About 600 rows have a region1 and no country, among them the CyberClash qualifiers. Central Asia, Africa, World, an unknown code and a missing country give `region: null`, which the optimizer treats as cross-region. Central Asia stays null because Valve splits it between Europe and Asia by country. The region1 fallback moved the field backtest: field log loss 1.423 → 1.365, qualifier fields 1.338 → 1.212, activity deviance 406 → 385.
+
+**Team count** (`listedTeamCount`). Liquipedia's `participantsnumber` counts TBD prize rows on top of participant rows. When the prize table's last place equals the participant rows (named plus unplaced TBD), that count wins. CyberClash Season 3 on 2026-11-23 lists 8 for 4 participants and 4 TBD prize rows, so it now simulates with 4.
 
 **Fetch.** `fetchUpcoming` builds its own parent list with `catalogParents` under `scope: "all"`: configured pages first, then catalog LANs by start date, then online events and qualifiers, capped at 100 pages. On 2026-11-18 data that's 78 pages instead of 29 LAN-only, so two batches of 50: one more `/match` request and one or two more `/placement` pages a night.
 
@@ -323,7 +325,7 @@ Every trend overshoots, most of all on qualifiers, which come in bursts. With Oc
 
 ## Rival affinity
 
-Within a rank band and region, the draw used to pick teams at random. Real teams return to series they've played, favor organizers they know, and play at home; travel distance beyond Valve's region and visas also matter but aren't modeled. `affinity.ts` adds the first three (planner phase 3b).
+Within a rank band and region, the draw used to pick teams at random. Real teams return to series they've played, favor organizers they know, and play at home. `affinity.ts` adds those three (planner phase 3b). Trip cost was tested as a choice feature and didn't ship (below); visas aren't modeled.
 
 **Features** (`AffinityIndex.pattern`), each 0 or 1, from attendance in the 400 days before the event:
 - **repeat:** 3 or more of the lineup's players attended an edition of the series (`seriesKey`);
@@ -369,6 +371,40 @@ Habit says who usually goes; value says who should. `value.ts` tests a team's st
 
 **Habit volume, rejected.** A seventh feature, log(1 + the lineup's places in events of the same category over the prior year), added nothing to free choices (−2.6837 → −2.6842, 0 of 11 months up) or offers (−0.4599 → −0.4594). Within a cell, chosen teams averaged 1.67 on it against 1.60 for every candidate: among free teams of a band, past volume doesn't say who goes ([who attends](#who-attends)).
 
+**Trip cost, rejected for the draw.** Two more features (`TRAVEL_FEATURES`, fit and reported by `backtest-fields` only): *travel*, the [trip cost](#travel-cost) from the team's inferred base in units of $10k (0 online, unknown country 0), and *travelHabit*, travel × the lineup's long-trip experience. Free choices: habit −2.5745, + travel −2.5712 (up in 3 of 12 months), + both −2.5720. Fit on the last year: travel −1.36 per $10k, travelHabit +0.23. The sign is right, but it misses the two-in-three-months bar, so field draws don't use it.
+
+**Trip cost, used for the Expected route** (2026-12-21, `pickSamples` and `fitTripWeight` in `value.ts`, printed by `backtest-fields`). The draw asks which team an event gets. This asks the team's side: a top-150 team attended a LAN through something other than a VRS invite, so which of the LANs starting within 10 days, that also took teams of its band outside VRS invites, did it pick? The fit has affinity's three terms, whether the event is in the team's own region, and the trip per $10k. Without the region term the trip weight inflates, because it stands in for "teams play at home".
+
+Tier 1 LANs are left out of the fit, and the route ignores what a trip to one costs. Most tier 1 places are VRS invites, so only 15 of 893 picks were between tier 1 events, and invited teams don't accept less often when the trip is dearer (below). The first version used the weight at every tier.
+
+| Held out by month, 2026 | Without trip | With | Months up ≥ 0.01 | |
+| --- | --- | --- | --- | --- |
+| Which of several LANs below tier 1 a team picks (759) | −1.1458 | −1.1172 | 9 of 11 | passes |
+| The same with tier 1 | −1.2470 | −1.2150 | 8 of 11 | passes |
+| VRS offers accepted (12,726) | −0.4403 | −0.4431 | 0 of 11 | fails |
+| Free LAN places, by event (1,127) | −1.8273 | −1.8143 | 7 of 11 | just misses |
+| All free places (3,063) | −2.5723 | −2.5688 | 3 of 11 | fails |
+
+- **Weight:** −1.47 log-odds per $10k, so a trip $10k dearer has about a quarter of the odds of the same event nearby.
+- **Gate:** checked again on every `simulate-season`. When it fails, `tripWeight` is 0 and the Expected route goes back to attendance odds alone. It also passed as of 2026-06-01 (4 of 4), 09-01 (7 of 7) and 12-01 (8 of 10). Today's 9 of 11 is one month more than it needs.
+- **Rivals' fields don't use it**, since every field test missed the bar. For free LAN places, cost relative to the event's other candidates did no better (−1.8232, 5 of 11; both terms −1.8173, 7 of 11).
+- **Prize money, rejected:** added to the team's pick (all tiers) it scored −1.2510, up in 0 of 11 months.
+- **Limits:** the alternatives are LANs that took a team like it, not ones known to have invited it. Whether the organizer paid isn't known.
+
+**Organizer loyalty and money at tier 1, rejected** (2026-12-21, reported by `backtest-fields`). Do partner ties (ESL against PGL), the club's share or the prize pool explain who accepts a tier 1 VRS invite? Each was added to the shipped acceptance model, fitted on all offers and scored on 380 tier 1 invites over 8 months:
+
+| Added | Log-likelihood | Months up ≥ 0.01 | Coefficient |
+| --- | --- | --- | --- |
+| Nothing | −0.6715 | | |
+| Organizer loyalty | −0.6730 | 1 of 8 | +0.27 |
+| Club share per team, $100k | −0.6658 | 3 of 8 | −2.87 |
+| Prize pool per team, $100k | −0.6805 | 3 of 8 | −1.78 |
+| Trip cost, $10k | −0.7396 | 3 of 8 | +0.75 |
+
+- **Loyalty** is how much more often the lineup played that organizer's tier 1 LANs than tier 1 LANs in general over 500 days, smoothed. Comparing only teams invited to the same event, a one-off check had it at −0.7350 → −0.7244, up in 7 of 10 months. It adds nothing here because *repeat* and *organizer* already cover most of it.
+- **Money has the wrong sign:** teams accept less often where more is paid. Likely an artifact: small invite-only events pay the most per team and also pass over the most teams, while Majors list no club share and nearly everyone goes.
+- **Limits:** one year of data, "declined" is inferred from rank, and partner deals aren't in it.
+
 Strength ships where it adds at least 0.01 in two of every three months: **offers yes, free choices no.** With each attendee counted in its own field, free choices first showed +0.025 in 8 of 11 months; that was the artifact above. Fit on the last year, offers: strength −0.50, strength² −0.27, unrated −2.24, repeat +0.91, home +1.30. A team declines an invite more often the further it stands above the field, about −0.5 log-odds per 100 Elo: that's the rational part of who shows up. Which events a team *chooses* is habit as far as the data can tell.
 
 ## Qualifier links
@@ -380,6 +416,8 @@ Planner phase 4. A main event's qualifier slots used to be drawn from the qualif
 1. **`page`.** The target's participant rows give each slot label a `qualifierpage`. The source can be a main event: the "ECL S52 Europe" slot at ESL Pro League S25 is filled by ESL Challenger League S52 Europe.
 2. **`ancestor`.** A qualifier whose `qualifies` target is the event, matched to a label no row claims. The match goes by the label's region (`qualifierList`), else to the only label left.
 3. **`implicit`.** Otherwise the source gets a slot of its own, keyed by its page, with `qualifies.slots` places. That covers PGL Łódź's Qualifier ← Open/1 and Open/2, which has no participant rows.
+
+The bracket's slot count (2026-12-21) changed one link: Stake Ranked Episode 7's closed qualifier sends 2 teams, not 1. Its two open qualifiers have no bracket yet, so they still send 1 each although the event's labels say 2. The other two places are drawn, which understates the odds of coming through the opens.
 
 The labels are those of the event's own invite rule, else its learned slot mix, less slots already announced. On 2026-11-18 data there are 38 links:
 - PGL Cluj-Napoca and Łódź (via a closed qualifier fed by two opens);
@@ -403,15 +441,14 @@ Many links are between projected editions: a projected feeder of a projected eve
 - **`reach(target)`** adds the run's linked fills, so a team can't take a linked slot through `reach`.
 - **`RunResult.qualifiedFrom`** records who each feeder sent.
 
-**Qualifying odds** (`qualifyPaths`, `tryQualify` in `optimizer.ts`).
+**Qualifying odds** (`qualifyPaths` in `optimizer.ts`, `qualifyWalk.ts`, shared with the focal planner).
 - **Which events.** For each optimizer team, the not-yet-started simulated LANs, not announced for it, that a linked feeder in its region (or with none) qualifies for.
-- **Each run.** When the event played without the team, the team enters the first feeder it can, in date order:
+- **Each run.** When the event played without the team, the team enters its feeders in date order until one sends it through:
   - **Played it:** its actual placement counts.
-  - **Has a slot in it** (`reach`): it's replayed with the team in it, on the run's `play|slug` streams.
+  - **Has a slot in it** (`reach`): it's replayed with the team in it, on the run's `play|slug` streams. A place drawn in a qualifier slot doesn't count when the feeder has feeders of its own, since the team would have to come through them.
   - **Neither:** the team climbs one level to that feeder's own feeders. If it qualifies there, it replays the feeder in place of the team that feeder really sent.
-- **Qualifying** means finishing within the link's slot count.
-- **Output.** `requiresQualifying` entries gain `via` and `qualified`, and their `reach` is the share of runs the team could enter. Paths entered in under 10% of runs, and events that are already candidates, are left out.
-- **What isn't counted.** The odds aren't in the nightly optimizer's schedule points. The [focal planner](#focal-planner) builds qualify options on the same replays.
+- **Qualifying** means finishing within the link's slot count, when the event took a team from that feeder. Teams that share a finish ("1–2") are ordered by their place in the field, as the run itself does. Without a place to take, the run counts as a failure, so odds are slightly lower than before 2026-12-21, when it counted as a success.
+- **Schedule options.** A path is a candidate in the [optimizer](#schedule-optimizer) (`viaQualifier`). `requiresQualifying` keeps what's left: events with no linked feeder, and paths past the two-per-team limit, with `via`, `qualified` and `reach` (share of runs the team could enter). Paths entered in under 10% of runs are left out.
 
 **History check** (`npm run backtest-fields`, reported). The rules are applied to ranked main events since 2025-06, with participant rows read as they stood before each event.
 
@@ -687,7 +724,7 @@ What the site shows, against real seasons ([rolling hindcast](#rolling-hindcast)
 - **Lineups.** Only teams whose lineup shares 3 players with today's top 80 get their current Liquipedia squad (`preferSquads`); the rest keep their last-played lineup, since a swapped lineup relinks. A current squad that fails `lineupKeepsLinks` at any checkpoint also keeps its last-played lineup, with a warning. On 2026-11-20 data that's FUT and Nuclear TigeRES.
 - **Field and activity models**, [above](#field-and-activity-models), fitted at setup.
 
-**Which events play.** A catalog event is simulated when the catalog marks it simulated and it starts before the target. A generic event already under way is not: its played matches are in matchdata, and a generic bracket can't pick up the real one's pairings. Entry stages must be either all drawn or all open, and every announced team needs a match history. Open entry stages are sized from their bracket seeds, or split the field evenly when unsized. `listMonth` is the latest VRS slot month, of the event's rule or its learned slot mix, that still has open slots.
+**Which events play.** A catalog event is simulated when the catalog marks it simulated and it starts before the target. A generic event already under way is simulated only when `liveFormat` can read what's left from its matches: either a recognized bracket format with its draw, or a drawn playoff bracket after every other match is played, with each eliminated team's recorded placement (`settled`). Otherwise (a group stage still running, say) it's skipped, since a generic bracket can't pick up the real pairings. The hindcast skips all of them. Entry stages must be either all drawn or all open, and every announced team needs a match history or all five players on its participant row (`addAnnouncedLineups`; the hindcast skips this). Open entry stages are sized from their bracket seeds, or split the field evenly when unsized. `listMonth` is the latest VRS slot month, of the event's rule or its learned slot mix, that still has open slots.
 
 **One run** (`runSeason`; run `r` uses `makeRng(runSeed(seed, r))` for its rating paths, and per-event streams for draws and play, so any run can be regenerated alone):
 
@@ -699,7 +736,7 @@ What the site shows, against real seasons ([rolling hindcast](#rolling-hindcast)
 
 `simulationDelta` applies Valve's ranked rule as `buildMatchdata` does (`isRankedMatch`): every match of an unranked event is `valveRanked: false`, and so is a Bo1 elimination match in a round of more than 8 matches, or in any round of a "Tier 2 Qualifier". A qualifier's prize rows carry `qualifiedEvents: [target]`, so Valve adds half the target's prize pool (capped at $1M) once the target is finished.
 
-Fields and runs use one name per team (`canonical`). Matchdata keys teams by `teamAliases` targets ("Vitality"), Liquipedia by pages ("Team Vitality"), and several pages can alias one id. The name kept is the alias page with the most recent Elo match, or a renamed team's current page. Without this, the same team could fill two slots.
+Fields and runs use one name per team (`canonical`). Matchdata keys teams by `teamAliases` targets ("Vitality"), Liquipedia by pages ("Team Vitality"), and several pages can alias one id. The name kept is the alias page with the most recent Elo match, or a renamed team's current page. Without this, the same team could fill two slots. Some aliases are keyed by a team template ("33 2025" → "BET-M"), so the template is mapped to its page ("33") both ways: the page resolves to the matchdata id, and the id is named after the page. Before this, 33 was named "33 2025", found no Elo lineage, and took the unrated fallback.
 
 **Attendance** (`attendance.ts`, `resolveField`):
 
@@ -728,6 +765,7 @@ Commitments start with every announced and drawn field. Events resolve in list o
 - `index.json`: target, checkpoints, run count, inexact reruns, volume baselines, unmatched top-80 rosters, and the calendar. Each event has dates, location, tier, prize pool and source, `assumed`, `simulated` or the reason it isn't, `shortRuns`, `fedBy` (the simulated events that fill its qualifier slots), and its field: the 24 likeliest teams for tier 1 events and 10 for the rest, with attendance share, usual source and win share.
 - `standings.json`: rosters in the global top 60 today or at p50 at any checkpoint. Each has today's points and ranks, and per checkpoint points, global rank and regional rank at p10 / p50 / p90 plus the share of runs it's ranked. Unranked runs count as 0 points and as no rank, which is null in a percentile.
 - The script refuses to write over 1 MB.
+- **Events tab** (`src/pages/SeasonCalendar.tsx`). Each row shows the dates, one meta line (kind, tier, region, prize pool), at most one status chip and the three likeliest winners from `field`. The chip is, in order of priority, `projected` with its chance, `not simulated` with the reason in its tooltip, or `estimated` for anything in `assumed`. Expanding a row shows `favouriteReason` (`src/sim/calendar.ts`), the listed field with each team's current Elo and route in, and `fedBy`. The reason only restates inputs: the favourite's win share, where it sits by Elo among teams attending in at least half of runs, and how unannounced places fill. It doesn't attribute the win share to any one cause.
 - **Budget:** at most 1 MB, and about 15 minutes for the nightly's 300 runs on 3 workers, inside the step's 30-minute timeout.
 
 **Assumptions**, also stated on the page:
@@ -809,6 +847,16 @@ Commitments start with every announced and drawn field. Events resolve in list o
   Cluj's run high: 8 teams for 2 places, and Elo below tier 1 is overconfident (see the planner's risks).
 - **Activity is unchanged from the run before:** days 60–90 at 1.16–1.44 for ranks 1–150.
 
+**With qualifiers as route options and trip cost (2026-12-21, as-of 2026-12-20, 300 runs, 4 workers): within budget.**
+
+- **Time:** 154 s of season runs and 249 s of exact re-scores, against 151 s and 222 s before. One-team scores went from 658,111 to 1,064,462, and 53,680 replays were qualifiers.
+- **Output:** 836 KB, up from 739 KB, of the 1.2 MB budget.
+- **Optimizer:** estimate error mean 3.0 and p95 7.8 (n 122); regret mean 0.4, max 22.9. The max is Spirit at the low count, between two invite-only schedules compared over 30 runs, so qualifiers didn't cause it.
+- **Routes:** 28 of 58 default routes hold a qualifier-only event (BLAST Bounty Season 1 or PGL Łódź).
+- **Trip cost changed 10 of 58 Expected routes.** Astralis (IEM Kraków) and Nemiga (PGL Łódź) move to BLAST Open Singapore, $8.5k against $20.3k. The other 8 mostly swap LANs the team almost never attends. This was the first version, at every tier.
+- **Rerun with the trip weight below tier 1 only:** 154 s and 262 s, 845 KB. Against the all-tier rule on the same output, 8 of 58 Expected routes change, and no Major-odds or points route does. Astralis gets IEM Kraków back and Nemiga PGL Łódź. Against no trip cost at all, 5 change.
+- **Stale duplicate removed (2026-12-21):** the `blast-open-spring-2027` config pointed at `BLAST/Open/2027/Spring`, which is no longer in the fetched data, and BLAST Open Singapore covers the same dates. Earlier results here that name BLAST Open Spring had both simulated.
+
 **Known limits:**
 
 - Reruns are still inexact in every run on 2026-11-20 data, about 5 per run, at every checkpoint including the target. The cause is teams announced at upcoming events whose own lineups relink Valve rosters: Sökerorg, 5dads and 100RA, and Young TigeRES, which shares 3 players with Nuclear TigeRES. Announced teams can't be left out of their fields, and Valve's model really would relink them, so the fallback to `computeStandings` is correct. It costs about 0.8 s per rerun, and every exact re-score at the target falls back too. FUT's squad caused this before 2026-11-20; the squad check above fixed it.
@@ -848,13 +896,27 @@ Feature 1 of the spec. For each simulated event with a config (`impactEvents`), 
 
 Feature 3 of the spec. For each of today's top-60 rosters, it finds the LAN schedule that maximizes expected points at the target snapshot, or Major invite odds, at low, average and high volume. It runs inside `simulate-season` on the same runs. The code is `optimizer.ts`, plus `src/sim/schedule.ts` for conflicts and subset enumeration, which the site shares.
 
-**Choices.** A team's *universe* (`teamUniverse`) is every simulated LAN that hasn't started where it's announced or that has open slots: a known invite rule, a learned slot mix, or a field the model draws. That includes generic events with an assumed format and projected editions; unannounced stand-ins and online events are left out. An open slot is one the team could ask its organizer for, when the organizer would plausibly say yes (`welcomes`): at least half of past open attendees (`WELCOME_SHARE`) ranked in the team's band or below. Then `reach` puts it in an open slot, even past qualifier slots; otherwise it can only qualify, which still doesn't count as a choice. The schedule page marks candidates "projected", "assumed format" and "assumed invite" (reached through an open slot in most runs). Before the runs, an event with no known rule only enters the universe when the team could plausibly be invited (`canEnter` in `seasonSetup.ts`): its band is welcome, the top-12 rule doesn't bar it, and the event draws at least 10% of its field from other regions when the team is from one. The universe is capped at 10 events: Majors first, then announced, then by prize pool. With assumed invites nearly every top-60 team filled 12, which cost 69,760 scored subsets a run instead of about 1,440. At 10 it's about 22,000. Events already under way that it plays are *committed*: they're kept in every schedule and count toward the cap. Every subset of the universe with no travel-buffer conflict and at most `high − committed` events is scored. An invited team always plays the Major (see below). `feasibleMasks` keeps 32-bit masks for this universe; `feasibleSets` returns index arrays with separate LAN and online caps for larger option lists.
+**Choices.** A team's *universe* (`teamUniverse`) is every simulated LAN that hasn't started where it's announced or that has open slots: a known invite rule, a learned slot mix, or a field the model draws. That includes generic events with an assumed format and projected editions; unannounced stand-ins and online events are left out. An open slot is one the team could ask its organizer for, when the organizer would plausibly say yes (`welcomes`): at least half of past open attendees (`WELCOME_SHARE`) ranked in the team's band or below. Then `reach` puts it in an open slot, even past qualifier slots; otherwise it can only qualify, which is a choice when a simulated feeder is linked (see *Qualifiers* below). The Teams tab marks candidates "projected" and "assumed invite" (reached through an open slot in most runs). Before the runs, an event only enters the universe when the team could plausibly get a place (`canEnterEvent` in `attendance.ts`). A VRS slot on a list the team is on (Global, its region or subregion) always lets it in. Otherwise, when the event has a field model, its band must be welcome, the top-12 rule mustn't bar it, and the event must draw at least 10% of its field from other regions when the team is from one (`MIN_CROSS_REGION`). These gates hold whether or not the event has a parsed invite rule: before 2026-12-20 any rule skipped them, which offered Imperial (South America) a place at CyberClash Season 3 in Almaty, a field 97.5% from Europe. The field draw applies the same cross-region floor to forced teams (`tooFarAway`). The universe is capped at 10 events: Majors first, then announced, then by prize pool. With assumed invites nearly every top-60 team filled 12, which cost 69,760 scored subsets a run instead of about 1,440. At 10 it's about 22,000. Events already under way that it plays are *committed*: they're kept in every schedule and count toward the cap. Every subset of the universe with no travel-buffer conflict and at most `max(high, habit.high) − committed` events is scored, where `habit.high` is the team's own p90 LAN count. An invited team always plays the Major (see below). `feasibleMasks` keeps 32-bit masks for this universe; `feasibleSets` returns index arrays with separate LAN and online caps for larger option lists.
+
+**Qualifiers** (2026-12-21). An event the team can only reach through its simulated online feeders is a choice too, at most two per team by the odds of getting in (`MAX_QUALIFIERS`). It takes one of the schedule's LAN places in every run, since it holds the dates, and nothing replaces it after a failure. Per run it adds:
+
+| Run | Added to the ledger |
+| --- | --- |
+| The team qualified and played it | Those matches |
+| The replay qualifies | The feeders' matches and the main event's |
+| The replay fails | The feeders' matches only, finish `DNQ` |
+| No feeder it can enter | Nothing |
+
+- An event with both an invite and a feeder stays one candidate: the invite in runs that give one, the qualifier in the rest. A place `reach` draws in a qualifier slot is neither; the team still has to come through the feeders.
+- A schedule can't hold a qualifier-only event with a LAN that clashes with its feeder. Only the direct feeders' dates are checked, not an open qualifier's behind them.
+- A feeder's results count toward a later invite cutoff only once its main event has started.
+- Points off the played path carry the one-team model's usual error; a path the run itself played matches the exact rerun.
 
 **Majors are mandatory.** A team in a Major's field never gets a schedule without it, whatever skipping would score:
 - An upcoming Major is a `required` bit in every mask and raises a cap that's too small to hold it.
 - A Major's dates, plus the travel buffer, are blocked, under way or not. Open events that clash with it aren't choices. Announced ones stay candidates, so they're taken out of the ledger and show under "drops announced", but no schedule takes them.
 - "Alone" gains are against the schedule holding only the required events. The Major itself has points alone (`why`), but no invite gain, since there's no schedule without it to compare.
-- The picker checks it and disables the box.
+- The Teams tab keeps it in every route and offers no way to remove it.
 - The season rules and the focal planner already held it: both commit every announced team before choosing anything else.
 
 **Per run** (`optimizeRun`), after the season run:
@@ -868,27 +930,48 @@ Feature 3 of the spec. For each of today's top-60 rosters, it finds the LAN sche
 4. Score every subset with `scoreTeam(…, { rank: false })`.
 5. **Invite check.** The team is invited when it's ranked, intact and region-eligible, and fewer eligible rosters in its region have more points than it has slots. The slots are the previous Major's Stage 3 and 2 slots from this run's simulated Major, plus Stage 1. This is `allocateInvites` (any stage) by binary search, tested equal. Other rosters' points are frozen, without the one-team model's seed-range shift.
 
-**Pick** (`pickSchedules`):
+**Pick** (`pickSchedules`). These schedules feed the exact re-score and the optimizer's error stats; the site shows [routes](#routes) instead.
 - Candidates are announced events plus events reachable in at least 10% of runs.
-- An event the team only ever reaches through a qualifier slot is listed under "requires qualifying" and left out. When simulated qualifiers feed it, the entry carries the team's [qualifying odds](#qualifier-links) instead.
+- An event the team only ever reaches through a qualifier slot with no simulated feeder is listed under "requires qualifying" and left out.
 - For each volume cap, the points goal takes the best mean, and the invite goal the best invite share, with ties broken by mean.
 - Duplicates merge, so there are at most 6 schedules.
 
 **Exact re-score.** The recommended schedules are rerun exactly on the first `--rescore-n` runs (30; 50 before the nightly hit its time budget), on the worker that played each run. It still holds that run's delta and replays. The schedule's delta (`scheduleDelta`):
 - drops the team's matches and prize row from events it played and didn't choose;
-- swaps in the full replay for events it chose but didn't play.
+- swaps in the full replay for events it chose but didn't play, a qualifier's feeders included.
 
-The shown points and invite odds come from these reruns. The **rules** row is the same runs under the season's own attendance rules. `index.json` carries `optimizer.estimateError`, the gap in mean points between exact and one-team over the same runs. It also carries `optimizer.regret`, the best exact mean among a team's re-scored schedules within a cap minus the recommended one's.
+The **rules** row is the same runs under the season's own attendance rules. `index.json` carries `optimizer.estimateError`, the gap in mean points between exact and one-team over the same runs. It also carries `optimizer.regret`, the best exact mean among a team's re-scored schedules within a cap minus the recommended one's.
 
 **Outputs.**
 - `teams/<team>.json` per team, where `<team>` is the page with spaces as `_`. Each holds:
-  - candidates with reach and attend shares, `generic`, `projected` (chance) and `assumedInvite`, committed events and "requires qualifying" (with `via` and `qualified` for linked qualifiers);
+  - candidates with reach and attend shares, `tier`, `generic`, `projected` (chance), `assumedInvite`, `trip` (estimated USD, nearest $100), and for linked qualifiers `qualify` (entered, qualified, feeders) and `viaQualifier`; committed events and "requires qualifying";
+  - `tripWeight`, the fitted [trip weight](#value-in-attendance), or 0 when it misses its gate;
+  - `habit`: the team's own p10, mean and p90 LAN count up to the target (`lanHabit`);
+  - `expected`: points and invite odds under the season's attendance rules, over all runs, so it compares with `subsets`. The rules row covers only the re-scored runs;
   - the rules row;
   - the recommended schedules, with exact and one-team numbers;
-  - every feasible candidate subset within the high cap (required Majors included) as `[mask, mean, p10, p90, invite]`. The picker reads this table and labels it an estimate.
-  - each recommended schedule's exact invite share with a Wilson 95% interval (`exact.inviteCi`). From 30 runs it spans about ±17 points near even odds, so a smaller gap between exact and estimate is noise.
+  - every feasible candidate subset within the mask cap (required Majors included) as `[mask, mean, p10, p90, invite]`. Every route on the site comes from this table.
+  - each recommended schedule's exact invite share with a Wilson 95% interval (`exact.inviteCi`). From 30 runs it spans about ±17 points near even odds, so a smaller gap between exact and estimate is noise;
   - each candidate's `why` ([below](#why-one-event-beats-another)).
 - `index.json` lists the teams under `schedules`.
+
+### Routes
+
+The Teams tab shows one route per team. `src/sim/route.ts` picks it from `subsets`, and `simulate-season` uses the same code for the event-page flags, so the two agree.
+
+| Goal | Route at a given LAN count (events under way included) |
+| --- | --- |
+| `invite` (default) | Highest Major odds. Subsets within 1 point of the best count as tied, and most points wins, so a safe team gets a points route. |
+| `points` | Highest mean points. |
+| `expected` | The LANs the team attends most often under the season rules, favouring cheaper trips below tier 1: the highest sum of logit(attend), plus `tripWeight` × (trip − the team's mean trip below tier 1) / $10k for events below tier 1. |
+
+- **LAN count.** The default is the team's usual count (`habit.average`), or the nearest feasible one.
+- **Borderline teams.** With 10–90% Major odds at the usual count, the default moves to another count within the team's own p10–p90 if that adds at least 3 points of odds. Among counts within 1 point of the best, it takes the one nearest the usual. The page says when a team was moved.
+- **Optimal against expected.** The simulated field never follows the optimal route. Rivals attend by learned habit, affinity and slot acceptance, and "vs expected" compares the shown route with the same team under those rules. Full runs also include unlisted events and adapt to each run's invites, so the `expected` route's own numbers don't match `expected` exactly. Prize money, club share and organizer loyalty don't move any route ([tested and rejected](#value-in-attendance)).
+- **Trip cost.** Only `expected` uses it, and only below tier 1; a candidate without a `tier` counts as below. Trips are centred on the team's own candidates below tier 1, so they change which LANs it picks and not how many; an unknown trip counts as average. The other two goals show the cost and ignore it. "Est. travel" counts a qualifier's trip by its odds of qualifying. Whether an organizer pays isn't known.
+- **Editing.** Adding an event that clashes, or whose qualifier does, swaps the clashing ones out. Any edit makes it a custom schedule, and Reset goes back.
+- **URL.** `?goal=`, `?lans=` and `?picks=` (event slugs; unknown ones are ignored). Defaults are left out.
+- **Not shown.** Online events as choices need the [focal planner](#focal-planner), which can't score arbitrary edits. Points are raw simulation means, without the Standings tab's calibration.
 
 ### Why one event beats another
 
@@ -897,8 +980,9 @@ Each candidate in a team file, and each searched option in a plan, carries `why`
 - **Per run.** `eventGain` scores the base ledger with and without the event's fragment. `splitGain` splits the change by source. Valve's seed value is the mean of four factors (bounty collected, bounty offered, opponent network, LAN wins), so each factor gets its share of the seed rating's change. Head to head is the rest, including a seed-range shift with no factor change. The parts sum to the change exactly.
 - **Finish.** The team's position as played, or in the replay that put it in the field. A qualifier route that entered a feeder and failed counts as `DNQ`.
 - **Summary** (`summarizeWhy`): runs counted, mean points, mean parts, each finish with its share and mean points, and the mean prize from the event's prize table. Parts are whole points, to keep the season output under its 1.2 MB budget (raised from 1 MB for this).
+- **Club share** (`clubShare`): the mean part of that prize that goes to the club, for display only. Liquipedia's `prizemoney` includes it and `extradata.playershare` gives the players' part (`clubPartOf`). It's absent when the table lists no split, which looks the same as a Major that pays clubs nothing, and when prizes are estimated.
 
-The Schedules picker shows each candidate's likeliest finish, its gain alone and its gain on top of the checked events (both differences of the subset table), and a breakdown by finish and by source. It sorts by date or by gain alone. The plan's route shows finish and points on each row. `plan-schedule` still writes `alone` (points and invite odds of each searched option over every search run), but the page no longer shows it.
+The Teams tab shows each candidate's likeliest finish and what it adds to the shown route (a difference in the subset table), with the breakdown by finish and source under "Why". `plan-schedule` still writes `alone` (points and invite odds of each searched option over every search run), but no page shows it.
 
 ## Upcoming-event pages
 
@@ -906,12 +990,12 @@ The Schedules picker shows each candidate's likeliest finish, its gain alone and
 
 - the event as in the calendar;
 - for a simulated event, the likely field: up to 32 teams for tier 1 and 16 otherwise, with attendance share, usual source, likeliest finish and win share. An event the season doesn't simulate (a format it can't pick up mid-event, or one starting after the target) lists its announced teams instead, and the page shows why it isn't simulated;
-- `optimal`: every top-60 team that has the event as a candidate, with its attendance under the season rules, reach, which recommended schedules (goal and volume) include the event, whether one drops it though it's announced, and its gain alone in points and invite odds;
-- `demand`: teams whose average-volume points schedule includes it, shown against its open places.
+- `optimal`: every top-60 team that has the event as a candidate, with its attendance under the season rules, reach, whether the event is on its default [route](#routes) (`route`) and its most-points one (`pointsRoute`), whether it's announced there but off the default route (`dropped`), and its gain alone in points and invite odds;
+- `demand`: teams whose most-points route at their usual LAN count includes it, shown against its open places.
 
 These files have their own 650 KB budget: 211 files came to 472 KB at 8 runs, and about 510 KB with every field at its row cap. `plan-batch` writes `plan/events.json`: per event, the planned teams whose default schedule goes there, with the route and its marginal invite value (`planEvents`).
 
-`/events/:slug` renders this page when no bracket config covers the event, and adds the "Who should go" section to bracket pages too. That section lists teams recommended to go that attend under half the time, teams that usually attend but that no recommended schedule needs, and plan routes. Each team's schedule is its best response with rivals' seasons fixed, so demand can exceed the places. `/events` lists these events under "Upcoming, from the season simulation".
+`/events/:slug` renders this page when no bracket config covers the event, and adds the "Who should go" section to bracket pages too. That section lists teams with the event on either route that attend under half the time, teams that usually attend though it's off their default route, teams whose route goes through its qualifier (`qualifies`, their odds of getting in), and focal-plan routes. Each team's route is its best response with rivals' seasons fixed, so demand can exceed the places. `/events` lists these events under "Upcoming, from the season simulation".
 
 **First run (2026-11-17, as-of 2026-11-12, 300 runs, seed 1, 4 workers).**
 
@@ -934,7 +1018,7 @@ These files have their own 650 KB budget: 211 files came to 472 KB at 8 runs, an
 **What the comparison with the rules row means:**
 - For a team whose every event is a candidate, the rules schedule is one of the subsets. There, the best schedule matches or beats the rules row.
 - The rules row can still come out ahead in two cases:
-  - It includes events reached through a qualifier, which the rules assume the team wins and the search leaves out.
+  - It includes events reached through a qualifier with no simulated feeder, which the rules assume the team wins and the search leaves out.
   - It adapts per run: it takes whichever of two overlapping events invites the team, while a schedule commits to one in advance.
 
 **Known limits:**
@@ -950,7 +1034,10 @@ Planner phase 5. For one team, of any rank, it finds the schedule of LANs, onlin
 ```
 npm run plan-schedule -- --team "100 Thieves" [--n 300] [--holdout-n 300] [--exact-n 100] [--seed 1] [--workers N]
     [--lan-cap a,b,c] [--online-cap a,b,c] [--max-options 40] [--beam 16] [--restarts 4] [--check-exhaustive] [--out <dir>]
+    [--as-of YYYY-MM-DD] [--cost-model bandTeam] [--lambda 200000] [--cost-cap 60000] [--covered | --no-covered]
 ```
+
+`--as-of` plans from a past date, as the hindcasts do; the workers load the same setup.
 
 It reads local files only and writes `public/data/sim/plan/<team>.json` plus `plan/index.json`. The code is in `scripts/lib/sim/plan/`.
 
@@ -976,7 +1063,7 @@ It reads local files only and writes `public/data/sim/plan/<team>.json` plus `pl
 5. The invite cutoff is the points of the n-th eligible rival in its region, other rosters frozen, with n the region's slots.
 6. Keep a slim frozen world (`slimFrozen`) per run on the worker that played it.
 
-**Objective.** Smoothed invite odds: the mean over runs with known slots of σ((points − cutoff) / 10) (`SMOOTH_POINTS`). The hard invite rate is too flat to search on, so it's reported and used to break ties only.
+**Objective.** Smoothed invite odds: the mean over runs with known slots of σ((points − cutoff) / 10) (`SMOOTH_POINTS`), less the schedule's out-of-pocket [travel cost](#travel-cost) over the team's λ. The hard invite rate is too flat to search on, so it's reported and used to break ties only. `--cost-model none` searches on invite odds alone.
 
 **Search** (`search.ts`):
 
@@ -1014,12 +1101,7 @@ It reads local files only and writes `public/data/sim/plan/<team>.json` plus `pl
   - With `--max-options 12 --check-exhaustive` (12 + 12 runs), the search's regret is 0 at every volume.
   - 1 and 2 workers give identical output.
 
-**Plan on the Teams tab** (planner phase 6, `/vrs-sim?view=teams&team=…&plan=…`). The Teams tab lists every team with a plan or a nightly schedule file. A team with a plan shows it in place of the recommended-schedules table; the free-form picker follows either way when a schedule file exists. The plan reads `plan/index.json` and the team's file, nothing per run. The view model is in `src/sim/plan.ts`.
-
-- **Schedules table:** the season rules and announced-only baselines, then the kept schedules from the lowest volume they're best for. Each shows hold-out invite odds, the paired difference from the season rules with its 95% interval, exact odds and points.
-- **Route:** the selected schedule (by default the best for average volume) in date order, announced events included. Each qualifier route shows its branches. Each option shows its marginal value, and one worth under half a point either way (`NOISE_WORTH`) reads "no measurable gain" rather than a recommendation.
-- **Staleness:** a badge when the plan's as-of date is more than 8 days older than the nightly season simulation's (`PLAN_MAX_AGE_DAYS`, a weekly cadence plus a day), or it targets another Major.
-- **Links:** the team page and upcoming-event pages link to the team on the Teams tab.
+**Where plans show.** Only on upcoming-event pages, through `plan/events.json`. Until 2026-12-21 the Teams tab showed a team's plan (planner phase 6) ahead of a separate schedule picker. It now shows one nightly [route](#routes) for every team: plans covered only two teams, were weeks old, and couldn't score edits.
 
 **Weekly plans** (spec Phase 8, step 7). The `Plan schedules` workflow (`.github/workflows/plan-schedules.yml`) runs Mondays at 13:00 UTC, after the nightly, and commits `public/data/sim/plan/`:
 
@@ -1035,7 +1117,57 @@ npm run plan-batch -- [--max N] [--group 10] [--budget-minutes 240] [--min-invit
 - **Options:** any option the batch doesn't own (`--n`, `--workers`, `--out`…) is passed to every `plan-schedule` run. `--out` also moves the index it prunes.
 - **By hand:** `plan-schedule` for one team, without `--out`, still writes into the same folder and index.
 
-**Tests.** `options.test.ts`, `planShard.test.ts` (qualify fragments are the feeder plus the main event when qualified, the feeder only when not; the exact delta reruns identically to a full run; a route's finish and gain parts; planning a second team on the same run leaves the first unchanged), `search.test.ts` (matches the exhaustive optimum on random problems with interactions, deterministic), `batch.test.ts` (selection, the bubble pool, groups, pruning, `events.json`), `gain.test.ts`, `slimFrozen` in `oneTeam.test.ts`; the view in `src/sim/plan.test.ts` and `SimPages.test.tsx`, which also renders every published plan.
+**Tests.** `options.test.ts`, `planShard.test.ts` (qualify fragments are the feeder plus the main event when qualified, the feeder only when not; the exact delta reruns identically to a full run; a route's finish and gain parts; planning a second team on the same run leaves the first unchanged), `search.test.ts` (matches the exhaustive optimum on random problems with interactions, deterministic), `batch.test.ts` (selection, the bubble pool, groups, pruning, `events.json`), `gain.test.ts`, `slimFrozen` in `oneTeam.test.ts`, `travelCost.test.ts` and `travel.test.ts`; the view in `src/sim/plan.test.ts` and `SimPages.test.tsx`, which also renders every published plan.
+
+### Travel cost
+
+Before 2026-12-20 a trip to the far side of the world looked free to the planner. Imperial (South America, rank 35) was told to play CyberClash Season 3 in Almaty for about $4k in expected prize. The entry bugs behind that are fixed (see [schedule optimizer](#schedule-optimizer) and [event catalog](#event-catalog)). This part prices the trip.
+
+**Trip cost** (`travel.ts`, `tripCost`). The party is 7 (5 players, coach, manager) in 4 rooms, flying from the team's base to the venue country. Each country is a point in `countryPoints.json`, with large countries moved to their esports hub: Moscow, São Paulo, Shanghai, Toronto, Sydney, Almaty, Buenos Aires, and the central US. The fare per person is $150 within a country, else $100 + $0.10 per great-circle km, plus $300 past 9,000 km. Nights are the event's days plus 2, capped at 10, with one more for long-haul, at $120 per room and $50 per diem per person. Online events cost 0, and an unknown country gives no cost. Only the shape matters, since λ sets the scale.
+
+**Home base** (`BaseIndex.profile`). The venue country holding at least 40% of the lineup's LAN days over the last 180 days, weighted with a 90-day half-life. A LAN counts when 3 or more of the nicks attended. Otherwise it's the players' plurality country. A Brazilian roster that bootcamps in Serbia and plays its LANs from there is based in Serbia. *Long-trip experience* = k / (k + 2), where k counts the lineup's trips over 4,000 km in the last 365 days.
+
+**Option cost** (`plan/travelCost.ts`, `optionCosts`), the mean over search runs:
+- An `event` option pays the main trip whenever the team plays it.
+- A qualify route pays the first feeder's trip, and the main trip only when it qualifies.
+- Prize is the main event's prize for the place reached, and nothing when the team doesn't qualify.
+- *Covered*: with `--covered`, an `event` option at a Liquipedia tier-1 event costs nothing, as organizers pay for teams they invite.
+
+**Objective.** Spend = Σ max(0, trip − prize) over the chosen options. Prize beyond a trip's cost isn't credited: with signed net cost, the search chased prize money, and HEROIC netted −$122k by picking Moscow events.
+
+| Model | Objective |
+| --- | --- |
+| `none` | smoothed invite odds |
+| `gate` | drops an option whose net cost is over its gain alone × λ |
+| `cap` | odds, but below −1 when spend is over the cap × band budget |
+| `global` | odds − spend / λ |
+| `band` | odds − spend / (λ × band budget) |
+| `bandTeam` (default) | `band`, with λ × (1 + long-trip experience) |
+| `penaltyCap` | `bandTeam` plus `cap` |
+
+The band budget (`BAND_BUDGET`) is 4, 3, 2, 1.5, 1, 0.75, 0.5 and 0.5 for ranks 1–10 … 251+, so a top-10 team pays 4× what a rank 61–100 team would for the same odds. `bandTeam` is the "100 Thieves will fly to Argentina for a Major" term: teams that already make long trips pay up to 2× more.
+
+**Backtest** (`npm run backtest-travel`, 2026-12-20, about 25 minutes). At origins 2026-06-01, 07-06, 08-03, 09-07 and 10-05, it takes 30 teams at ranks 15–80 on the latest list, spread by stride, and skips rosters with no team page. Each origin gets one `plan-schedule --variants-out` run with 40 runs, beam 8 and 2 restarts. Every model is searched at average volume, over λ 100k–1.6M, caps $20k/40k/80k, and covered on or off for `bandTeam`. Picks are scored on the LANs they hold (offered and not announced, up to the horizon and the data's last day) against the LANs 3 or more of the lineup actually attended. The scores are F1, plus smoothed odds lost against `none` and mean net $ per team. Each model is tuned on the origins before 09-01 and scored on the two after. Results are in `.cache/backtest-travel/`.
+
+| Model, tuned | Tuning F1 | Test F1 | Test precision / recall | Test odds lost |
+| --- | --- | --- | --- | --- |
+| `none` | 0.232 | 0.158 | 16% / 16% | 0 |
+| `cap` $20k | 0.232 | 0.158 | 16% / 16% | 0 |
+| `band` λ 100k | 0.236 | 0.174 | 18% / 17% | 0.003 |
+| `global` λ 800k | 0.240 | 0.181 | 19% / 18% | 0 |
+| `gate` λ 100k | 0.243 | 0.182 | 19% / 18% | 0.005 |
+| `penaltyCap` λ 200k, $20k | 0.232 | 0.182 | 19% / 18% | 0 |
+| **`bandTeam` λ 200k, uncovered** | 0.232 | 0.182 | 19% / 18% | 0 |
+
+On tuning, every variant scored F1 0.227–0.243, `bandTeam` covered 0.227–0.232 and uncovered 0.228–0.232.
+
+- **Every penalty beats no cost** on test, 0.158 → about 0.18, at no measurable cost in odds. `gate` ties, but gives up the most odds.
+- **Caps never bind.** Mean net cost per team is negative under every model, since prize outweighs the trip on most picks. `cap` matches `none` exactly, and `penaltyCap` matches `bandTeam`.
+- **The margins are small.** 2 test origins of about 30 teams; tuning F1 spans 0.227–0.243 for all 44 variants. The penalty mostly drops a few far trips; most options for ranks 15–80 are already in-region.
+- **Covered isn't measured here.** Few ranks 15–80 picks are tier-1 invites, so on and off differ by 0.001 F1. It's off by default because only the uncovered setting was validated; turn it on with `--covered`.
+- **Caveat:** "best" means closest to what teams did, at the least cost in odds. It isn't proven optimal, since outcomes off the path taken can't be observed.
+
+**Default:** `bandTeam`, λ $200k per 1.0 of smoothed odds, covered off (`DEFAULT_COST`). Plans carry `cost` (model, base, λ, cap, covered); each searched option carries `travel` (trip, prize, net, main trip $ and km, covered); and each schedule carries `net`. No page shows the plans' costs; the Teams tab's [routes](#routes) show `tripCost` for each LAN.
 
 **Dynamic invites** (phase 5b, `dynamicInvites.ts`). Both the nightly schedule optimizer and the focal planner evaluate direct invites dynamically at each simulated intermediate checkpoint:
 

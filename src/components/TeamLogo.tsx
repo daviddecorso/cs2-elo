@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useTeamLogo } from "../hooks/useTeamLogo.ts";
+import { ThemedImage } from "./ThemedImage.tsx";
 
 interface TeamLogoProps {
     team: string;
@@ -34,25 +35,12 @@ export const TeamLogo = ({ team, size = 20, className = "" }: TeamLogoProps) => 
     const darkSrc = `${base}logos/${entry.slug}-dark.webp`;
 
     return (
-        <span className="inline-flex items-center justify-center shrink-0" style={badgeStyle}>
-            <img
-                src={lightSrc}
-                alt=""
-                loading="lazy"
-                onError={() => setHasError(true)}
-                style={badgeStyle}
-                className={`object-contain shrink-0 ${entry.hasDark ? "dark:hidden" : ""} ${className}`}
-            />
-            {entry.hasDark && (
-                <img
-                    src={darkSrc}
-                    alt=""
-                    loading="lazy"
-                    onError={() => setHasError(true)}
-                    style={badgeStyle}
-                    className={`object-contain shrink-0 hidden dark:block ${className}`}
-                />
-            )}
-        </span>
+        <ThemedImage
+            light={lightSrc}
+            dark={entry.hasDark ? darkSrc : undefined}
+            size={size}
+            className={className}
+            onError={() => setHasError(true)}
+        />
     );
 };

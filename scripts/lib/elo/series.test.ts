@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ActivePool, seriesLength, seriesWinProbability } from "./series.ts";
+import { ActivePool, seriesLength, seriesScoreDistribution, seriesWinProbability } from "./series.ts";
 
 describe("seriesWinProbability", () => {
     it("matches the closed forms for Bo1, Bo3 and Bo5", () => {
@@ -26,6 +26,39 @@ describe("seriesWinProbability", () => {
         expect(seriesLength(2)).toBe(3);
         expect(seriesLength(7)).toBe(5);
         expect(seriesLength(0)).toBe(1);
+    });
+});
+
+describe("seriesScoreDistribution", () => {
+    it("splits the series odds into final scores", () => {
+        for (const [p, bestOf, temp] of [
+            [0.65, 3, 0.9],
+            [0.3, 5, 1],
+            [0.8, 1, 0.9],
+        ] as const) {
+            const dist = seriesScoreDistribution(p, bestOf, temp);
+            const won = dist.filter((d) => d.score[0] > d.score[1]).reduce((n, d) => n + d.p, 0);
+            expect(won).toBeCloseTo(seriesWinProbability(p, bestOf, temp), 10);
+            expect(dist.reduce((n, d) => n + d.p, 0)).toBeCloseTo(1, 10);
+        }
+    });
+
+    it("orders scores from a sweep for side 0 to a sweep for side 1", () => {
+        expect(seriesScoreDistribution(0.6, 3).map((d) => d.score)).toEqual([
+            [2, 0],
+            [2, 1],
+            [1, 2],
+            [0, 2],
+        ]);
+        expect(seriesScoreDistribution(0.6, 1).map((d) => d.score)).toEqual([
+            [1, 0],
+            [0, 1],
+        ]);
+    });
+
+    it("is symmetric at a coin flip", () => {
+        const dist = seriesScoreDistribution(0.5, 5);
+        dist.forEach((d, i) => expect(d.p).toBeCloseTo(dist[dist.length - 1 - i].p, 10));
     });
 });
 

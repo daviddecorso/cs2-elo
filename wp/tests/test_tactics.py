@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import polars as pl
 from scipy.sparse import csr_matrix
@@ -5,7 +7,7 @@ from scipy.sparse import csr_matrix
 from cs2wp.resources import COUNT_LAG, thrower_grenades
 from cs2wp.states import CT, T
 from cs2wp.tactics import (EXEC_WINDOW, first_entries, group_entry, hit_tick, per_team, season, site_hit, territory_share,
-                           tactics_rounds)
+                           export_public, tactics_rounds)
 
 
 def _line(n: int) -> csr_matrix:
@@ -110,3 +112,25 @@ def test_thrower_grenades_matches_each_type_to_its_count():
     out = thrower_grenades(grenades, pl.DataFrame(rows, schema_overrides={"steamid": pl.UInt64}))
     got = {x["type"]: (x["thrower"], x["side"], x["pop_tick"], x["x"]) for x in out.iter_rows(named=True)}
     assert got == {"flashbang": (7, T, 110, 50.0), "smoke": (8, CT, 210, 600.0)}
+
+
+def test_public_export_keeps_team_tactics_fit_separate_from_stints(tmp_path):
+    est = pl.DataFrame([
+        {"unit_type": "stint", "stat": "contact", "unit_id": "Team Vitality#0", "label": "Team Vitality (IGL)",
+         "lp_team": "Team Vitality", "igl_player": "IGL", "maps": 20, "rounds": 500, "per100_rounds": 1.0,
+         "per100_rounds_p5": 0.5, "per100_rounds_p95": 1.5},
+        {"unit_type": "team", "stat": "contact", "unit_id": "Team Vitality", "label": "Team Vitality",
+         "lp_team": "Team Vitality", "igl_player": None, "maps": 40, "rounds": 1000, "per100_rounds": 2.0,
+         "per100_rounds_p5": 1.5, "per100_rounds_p95": 2.5},
+    ], schema_overrides={"igl_player": pl.String})
+    zs = {"stint": {"contact": {"split": {"r": 0.5, "r_ci": (0.3, 0.7)}, "elo": None}}}
+
+    assert export_public(est, pl.DataFrame(schema={"unit_type": pl.String, "rounds": pl.Int64}), zs, {},
+                         {"published": ["contact"]}, 300, tmp_path) == 0
+
+    payload = json.loads((tmp_path / "tactics.json").read_text())
+    assert payload["teams"][0]["contact"]["per100"] == 1.0
+    assert payload["team_estimates"] == [{
+        "team_id": "Team Vitality", "label": "Team Vitality", "lp_team": "Team Vitality", "igl_player": None,
+        "maps": 40, "rounds": 1000, "contact": {"per100": 2.0, "p5": 1.5, "p95": 2.5},
+    }]

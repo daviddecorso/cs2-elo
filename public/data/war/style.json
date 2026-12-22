@@ -42,7 +42,7 @@
   "flashAssists": {
    "label": "Flash assists",
    "group": "production",
-   "unit": "flash assists per 100 rounds",
+   "unit": "flash assists created per 100 rounds",
    "pool": "all",
    "splitHalfR": 0.825
   },

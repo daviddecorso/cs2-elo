@@ -36,6 +36,14 @@ A map-level team Elo built on the normalized Liquipedia feed. It has to pass one
   - Oceania's raw ratings carry the prior, so `build-elo` and `simulate` publish rating plus prior.
 - **Series probability (v1).** The map probability is averaged over the active pool (maps with at least 3% of plays in the trailing 60 days), then converted to Bo1/Bo3/Bo5. Bo2 counts as Bo3. For Bo3 and Bo5, the map logit is first multiplied by `seriesMapTemp`, because maps within a series aren't independent. Without that step, Bo3 forecasts were overconfident while maps and Bo1 were calibrated.
 
+## Score projections
+
+Upcoming matches show projected scores. Neither projection feeds back into ratings or odds.
+
+- **Series score** (`seriesScoreDistribution`, `series.ts`). Each final score's odds (2–0, 2–1, 1–2, 0–2) come from the same temp-scaled binomial terms as the series probability, so the winning scores sum to the published `p`. Published as `seriesScores` at the scheduled length (Bo3 when unspecified).
+- **Round margin** (`roundMargin.ts`). The expected signed round difference on a map is `13·tanh(β·logit(p)/13)`, where `p` is the pre-map probability. The tanh caps the margin at 13, the largest possible regulation margin. β is fit by least squares on raw CS2 round differences (overtime included), on the trailing 365 days at each `build-elo` run, and published per pool map as `margin`. The UI shows it as `13–(13 − round(|margin|))`, or "Even" under half a round. It's an expected value, like a spread, not the modal score.
+- **Check** (`npm run backtest-elo -- --round-margin`): fit on 2025 (41,256 maps), β = 3.45. On 2026 (42,479 maps), the mean predicted margin is within 0.2 rounds of the actual in every 0.05 favourite-p bin, including 357 maps above 0.95 (9.32 vs 9.41). MAE is 4.73 rounds, against 5.56 for predicting 0. A plain linear `β·logit(p)` (β 3.22) overshot by 0.53 and 1.64 rounds in the two bins above 0.9. A binned piecewise table missed the top bin by 1.13.
+
 ## Vetoes
 
 The Liquipedia API has no veto data, but HLTV vetoes parse for about 1,400 tier-1 series. Pricing those series on their actual veto's maps (v2) loses to v1 on 2026 (−0.0017, CI −0.0047 to +0.0010), and weighting the pool by play share is flat, so series odds stay v1. See the 2026-11-19 entry in [elo-experiments.md](elo-experiments.md). `cs2wp veto` reruns the veto check in its "Series gate" section.
@@ -61,6 +69,17 @@ An offline check of Elo against Polymarket's CS2 series-winner prices (gamma ser
 - It reports log loss, Brier, accuracy and calibration slope for Elo, the close and the open, with event-CI gains. It also prints encompassing λ both ways, a blend fit before `--blend-split` (default 2026-07-01) and scored after it, and the slope of the open-to-close move on Elo's disagreement with the open. Slices are volume, tier, LAN, best-of and provisional.
 
 - `--set key=value` runs Elo with overridden parameters, as in `backtest-elo`, and the last line (`Market gap`) gives the gain and λ after `--blend-split`, for experiment entries. `--close-lead <minutes>` takes the close that many minutes before the start.
+- `--source cs2odds` scores against bookmaker closes from CS2Odds instead (below). Matching, the result check and every section are shared; the volume slices become book-count slices (1, 2–3, 4+), and the mix control in `--diagnose` uses the same buckets.
+
+### Bookmaker closes (CS2Odds)
+
+CS2Odds (cs2odds.com) publishes free historical match-winner odds from about a dozen soft books (1xBet, Stake, Thunderpick, Cloudbet, BetOnline and others; no Pinnacle). Its archive starts in September 2026, so there is nothing before `--blend-split` to fit a blend on, and the comparison with Polymarket covers only the overlap. What it adds is depth below tier 1: most tier-2 and tier-3 series carry closes from 2–6 books, where Polymarket's $500 volume floor drops them.
+
+- `npm run fetch-cs2odds` pages `/api/matches` back to `--from` (default 2025-01-01; the archive ends earlier), then fetches `/api/matches/:slug/odds` for each past match with a recorded close. It keeps only the series match-winner market, slimmed to one file per match in gitignored `data/markets/cs2odds/odds/`, and the listing in `listing.json`. Requests go out every 1.5s with a User-Agent naming the GitHub repo, which CS2Odds requires; a 429 or 5xx stops the run. Reruns refetch only the last 3 days (closes and results get corrected) and fetch nothing else already cached. `--limit` caps odds requests.
+- The listing cursor is undocumented: `?pastCursor=` takes the `pagination.past.nextCursor` value, base64url JSON of a start time, so a fetch can start from any date (`scripts/lib/markets/cs2odds.ts`).
+- **Close** is the consensus of every book's valid close observed before the scheduled start: each book's two prices are de-vigged proportionally, then averaged in logit space. 1xBet's skins (22Bet, 1xBit, Megapari) post identical prices at the same instant, so quotes with identical prices and times count once. **Open** is the same consensus over each book's first recorded price, used only when it came at least 3h before the start. That's whenever CS2Odds first saw the market, not a fixed 24h lead, so it isn't comparable with Polymarket's open.
+- Team names are GRID's; misses go into `data/markets/cs2oddsAliases.json`.
+- Use of the data must credit CS2Odds with a link to the match page. That binds only published use, and like Polymarket nothing from it is published.
 - `--diagnose` adds the gap by month, a before/after test with a volume × tier mix control, a bias table orienting each series to the side carrying a feature (core change, stand-in, idle, newer roster, region pair, form, Elo favourite), the worst teams and events, and a catch-up test: whether the market's disagreement predicts each side's rating change over its next 5 series (`scripts/lib/markets/diagnose.ts`).
 
 On 2026 the close beats Elo by 0.008 (0.019 since July) before the debut offset and 0.007 after it, and Elo beats the 24h-out price by 0.017. The July shift is the market sharpening on match-day information, not Elo drifting. Details are in [elo-experiments.md](elo-experiments.md) (2026-11-24).
@@ -71,7 +90,17 @@ Lists rosters with 15+ rated maps and a series in the last 90 days. VRS columns 
 
 Published ratings are `rating + region prior + 2000` (`publish.ts`), which put the median ranked roster near 1500 when it was chosen (2026-11-22). Without it 541 of 551 ranked rosters were negative, because tiers seed from `1500 − tierGap·(tier−1)`. The offset is a fixed constant, so ratings only move when the model moves them and game-log deltas add up. It covers rankings, game logs, match sides and event odds. The engine, backtests, veto forecasts and `export-map-elo` use unshifted ratings, so subtract 2000 before comparing a published rating with those.
 
-It also writes a game log per ranked team to `public/data/elo/games/<teamSlug>.json`: every rated series in the last 180 days, newest first, with each side's pre-series rating, the pre-series win probability and the rating change. Logs for teams that drop out of the rankings are deleted. The team page shows it as "Game log". Every entry carries a `reason`, and hand fixes go there. `teamAliases` in `data/overrides.json` stays VRS-only.
+Each roster also carries movement fields, read from its lineage's post-series ratings (`rankHistory.ts`):
+
+- `prevRank`: the rank 7 days before `asOf`. It ranks today's ranked rosters only, so a roster that dropped out since doesn't count, and a lineage with no series by then is null (shown as NEW).
+- `change`: the rating change over 30 days.
+- `history`: weekly ratings over 13 weeks, used for the sparkline.
+
+`sos` is strength of schedule (`schedule.ts`). It averages the published pre-series opponent rating over each series in the last 90 days, the same window as the active filter, and ranks the result among today's ranked rosters, with 1 for the hardest schedule. The UI shows the rank, with the average opponent Elo in a tooltip. Rosters with fewer than 5 series in the window get null. A 30-day window was too thin: in December 2026, top-40 rosters had only 3–7 series in 30 days, against 20–38 in 90. A "since last Major" window would collapse to nothing right after each Major. SOS is descriptive only, since Elo already prices opponent strength into each update. It shows how much of a rating rests on weak or same-region opponents, which leans harder on the region prior. FlyQuest was #25 with an SOS of 1635.
+
+The `/elo` table shows these as Move, 30d, Trend and SOS, next to the upcoming Major's invite odds from `public/data/sim/invites/`.
+
+It also writes a game log per ranked team to `public/data/elo/games/<teamSlug>.json`: every rated series in the last 180 days, newest first, with each side's pre-series rating, the pre-series win probability and the rating change. Logs for teams that drop out of the rankings are deleted. The team page shows it as "Game log". Each file also carries `history`: the published rating after the team's last series of each week since 2023-10 (CS:GO warmup excluded, since its ratings sit on a different scale), matched by team name, which feeds the "Team Elo history" chart. Every entry carries a `reason`, and hand fixes go there. `teamAliases` in `data/overrides.json` stays VRS-only.
 
 ## Results
 

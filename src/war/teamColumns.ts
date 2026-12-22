@@ -1,25 +1,30 @@
 import { textMatches } from "../utils/search.ts";
 import type {
     ClutchData,
+    ClutchEstimate,
     ClutchKey,
     ClutchStint,
     DuelStatKey,
     Rate,
+    TacticsEstimate,
     TacticsData,
     TacticsKey,
     TacticsStint,
+    TeamDuelEstimate,
     TeamDuelStint,
     TeamDuelsData,
+    TeamStatEstimate,
     TeamStatKey,
     TeamStatStint,
     TeamStatsData,
 } from "./types.ts";
 
 export interface StintBase {
-    stint_id: string;
+    stint_id?: string;
+    team_id?: string;
     label: string;
     lp_team: string;
-    igl_player: string | null;
+    igl_player?: string | null;
     maps: number;
 }
 
@@ -39,10 +44,15 @@ export interface StintCount<T> {
 
 export const stintMatches = (t: StintBase, q: string) => {
     const trimmed = q.trim();
-    return !trimmed || textMatches(t.lp_team, trimmed) || (t.igl_player !== null && textMatches(t.igl_player, trimmed));
+    return !trimmed || textMatches(t.lp_team, trimmed) || (t.igl_player != null && textMatches(t.igl_player, trimmed));
 };
 
+export const teamEstimateMatches = (team: StintBase, stints: StintBase[], q: string) =>
+    !q.trim() || textMatches(team.lp_team, q.trim()) ||
+    stints.some((stint) => stint.lp_team === team.lp_team && stintMatches(stint, q));
+
 const DUEL_ORDER: DuelStatKey[] = ["exec", "quality", "q_pos", "q_flash", "q_hp"];
+type DuelRow = TeamDuelStint | TeamDuelEstimate;
 const DUEL_LABEL: Record<DuelStatKey, string> = {
     exec: "Execution",
     quality: "Quality",
@@ -58,10 +68,10 @@ const DUEL_DESCRIPTION: Record<DuelStatKey, string> = {
     q_hp: "Duel quality from HP going into the duel.",
 };
 
-export const duelCount: StintCount<TeamDuelStint> = { header: "Duels", value: (t) => t.duels ?? t.opening_duels ?? null };
+export const duelCount: StintCount<DuelRow> = { header: "Duels", value: (t) => t.duels ?? t.opening_duels ?? null };
 
 /** Published stats only. */
-export const duelColumns = (data: TeamDuelsData): StintColumn<TeamDuelStint>[] =>
+export const duelColumns = (data: TeamDuelsData): StintColumn<DuelRow>[] =>
     DUEL_ORDER.flatMap((s) => {
         const m = data.stats[s];
         if (!m) return [];
@@ -70,7 +80,7 @@ export const duelColumns = (data: TeamDuelsData): StintColumn<TeamDuelStint>[] =
                 key: s,
                 header: DUEL_LABEL[s],
                 tooltip: DUEL_DESCRIPTION[s],
-                rate: (t: TeamDuelStint) => t[s],
+                rate: (t: DuelRow) => t[s],
                 primary: s === "exec" || s === "quality",
             },
         ];
@@ -78,6 +88,7 @@ export const duelColumns = (data: TeamDuelsData): StintColumn<TeamDuelStint>[] =
 
 // `tpv` is published but hidden until it's reworked (docs/war.md, Team round stats).
 const ROUND_ORDER: TeamStatKey[] = ["rwoe_econ", "ct_def", "t_off", "conv", "rwoe_war"];
+type RoundRow = TeamStatStint | TeamStatEstimate;
 const ROUND_LABEL: Record<TeamStatKey, string> = {
     rwoe_econ: "RW over econ",
     ct_def: "Adj. CT",
@@ -96,10 +107,10 @@ const ROUND_DESCRIPTION: Record<TeamStatKey, string> = {
 };
 const ROUND_PRIMARY: TeamStatKey[] = ["rwoe_econ", "ct_def", "t_off"];
 
-export const roundCount: StintCount<TeamStatStint> = { header: "Rounds", value: (t) => t.rounds };
+export const roundCount: StintCount<RoundRow> = { header: "Rounds", value: (t) => t.rounds };
 
 /** Published stats only. */
-export const roundColumns = (data: TeamStatsData): StintColumn<TeamStatStint>[] =>
+export const roundColumns = (data: TeamStatsData): StintColumn<RoundRow>[] =>
     ROUND_ORDER.flatMap((s) => {
         const m = data.stats[s];
         if (!m) return [];
@@ -108,13 +119,14 @@ export const roundColumns = (data: TeamStatsData): StintColumn<TeamStatStint>[] 
                 key: s,
                 header: ROUND_LABEL[s],
                 tooltip: ROUND_DESCRIPTION[s],
-                rate: (t: TeamStatStint) => t[s],
+                rate: (t: RoundRow) => t[s],
                 primary: ROUND_PRIMARY.includes(s),
             },
         ];
     });
 
 const TACTICS_ORDER: TacticsKey[] = ["post_t_off", "post_ct_def", "contact"];
+type TacticsRow = TacticsStint | TacticsEstimate;
 const TACTICS_LABEL: Record<TacticsKey, string> = {
     post_t_off: "Post-plant T",
     post_ct_def: "Retake CT",
@@ -139,7 +151,9 @@ const CLUTCH_DESCRIPTION: Record<ClutchKey, string> = {
 };
 
 /** Published classes only. */
-export const clutchColumns = (data: ClutchData): StintColumn<ClutchStint>[] =>
+type ClutchRow = ClutchStint | ClutchEstimate;
+
+export const clutchColumns = (data: ClutchData): StintColumn<ClutchRow>[] =>
     CLUTCH_ORDER.flatMap((s) => {
         const m = data.team_stats[s];
         if (!m) return [];
@@ -148,13 +162,13 @@ export const clutchColumns = (data: ClutchData): StintColumn<ClutchStint>[] =>
                 key: s,
                 header: CLUTCH_LABEL[s],
                 tooltip: CLUTCH_DESCRIPTION[s],
-                rate: (t: ClutchStint) => t[s],
+                rate: (t: ClutchRow) => t[s],
                 primary: true,
             },
         ];
     });
 
-export const tacticsColumns = (data: TacticsData): StintColumn<TacticsStint>[] =>
+export const tacticsColumns = (data: TacticsData): StintColumn<TacticsRow>[] =>
     TACTICS_ORDER.flatMap((s) => {
         const m = data.stats[tacticsMetaKey(s)];
         if (!m) return [];
@@ -163,7 +177,7 @@ export const tacticsColumns = (data: TacticsData): StintColumn<TacticsStint>[] =
                 key: s,
                 header: TACTICS_LABEL[s],
                 tooltip: TACTICS_DESCRIPTION[s],
-                rate: (t: TacticsStint) => t[s],
+                rate: (t: TacticsRow) => t[s],
                 primary: true,
             },
         ];

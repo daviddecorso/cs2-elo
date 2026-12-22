@@ -113,6 +113,7 @@ const team: OptimizerTeam = {
     required: 0,
     masks: [0],
     paths: [],
+    habit: { low: 1, average: 2, high: 3 },
 };
 const slots = { 3: { Europe: 1, Americas: 0, Asia: 0 }, 2: { Europe: 1, Americas: 0, Asia: 0 } };
 const opt: OptimizerSetup = {

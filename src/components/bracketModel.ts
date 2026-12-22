@@ -1,4 +1,4 @@
-import type { BracketSlot, StageBracket } from "../sim/types.ts";
+import type { BracketSlot, LiveBracketMatch, LiveBracketStage, StageBracket } from "../sim/types.ts";
 
 /** A pairing at least this likely is shown as set. */
 export const FIXED = 0.99;
@@ -118,3 +118,22 @@ export const swissRoundModel = (stage: StageBracket) => {
 
     return roundTeams;
 };
+
+export const liveByRound = (matches: LiveBracketMatch[]): Array<[number, LiveBracketMatch[]]> => {
+    const rounds = new Map<number, LiveBracketMatch[]>();
+    for (const m of matches) rounds.set(m.round, [...(rounds.get(m.round) ?? []), m]);
+    return [...rounds]
+        .sort((a, b) => a[0] - b[0])
+        .map(([r, list]) => [r, [...list].sort((a, b) => a.matchIndex - b.matchIndex || a.id.localeCompare(b.id))]);
+};
+
+export const liveRoundHeader = (stage: LiveBracketStage, lane: "upper" | "lower", round: number, totalRounds: number): string => {
+    const explicit = stage.roundHeaders?.[`${lane}:${round}`];
+    if (explicit) return explicit;
+    if (lane === "lower") return `Lower Round ${round + 1}`;
+    if (round === totalRounds - 1 && totalRounds > 1) return "Final";
+    return `Round ${round + 1}`;
+};
+
+export const matchHasTeam = (match: LiveBracketMatch, team: string | null): boolean =>
+    Boolean(team && match.opponents.some((o) => o.team === team));

@@ -50,8 +50,8 @@ const TooltipContent = ({ active, payload, series }: TooltipContentProps) => {
     if (!active || !payload || !payload.length) return null;
     const item = payload[0].payload;
     return (
-        <Card className="p-2 text-xs font-mono text-fg space-y-1.5 shadow-md">
-            <div className="text-[11px] text-muted uppercase tracking-wider font-semibold">
+        <Card className="p-2 text-xs font-mono text-fg space-y-1.5">
+            <div className="text-[11px] text-muted uppercase tracking-wider">
                 Favorites at {item.label}
             </div>
             {series.map((s, idx) => {
@@ -157,7 +157,7 @@ export const CalibrationChart = ({ series }: CalibrationChartProps) => {
                             strokeDasharray="4 3"
                             ifOverflow="extendDomain"
                         />
-                        <Tooltip content={<TooltipContent series={series} />} cursor={{ stroke: "var(--color-line)" }} />
+                        <Tooltip content={<TooltipContent series={series} />} cursor={false} />
                         {/* Recharts paints later children on top; reverse so the first series (Elo) is drawn last. */}
                         {series
                             .map((s, idx) => ({ s, idx }))
@@ -170,15 +170,21 @@ export const CalibrationChart = ({ series }: CalibrationChartProps) => {
                                     name={s.label}
                                     stroke={s.color}
                                     strokeWidth={2}
-                                    dot={{ fill: s.color, r: s.shape === "square" ? 3.5 : 3 }}
-                                    activeDot={{ r: 5 }}
+                                    dot={{
+                                        r: s.shape === "square" ? 4.5 : 4,
+                                        fill: s.color,
+                                        stroke: "var(--color-surface)",
+                                        strokeWidth: 2,
+                                    }}
+                                    activeDot={{ r: 6 }}
                                     connectNulls
+                                    isAnimationActive={false}
                                 />
                             ))}
                     </LineChart>
                 </ResponsiveContainer>
             </div>
-            <div className="flex flex-wrap gap-4 text-xs font-mono text-muted" aria-hidden="true">
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-muted" aria-hidden="true">
                 {series.map((s) => (
                     <span key={s.label} className="inline-flex items-center gap-1.5">
                         <span

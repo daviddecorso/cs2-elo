@@ -91,6 +91,7 @@ These come out of the experiment log and apply to every lever.
 - Map offsets are worth almost nothing to log loss. Their tuned size swings between 0 and 20 across years (2026-10-20, 2026-11-19).
 - Knowing the maps a veto actually produced adds nothing to series odds (−0.0001). A dedicated map model loses out of sample (2026-11-19).
 - The likely reason is that each side bans its worst map and picks its best, so map edges mostly cancel over a series. Map pools decide which maps get played more than who wins.
+- Map-specific strength does exist: about 0.5 rounds per map (one SD, ~4 points of map win probability), persistent across halves and years. Per-team estimates are only about 20% reliable, and the live offsets capture about a third of it (2026-12-20).
 
 **Evidence on styles.**
 - **Head-to-head persistence** (`npm run backtest-elo -- --h2h`, 2026-11-21) asks whether a pair's residual from earlier meetings predicts their next meeting, beyond each side's form.

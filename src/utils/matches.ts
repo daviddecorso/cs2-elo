@@ -140,3 +140,31 @@ export const formatMatchTime = (t: number | null, dateExact: boolean): { localTi
 
 export const matchAnchor = (id: string): string =>
     `match-${id.replace(/[^a-zA-Z0-9_-]/g, "-")}`;
+
+/** Regulation score [sides[0], sides[1]] implied by an expected round margin, or null when it's too close to project. */
+export const projectedScore = (margin: number): [number, number] | null => {
+    if (!Number.isFinite(margin) || Math.abs(margin) < 1.5) return null;
+    const loser = Math.max(0, 13 - Math.round(Math.abs(margin)));
+    return margin > 0 ? [13, loser] : [loser, 13];
+};
+
+export const likeliestSeriesScore = (match: ScheduledMatch): [number, number] | null => {
+    const scores = match.seriesScores;
+    if (!scores?.length) return null;
+    const best = scores.reduce((current, score) => (score.p > current.p ? score : current));
+    return best?.score ?? null;
+};
+
+/** Compact score projection: the likeliest series score for Bo3/Bo5, else the projected map score (vetoed map first, else the pool mean). */
+export const compactProjection = (match: ScheduledMatch): string | null => {
+    if (match.bestOf !== 1) {
+        const score = likeliestSeriesScore(match);
+        return score ? `${score[0]}–${score[1]}` : null;
+    }
+    const withMargin = match.maps.filter((m) => m.margin !== undefined && Number.isFinite(m.margin));
+    if (withMargin.length === 0) return null;
+    const vetoed = match.veto?.kind === "shortlist" ? withMargin.find((m) => m.map === match.veto!.maps[0]) : undefined;
+    const margin = vetoed ? vetoed.margin! : withMargin.reduce((n, m) => n + m.margin!, 0) / withMargin.length;
+    const score = projectedScore(margin);
+    return score ? `${score[0]}–${score[1]}` : "Even";
+};

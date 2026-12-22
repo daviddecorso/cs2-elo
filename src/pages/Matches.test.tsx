@@ -31,7 +31,7 @@ const sampleData: EloMatchesData = {
             ],
             p: 0.69,
             seriesOdds: { bo1: 0.69, bo3: 0.76, bo5: 0.81 },
-            maps: [{ map: "Mirage", p: 0.7, offsets: [12, -5] }],
+            maps: [{ map: "Mirage", p: 0.7, offsets: [12, -5], margin: 2.2 }],
         },
         {
             id: "CCT/2026/Europe:m2",
@@ -51,6 +51,10 @@ const sampleData: EloMatchesData = {
             ],
             p: 0.54,
             seriesOdds: { bo1: 0.52, bo3: 0.54, bo5: 0.55 },
+            seriesScores: [
+                { score: [0, 2], p: 0.62 },
+                { score: [2, 0], p: 0.38 },
+            ],
             maps: [],
         },
     ],
@@ -104,6 +108,7 @@ describe("Matches page", () => {
         expect(html).toContain("Imperial Esports");
         expect(html).toContain("69%");
         expect(html).toContain("PGL Major Singapore 2026");
+        expect(html).toContain("Projected map: 13–11");
         expect(html).not.toContain("Tier Four A");
         expect(html).toContain("Showing 1 of 2 matches");
         expect(html).toContain("Liquipedia");
@@ -113,6 +118,7 @@ describe("Matches page", () => {
         const html = render("/matches?show=all");
         expect(html).toContain("HEROIC");
         expect(html).toContain("Tier Four A");
+        expect(html).toContain("Projected series: 0–2");
         expect(html).toContain("Showing 2 of 2 matches");
     });
 
@@ -124,6 +130,7 @@ describe("Matches page", () => {
         expect(html).toContain("Team Vitality");
         expect(html).toContain("Underdog Five");
         expect(html).toContain("Final");
+        expect(html).not.toContain("Projected");
     });
 
     it("filters by search query and shows reset empty state when nothing matches", () => {

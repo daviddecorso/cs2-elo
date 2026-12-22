@@ -39,6 +39,65 @@ export interface StageBracket {
     slots: BracketSlot[];
 }
 
+export interface LiveBracketOpponent {
+    /** Liquipedia team page name, or null when TBD / placeholder. */
+    team: string | null;
+    /** Placeholder label when team is null (e.g. "TBD"). */
+    label?: string;
+    /** Maps won; null when unplayed or walkover. */
+    score: number | null;
+    /** Non-normal Liquipedia status (e.g. "W", "FF", "DQ"). */
+    status?: string;
+}
+
+export interface LiveBracketMap {
+    map: string;
+    scores: [number, number];
+    winner: 0 | 1 | null;
+}
+
+export interface LiveBracketMatch {
+    /** Match suffix after `<match2bracketid>_` (e.g. "R01-M001", "RxMTP"). */
+    id: string;
+    /** 0-based column index from `coordinates.roundIndex`. */
+    round: number;
+    /** 0-based vertical order within the round from `coordinates.matchIndexInRound`. */
+    matchIndex: number;
+    lane: "upper" | "lower" | "third";
+    bestOf: number;
+    date?: string;
+    finished: boolean;
+    winner: 0 | 1 | null;
+    walkover?: boolean;
+    opponents: [LiveBracketOpponent, LiveBracketOpponent];
+    /** Played maps only (`resulttype !== "np"`). */
+    maps?: LiveBracketMap[];
+    /** Winner-progression edges feeding into opponent slot 0 or 1. */
+    feeds?: Array<{ from: string; slot: 0 | 1 }>;
+    /** Elo series win probabilities `[p0, p1]` when unfinished and both teams are known. */
+    odds?: [number, number];
+}
+
+export interface LiveBracketStage {
+    id: string;
+    name: string;
+    /** Liquipedia page for CC-BY-SA backlink attribution. */
+    page: string;
+    bracketType?: string;
+    /** Round header labels keyed by `${lane}:${round}`. */
+    roundHeaders?: Record<string, string>;
+    matches: LiveBracketMatch[];
+}
+
+export interface EventBracketFile {
+    slug: string;
+    name: string;
+    liquipedia: string;
+    asOf: string;
+    generatedAt: string;
+    stages: LiveBracketStage[];
+}
+
 export interface EventOdds {
     slug: string;
     name: string;
@@ -124,7 +183,7 @@ export interface PickemData {
     model?: Record<string, PickemModel>;
 }
 
-export type EventIndexEntry = Pick<EventOdds, "slug" | "name" | "startDate" | "endDate"> & { major?: boolean };
+export type EventIndexEntry = Pick<EventOdds, "slug" | "name" | "startDate" | "endDate"> & { major?: boolean; lan?: boolean };
 
 export interface InviteOddsRoster {
     rosterKey: string;
@@ -225,9 +284,13 @@ export interface SeasonOptimalTeam {
     attend: number;
     /** Share of runs it could get a place. */
     reach: number;
-    /** Recommended schedules that include the event. */
-    picks: Array<{ goal: ScheduleGoal; volumes: ScheduleVolume[] }>;
-    /** The event is announced for it, and a recommended schedule leaves it out. */
+    /** Share of runs it qualifies, for a team that only gets in that way. */
+    qualifies?: number;
+    /** On its default route (`defaultRoute` in `route.ts`). */
+    route: boolean;
+    /** On its most-points route at its usual LAN count. */
+    pointsRoute: boolean;
+    /** The event is announced for it, and its default route leaves it out. */
     dropped: boolean;
     /** The event alone: mean points added at the target, and the change in invite share (null without known slots). */
     points: number | null;
@@ -247,7 +310,7 @@ export interface SeasonEventFile {
     announced: number;
     field: SeasonEventFieldTeam[];
     optimal: SeasonOptimalTeam[];
-    /** Teams whose average-volume points schedule includes the event. */
+    /** Teams whose most-points route includes the event. */
     demand: number;
 }
 
@@ -275,6 +338,8 @@ export interface SeasonIndex {
     impact?: SeasonImpactStats;
     /** Slugs of events with a `fields/<slug>.json`. */
     fields?: string[];
+    /** Slugs of events with a `brackets/<slug>.json`. */
+    brackets?: string[];
     /** Set when standings ranges and invite shares are calibrated on a rolling hindcast (`data/sim/season-calibration.json`). */
     calibration?: { source: string; fittedAt: string };
 }
@@ -374,6 +439,8 @@ export interface ScheduleSummary {
 export interface ScheduleCandidate {
     slug: string;
     name: string;
+    /** Liquipedia tier, 1 the highest; absent when unknown. */
+    tier?: number;
     startDate: string;
     endDate: string;
     region: Region | null;
@@ -390,6 +457,16 @@ export interface ScheduleCandidate {
     projected?: number;
     /** Mostly reached through an open slot: an invitation the model assumes its organizer would give, not one a rule does. */
     assumedInvite: boolean;
+    /** Only gets in through `qualify`; a schedule holds the event's dates whether or not it qualifies. */
+    viaQualifier?: true;
+    /** Qualifying through simulated online feeders in runs without an invite: share of all runs entered, and of entered runs qualified. */
+    qualify?: {
+        entered: number;
+        qualified: number;
+        feeders: Array<Pick<ScheduleCandidate, "slug" | "name" | "startDate" | "endDate">>;
+    };
+    /** Estimated flights and lodging in USD; null when the team's base or the venue is unknown. Who pays isn't known. */
+    trip?: number | null;
     why?: EventWhy;
 }
 
@@ -408,6 +485,8 @@ export interface EventWhy {
     place: Array<[string, number, number]>;
     /** Mean prize money, USD. */
     prize: number;
+    /** Mean part of `prize` that goes to the club, USD; absent when Liquipedia lists none. */
+    clubShare?: number;
 }
 
 export type ScheduleVolume = "low" | "average" | "high";
@@ -437,11 +516,15 @@ export interface SeasonTeamSchedule {
     n: number;
     rescoreN: number;
     volume: SeasonIndex["volume"];
+    /** LANs the team itself plays up to the target: p10, mean and p90. Absent in files written before it. */
+    habit?: { low: number; average: number; high: number };
+    /** Log-odds per $10k of `trip` when teams pick between LANs below tier 1; 0 or absent means trips don't count. */
+    tripWeight?: number;
     /** Events under way it already plays, in every schedule and counted against the cap. */
     committed: Array<{ slug: string; name: string }>;
     /** Bit i of a mask is candidate i. */
     candidates: ScheduleCandidate[];
-    /** Reachable only through a qualifier, so left out of the search. */
+    /** Reachable only through a qualifier, and left out of the search: its feeders aren't simulated, or the team has better paths. */
     requiresQualifying: Array<
         Pick<ScheduleCandidate, "slug" | "name" | "startDate" | "endDate" | "reach"> & {
             /** Simulated events that qualify teams for it; with them, `reach` is the share of runs the team could enter one. */
@@ -452,8 +535,10 @@ export interface SeasonTeamSchedule {
     >;
     /** Under the season's own attendance rules, which take whatever invites come; exact, over the same runs as `recommended[].exact`. */
     rules: ScheduleSummary;
+    /** The same attendance rules over every run, so it compares with `subsets`. Absent in files written before it. */
+    expected?: ScheduleSummary;
     recommended: RecommendedSchedule[];
-    /** One-team estimates: [mask, mean, p10, p90, invite share or null], every feasible subset within the high cap that holds the required candidates. */
+    /** One-team estimates: [mask, mean, p10, p90, invite share or null], every feasible subset within the high cap (or `habit.high` when that's more) that holds the required candidates. */
     subsets: Array<[number, number, number, number, number | null]>;
 }
 
@@ -524,6 +609,17 @@ export interface PlanOption {
     alone?: { invite: number; smooth: number; points: number };
     /** Searched options only; a qualifier route that entered a feeder and failed finishes "DNQ". */
     why?: EventWhy;
+    /** Expected USD over search runs with the option alone: trips paid, prize won, and trips less prize; `mainTrip` and `km` are to the main event from the team's base. */
+    travel?: { trip: number; prize: number; net: number; mainTrip: number | null; km: number | null; covered: boolean };
+}
+
+/** How trip cost entered the search: `lambda` is the team's USD per 1.0 of smoothed invite odds, `base` its inferred ISO2 home ("" unknown). */
+export interface PlanCost {
+    model: string;
+    base: string;
+    lambda: number;
+    cap: number | null;
+    covered: boolean;
 }
 
 /** `plan/events.json`: per event slug, the planned teams whose default schedule goes there. */
@@ -562,6 +658,8 @@ export interface PlanSchedule {
     marginal: Array<{ option: number; smooth: number; invite: number }>;
     /** Per qualify option, hold-out shares: runs with a place outright, runs it entered a feeder, and of those, runs it qualified. */
     branches: Array<{ option: number; invited: number; entered: number; qualified: number }>;
+    /** Sum of its options' expected trips less prize, USD. */
+    net?: number;
 }
 
 export interface PlanTeamFile {
@@ -586,6 +684,7 @@ export interface PlanTeamFile {
     searched: number[];
     baselines: { habitual: PlanOdds; lockedOnly: PlanOdds };
     schedules: PlanSchedule[];
+    cost?: PlanCost;
     check: {
         /** Over schedules: |exact − one-team| mean points on the exact runs. */
         estimateError: ErrorStats;

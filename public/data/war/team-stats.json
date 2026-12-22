@@ -1863,5 +1863,1295 @@
     "p95": 1.032
    }
   }
+ ],
+ "team_estimates": [
+  {
+   "team_id": "FURIA",
+   "label": "FURIA",
+   "lp_team": "FURIA",
+   "igl_player": null,
+   "maps": 363,
+   "rounds": 7857,
+   "tpv": {
+    "per100": -0.376,
+    "p5": -0.56,
+    "p95": -0.192
+   },
+   "rwoe_econ": {
+    "per100": 4.093,
+    "p5": 3.172,
+    "p95": 4.862
+   },
+   "ct_def": {
+    "per100": 2.738,
+    "p5": 1.468,
+    "p95": 4.285
+   },
+   "t_off": {
+    "per100": 4.531,
+    "p5": 3.146,
+    "p95": 5.666
+   }
+  },
+  {
+   "team_id": "Team Vitality",
+   "label": "Team Vitality",
+   "lp_team": "Team Vitality",
+   "igl_player": null,
+   "maps": 341,
+   "rounds": 7273,
+   "tpv": {
+    "per100": -0.287,
+    "p5": -0.442,
+    "p95": -0.13
+   },
+   "rwoe_econ": {
+    "per100": 7.914,
+    "p5": 6.899,
+    "p95": 8.805
+   },
+   "ct_def": {
+    "per100": 8.686,
+    "p5": 7.044,
+    "p95": 9.874
+   },
+   "t_off": {
+    "per100": 6.71,
+    "p5": 5.457,
+    "p95": 8.223
+   }
+  },
+  {
+   "team_id": "MOUZ",
+   "label": "MOUZ",
+   "lp_team": "MOUZ",
+   "igl_player": null,
+   "maps": 327,
+   "rounds": 7133,
+   "tpv": {
+    "per100": -0.833,
+    "p5": -1.015,
+    "p95": -0.638
+   },
+   "rwoe_econ": {
+    "per100": 4.505,
+    "p5": 3.56,
+    "p95": 5.328
+   },
+   "ct_def": {
+    "per100": 4.006,
+    "p5": 2.809,
+    "p95": 5.269
+   },
+   "t_off": {
+    "per100": 3.748,
+    "p5": 2.205,
+    "p95": 5.002
+   }
+  },
+  {
+   "team_id": "Team Falcons",
+   "label": "Team Falcons",
+   "lp_team": "Team Falcons",
+   "igl_player": null,
+   "maps": 319,
+   "rounds": 7097,
+   "tpv": {
+    "per100": -0.279,
+    "p5": -0.466,
+    "p95": -0.101
+   },
+   "rwoe_econ": {
+    "per100": 5.133,
+    "p5": 4.244,
+    "p95": 6.018
+   },
+   "ct_def": {
+    "per100": 3.999,
+    "p5": 2.718,
+    "p95": 5.291
+   },
+   "t_off": {
+    "per100": 5.388,
+    "p5": 3.858,
+    "p95": 6.562
+   }
+  },
+  {
+   "team_id": "G2 Esports",
+   "label": "G2 Esports",
+   "lp_team": "G2 Esports",
+   "igl_player": null,
+   "maps": 290,
+   "rounds": 6314,
+   "tpv": {
+    "per100": -0.361,
+    "p5": -0.546,
+    "p95": -0.174
+   },
+   "rwoe_econ": {
+    "per100": 3.06,
+    "p5": 2.058,
+    "p95": 4.008
+   },
+   "ct_def": {
+    "per100": 2.011,
+    "p5": 0.561,
+    "p95": 3.509
+   },
+   "t_off": {
+    "per100": 3.027,
+    "p5": 1.646,
+    "p95": 4.121
+   }
+  },
+  {
+   "team_id": "The MongolZ",
+   "label": "The MongolZ",
+   "lp_team": "The MongolZ",
+   "igl_player": null,
+   "maps": 281,
+   "rounds": 6242,
+   "tpv": {
+    "per100": 0.45,
+    "p5": 0.26,
+    "p95": 0.627
+   },
+   "rwoe_econ": {
+    "per100": 2.822,
+    "p5": 1.862,
+    "p95": 3.696
+   },
+   "ct_def": {
+    "per100": 2.327,
+    "p5": 1.023,
+    "p95": 3.671
+   },
+   "t_off": {
+    "per100": 1.983,
+    "p5": 0.61,
+    "p95": 3.268
+   }
+  },
+  {
+   "team_id": "Team Spirit",
+   "label": "Team Spirit",
+   "lp_team": "Team Spirit",
+   "igl_player": null,
+   "maps": 283,
+   "rounds": 6228,
+   "tpv": {
+    "per100": -0.676,
+    "p5": -0.877,
+    "p95": -0.484
+   },
+   "rwoe_econ": {
+    "per100": 6.253,
+    "p5": 5.22,
+    "p95": 7.171
+   },
+   "ct_def": {
+    "per100": 6.104,
+    "p5": 4.746,
+    "p95": 7.68
+   },
+   "t_off": {
+    "per100": 5.599,
+    "p5": 4.211,
+    "p95": 6.844
+   }
+  },
+  {
+   "team_id": "Natus Vincere",
+   "label": "Natus Vincere",
+   "lp_team": "Natus Vincere",
+   "igl_player": null,
+   "maps": 263,
+   "rounds": 5691,
+   "tpv": {
+    "per100": -0.202,
+    "p5": -0.393,
+    "p95": -0.011
+   },
+   "rwoe_econ": {
+    "per100": 4.184,
+    "p5": 3.17,
+    "p95": 5.071
+   },
+   "ct_def": {
+    "per100": 3.207,
+    "p5": 1.896,
+    "p95": 5.077
+   },
+   "t_off": {
+    "per100": 3.88,
+    "p5": 2.718,
+    "p95": 5.011
+   }
+  },
+  {
+   "team_id": "Aurora Gaming",
+   "label": "Aurora Gaming",
+   "lp_team": "Aurora Gaming",
+   "igl_player": null,
+   "maps": 238,
+   "rounds": 5188,
+   "tpv": {
+    "per100": -0.265,
+    "p5": -0.446,
+    "p95": -0.072
+   },
+   "rwoe_econ": {
+    "per100": 2.841,
+    "p5": 1.751,
+    "p95": 3.725
+   },
+   "ct_def": {
+    "per100": 3.446,
+    "p5": 2.13,
+    "p95": 4.667
+   },
+   "t_off": {
+    "per100": 0.839,
+    "p5": -0.502,
+    "p95": 2.03
+   }
+  },
+  {
+   "team_id": "Astralis",
+   "label": "Astralis",
+   "lp_team": "Astralis",
+   "igl_player": null,
+   "maps": 216,
+   "rounds": 4711,
+   "tpv": {
+    "per100": -0.228,
+    "p5": -0.422,
+    "p95": -0.029
+   },
+   "rwoe_econ": {
+    "per100": 1.268,
+    "p5": 0.135,
+    "p95": 2.346
+   },
+   "ct_def": {
+    "per100": 0.4,
+    "p5": -0.734,
+    "p95": 1.642
+   },
+   "t_off": {
+    "per100": 0.757,
+    "p5": -1.01,
+    "p95": 2.295
+   }
+  },
+  {
+   "team_id": "FaZe Clan",
+   "label": "FaZe Clan",
+   "lp_team": "FaZe Clan",
+   "igl_player": null,
+   "maps": 215,
+   "rounds": 4672,
+   "tpv": {
+    "per100": 0.151,
+    "p5": -0.084,
+    "p95": 0.399
+   },
+   "rwoe_econ": {
+    "per100": 2.53,
+    "p5": 1.413,
+    "p95": 3.565
+   },
+   "ct_def": {
+    "per100": 0.938,
+    "p5": -0.531,
+    "p95": 2.369
+   },
+   "t_off": {
+    "per100": 2.949,
+    "p5": 1.272,
+    "p95": 4.658
+   }
+  },
+  {
+   "team_id": "3DMAX",
+   "label": "3DMAX",
+   "lp_team": "3DMAX",
+   "igl_player": null,
+   "maps": 185,
+   "rounds": 4023,
+   "tpv": {
+    "per100": 0.079,
+    "p5": -0.105,
+    "p95": 0.259
+   },
+   "rwoe_econ": {
+    "per100": 0.878,
+    "p5": -0.382,
+    "p95": 2.015
+   },
+   "ct_def": {
+    "per100": -0.535,
+    "p5": -2.045,
+    "p95": 1.075
+   },
+   "t_off": {
+    "per100": 0.963,
+    "p5": -0.752,
+    "p95": 2.518
+   }
+  },
+  {
+   "team_id": "paiN Gaming",
+   "label": "paiN Gaming",
+   "lp_team": "paiN Gaming",
+   "igl_player": null,
+   "maps": 185,
+   "rounds": 4000,
+   "tpv": {
+    "per100": -0.025,
+    "p5": -0.235,
+    "p95": 0.175
+   },
+   "rwoe_econ": {
+    "per100": -0.036,
+    "p5": -1.325,
+    "p95": 1.071
+   },
+   "ct_def": {
+    "per100": -1.329,
+    "p5": -3.012,
+    "p95": 0.391
+   },
+   "t_off": {
+    "per100": -0.109,
+    "p5": -1.35,
+    "p95": 1.08
+   }
+  },
+  {
+   "team_id": "Legacy",
+   "label": "Legacy",
+   "lp_team": "Legacy",
+   "igl_player": null,
+   "maps": 177,
+   "rounds": 3843,
+   "tpv": {
+    "per100": -0.487,
+    "p5": -0.719,
+    "p95": -0.225
+   },
+   "rwoe_econ": {
+    "per100": 1.107,
+    "p5": -0.198,
+    "p95": 2.219
+   },
+   "ct_def": {
+    "per100": 0.461,
+    "p5": -1.333,
+    "p95": 2.034
+   },
+   "t_off": {
+    "per100": 0.423,
+    "p5": -1.613,
+    "p95": 1.931
+   }
+  },
+  {
+   "team_id": "GamerLegion",
+   "label": "GamerLegion",
+   "lp_team": "GamerLegion",
+   "igl_player": null,
+   "maps": 177,
+   "rounds": 3798,
+   "tpv": {
+    "per100": 0.097,
+    "p5": -0.115,
+    "p95": 0.301
+   },
+   "rwoe_econ": {
+    "per100": 1.145,
+    "p5": -0.128,
+    "p95": 2.455
+   },
+   "ct_def": {
+    "per100": -0.538,
+    "p5": -2.468,
+    "p95": 1.342
+   },
+   "t_off": {
+    "per100": 1.509,
+    "p5": 0.122,
+    "p95": 2.849
+   }
+  },
+  {
+   "team_id": "Team Liquid",
+   "label": "Team Liquid",
+   "lp_team": "Team Liquid",
+   "igl_player": null,
+   "maps": 161,
+   "rounds": 3514,
+   "tpv": {
+    "per100": 0.194,
+    "p5": -0.016,
+    "p95": 0.396
+   },
+   "rwoe_econ": {
+    "per100": 0.263,
+    "p5": -1.098,
+    "p95": 1.372
+   },
+   "ct_def": {
+    "per100": 0.133,
+    "p5": -1.736,
+    "p95": 1.831
+   },
+   "t_off": {
+    "per100": -1.085,
+    "p5": -2.769,
+    "p95": 0.821
+   }
+  },
+  {
+   "team_id": "PARIVISION",
+   "label": "PARIVISION",
+   "lp_team": "PARIVISION",
+   "igl_player": null,
+   "maps": 129,
+   "rounds": 2857,
+   "tpv": {
+    "per100": -0.227,
+    "p5": -0.471,
+    "p95": 0.047
+   },
+   "rwoe_econ": {
+    "per100": 1.811,
+    "p5": 0.473,
+    "p95": 2.984
+   },
+   "ct_def": {
+    "per100": 1.101,
+    "p5": -0.934,
+    "p95": 2.974
+   },
+   "t_off": {
+    "per100": 1.023,
+    "p5": -0.477,
+    "p95": 2.438
+   }
+  },
+  {
+   "team_id": "TYLOO",
+   "label": "TYLOO",
+   "lp_team": "TYLOO",
+   "igl_player": null,
+   "maps": 125,
+   "rounds": 2690,
+   "tpv": {
+    "per100": 0.448,
+    "p5": 0.262,
+    "p95": 0.636
+   },
+   "rwoe_econ": {
+    "per100": -1.015,
+    "p5": -2.483,
+    "p95": 0.293
+   },
+   "ct_def": {
+    "per100": -0.998,
+    "p5": -2.54,
+    "p95": 0.828
+   },
+   "t_off": {
+    "per100": -2.017,
+    "p5": -3.616,
+    "p95": -0.02
+   }
+  },
+  {
+   "team_id": "B8",
+   "label": "B8",
+   "lp_team": "B8",
+   "igl_player": null,
+   "maps": 121,
+   "rounds": 2652,
+   "tpv": {
+    "per100": 0.013,
+    "p5": -0.218,
+    "p95": 0.221
+   },
+   "rwoe_econ": {
+    "per100": 0.884,
+    "p5": -0.524,
+    "p95": 2.082
+   },
+   "ct_def": {
+    "per100": 1.086,
+    "p5": -0.463,
+    "p95": 3.183
+   },
+   "t_off": {
+    "per100": -0.658,
+    "p5": -2.676,
+    "p95": 0.992
+   }
+  },
+  {
+   "team_id": "MIBR",
+   "label": "MIBR",
+   "lp_team": "MIBR",
+   "igl_player": null,
+   "maps": 117,
+   "rounds": 2534,
+   "tpv": {
+    "per100": 0.418,
+    "p5": 0.133,
+    "p95": 0.699
+   },
+   "rwoe_econ": {
+    "per100": 0.003,
+    "p5": -1.502,
+    "p95": 1.482
+   },
+   "ct_def": {
+    "per100": -0.846,
+    "p5": -2.692,
+    "p95": 1.061
+   },
+   "t_off": {
+    "per100": -0.246,
+    "p5": -2.008,
+    "p95": 1.212
+   }
+  },
+  {
+   "team_id": "Virtus.pro",
+   "label": "Virtus.pro",
+   "lp_team": "Virtus.pro",
+   "igl_player": null,
+   "maps": 113,
+   "rounds": 2463,
+   "tpv": {
+    "per100": 0.034,
+    "p5": -0.238,
+    "p95": 0.298
+   },
+   "rwoe_econ": {
+    "per100": 0.489,
+    "p5": -1.141,
+    "p95": 2.047
+   },
+   "ct_def": {
+    "per100": -0.571,
+    "p5": -2.181,
+    "p95": 1.478
+   },
+   "t_off": {
+    "per100": 0.279,
+    "p5": -1.412,
+    "p95": 2.259
+   }
+  },
+  {
+   "team_id": "HEROIC",
+   "label": "HEROIC",
+   "lp_team": "HEROIC",
+   "igl_player": null,
+   "maps": 107,
+   "rounds": 2281,
+   "tpv": {
+    "per100": 0.094,
+    "p5": -0.149,
+    "p95": 0.323
+   },
+   "rwoe_econ": {
+    "per100": -0.476,
+    "p5": -2.006,
+    "p95": 0.772
+   },
+   "ct_def": {
+    "per100": -1.955,
+    "p5": -3.312,
+    "p95": -0.584
+   },
+   "t_off": {
+    "per100": 0.015,
+    "p5": -2.368,
+    "p95": 1.698
+   }
+  },
+  {
+   "team_id": "FUT Esports",
+   "label": "FUT Esports",
+   "lp_team": "FUT Esports",
+   "igl_player": null,
+   "maps": 101,
+   "rounds": 2250,
+   "tpv": {
+    "per100": 0.165,
+    "p5": -0.072,
+    "p95": 0.426
+   },
+   "rwoe_econ": {
+    "per100": 2.985,
+    "p5": 1.683,
+    "p95": 4.167
+   },
+   "ct_def": {
+    "per100": 2.814,
+    "p5": 1.075,
+    "p95": 4.075
+   },
+   "t_off": {
+    "per100": 1.388,
+    "p5": -0.42,
+    "p95": 2.909
+   }
+  },
+  {
+   "team_id": "BetBoom Team",
+   "label": "BetBoom Team",
+   "lp_team": "BetBoom Team",
+   "igl_player": null,
+   "maps": 92,
+   "rounds": 2013,
+   "tpv": {
+    "per100": 0.159,
+    "p5": -0.042,
+    "p95": 0.353
+   },
+   "rwoe_econ": {
+    "per100": 1.97,
+    "p5": 0.19,
+    "p95": 3.376
+   },
+   "ct_def": {
+    "per100": 2.428,
+    "p5": 0.182,
+    "p95": 4.464
+   },
+   "t_off": {
+    "per100": -0.142,
+    "p5": -1.372,
+    "p95": 1.46
+   }
+  },
+  {
+   "team_id": "M80",
+   "label": "M80",
+   "lp_team": "M80",
+   "igl_player": null,
+   "maps": 92,
+   "rounds": 1965,
+   "tpv": {
+    "per100": -0.02,
+    "p5": -0.172,
+    "p95": 0.143
+   },
+   "rwoe_econ": {
+    "per100": -0.442,
+    "p5": -1.815,
+    "p95": 0.878
+   },
+   "ct_def": {
+    "per100": 0.217,
+    "p5": -1.702,
+    "p95": 1.708
+   },
+   "t_off": {
+    "per100": -2.059,
+    "p5": -3.587,
+    "p95": -0.22
+   }
+  },
+  {
+   "team_id": "9z Team",
+   "label": "9z Team",
+   "lp_team": "9z Team",
+   "igl_player": null,
+   "maps": 82,
+   "rounds": 1671,
+   "tpv": {
+    "per100": -0.16,
+    "p5": -0.296,
+    "p95": -0.016
+   },
+   "rwoe_econ": {
+    "per100": 0.727,
+    "p5": -1.435,
+    "p95": 2.689
+   },
+   "ct_def": {
+    "per100": 1.414,
+    "p5": -0.862,
+    "p95": 3.424
+   },
+   "t_off": {
+    "per100": -1.561,
+    "p5": -3.544,
+    "p95": 0.716
+   }
+  },
+  {
+   "team_id": "FlyQuest",
+   "label": "FlyQuest",
+   "lp_team": "FlyQuest",
+   "igl_player": null,
+   "maps": 74,
+   "rounds": 1568,
+   "tpv": {
+    "per100": 0.067,
+    "p5": -0.156,
+    "p95": 0.307
+   },
+   "rwoe_econ": {
+    "per100": -0.951,
+    "p5": -2.465,
+    "p95": 0.747
+   },
+   "ct_def": {
+    "per100": 0.118,
+    "p5": -1.988,
+    "p95": 1.862
+   },
+   "t_off": {
+    "per100": -2.614,
+    "p5": -4.722,
+    "p95": -0.602
+   }
+  },
+  {
+   "team_id": "Lynn Vision Gaming",
+   "label": "Lynn Vision Gaming",
+   "lp_team": "Lynn Vision Gaming",
+   "igl_player": null,
+   "maps": 76,
+   "rounds": 1565,
+   "tpv": {
+    "per100": 0.007,
+    "p5": -0.271,
+    "p95": 0.283
+   },
+   "rwoe_econ": {
+    "per100": -2.478,
+    "p5": -4.18,
+    "p95": -0.778
+   },
+   "ct_def": {
+    "per100": -0.816,
+    "p5": -2.96,
+    "p95": 0.826
+   },
+   "t_off": {
+    "per100": -4.325,
+    "p5": -5.953,
+    "p95": -2.538
+   }
+  },
+  {
+   "team_id": "NRG",
+   "label": "NRG",
+   "lp_team": "NRG",
+   "igl_player": null,
+   "maps": 72,
+   "rounds": 1552,
+   "tpv": {
+    "per100": -0.238,
+    "p5": -0.533,
+    "p95": 0.054
+   },
+   "rwoe_econ": {
+    "per100": -0.991,
+    "p5": -2.514,
+    "p95": 0.521
+   },
+   "ct_def": {
+    "per100": -0.19,
+    "p5": -2.196,
+    "p95": 1.629
+   },
+   "t_off": {
+    "per100": -2.526,
+    "p5": -4.492,
+    "p95": -0.268
+   }
+  },
+  {
+   "team_id": "Eternal Fire",
+   "label": "Eternal Fire",
+   "lp_team": "Eternal Fire",
+   "igl_player": null,
+   "maps": 68,
+   "rounds": 1551,
+   "tpv": {
+    "per100": 0.206,
+    "p5": -0.035,
+    "p95": 0.421
+   },
+   "rwoe_econ": {
+    "per100": 3.524,
+    "p5": 1.839,
+    "p95": 5.217
+   },
+   "ct_def": {
+    "per100": 2.214,
+    "p5": 0.453,
+    "p95": 4.26
+   },
+   "t_off": {
+    "per100": 3.052,
+    "p5": 0.9,
+    "p95": 5.174
+   }
+  },
+  {
+   "team_id": "BIG",
+   "label": "BIG",
+   "lp_team": "BIG",
+   "igl_player": null,
+   "maps": 70,
+   "rounds": 1465,
+   "tpv": {
+    "per100": -0.095,
+    "p5": -0.307,
+    "p95": 0.128
+   },
+   "rwoe_econ": {
+    "per100": -0.697,
+    "p5": -2.366,
+    "p95": 0.923
+   },
+   "ct_def": {
+    "per100": -0.851,
+    "p5": -2.477,
+    "p95": 1.24
+   },
+   "t_off": {
+    "per100": -1.241,
+    "p5": -3.572,
+    "p95": 1.611
+   }
+  },
+  {
+   "team_id": "Ninjas in Pyjamas",
+   "label": "Ninjas in Pyjamas",
+   "lp_team": "Ninjas in Pyjamas",
+   "igl_player": null,
+   "maps": 66,
+   "rounds": 1437,
+   "tpv": {
+    "per100": 0.334,
+    "p5": 0.154,
+    "p95": 0.533
+   },
+   "rwoe_econ": {
+    "per100": -0.157,
+    "p5": -1.903,
+    "p95": 1.548
+   },
+   "ct_def": {
+    "per100": -0.699,
+    "p5": -2.499,
+    "p95": 0.988
+   },
+   "t_off": {
+    "per100": -0.506,
+    "p5": -2.336,
+    "p95": 0.968
+   }
+  },
+  {
+   "team_id": "Nemiga Gaming",
+   "label": "Nemiga Gaming",
+   "lp_team": "Nemiga Gaming",
+   "igl_player": null,
+   "maps": 49,
+   "rounds": 1078,
+   "tpv": {
+    "per100": 0.33,
+    "p5": 0.08,
+    "p95": 0.564
+   },
+   "rwoe_econ": {
+    "per100": 1.719,
+    "p5": -0.128,
+    "p95": 3.344
+   },
+   "ct_def": {
+    "per100": 0.063,
+    "p5": -1.535,
+    "p95": 1.43
+   },
+   "t_off": {
+    "per100": 1.98,
+    "p5": -0.127,
+    "p95": 3.633
+   }
+  },
+  {
+   "team_id": "Complexity",
+   "label": "Complexity",
+   "lp_team": "Complexity",
+   "igl_player": null,
+   "maps": 47,
+   "rounds": 1006,
+   "tpv": {
+    "per100": 0.424,
+    "p5": 0.227,
+    "p95": 0.62
+   },
+   "rwoe_econ": {
+    "per100": -0.234,
+    "p5": -2.259,
+    "p95": 2.147
+   },
+   "ct_def": {
+    "per100": -0.442,
+    "p5": -2.947,
+    "p95": 1.776
+   },
+   "t_off": {
+    "per100": -0.666,
+    "p5": -2.739,
+    "p95": 1.681
+   }
+  },
+  {
+   "team_id": "magic",
+   "label": "magic",
+   "lp_team": "magic",
+   "igl_player": null,
+   "maps": 42,
+   "rounds": 982,
+   "tpv": {
+    "per100": -0.079,
+    "p5": -0.28,
+    "p95": 0.133
+   },
+   "rwoe_econ": {
+    "per100": -0.206,
+    "p5": -1.843,
+    "p95": 1.414
+   },
+   "ct_def": {
+    "per100": -0.487,
+    "p5": -1.902,
+    "p95": 1.075
+   },
+   "t_off": {
+    "per100": -0.651,
+    "p5": -2.525,
+    "p95": 1.14
+   }
+  },
+  {
+   "team_id": "SAW",
+   "label": "SAW",
+   "lp_team": "SAW",
+   "igl_player": null,
+   "maps": 41,
+   "rounds": 852,
+   "tpv": {
+    "per100": 0.177,
+    "p5": 0.027,
+    "p95": 0.33
+   },
+   "rwoe_econ": {
+    "per100": -1.164,
+    "p5": -3.033,
+    "p95": 0.546
+   },
+   "ct_def": {
+    "per100": -1.931,
+    "p5": -4.267,
+    "p95": 0.023
+   },
+   "t_off": {
+    "per100": -0.714,
+    "p5": -2.205,
+    "p95": 0.88
+   }
+  },
+  {
+   "team_id": "Passion UA",
+   "label": "Passion UA",
+   "lp_team": "Passion UA",
+   "igl_player": null,
+   "maps": 38,
+   "rounds": 810,
+   "tpv": {
+    "per100": 0.237,
+    "p5": 0.067,
+    "p95": 0.393
+   },
+   "rwoe_econ": {
+    "per100": -1.322,
+    "p5": -3.238,
+    "p95": 0.506
+   },
+   "ct_def": {
+    "per100": -0.21,
+    "p5": -1.946,
+    "p95": 2.105
+   },
+   "t_off": {
+    "per100": -2.43,
+    "p5": -4.281,
+    "p95": -0.218
+   }
+  },
+  {
+   "team_id": "Gentle Mates",
+   "label": "Gentle Mates",
+   "lp_team": "Gentle Mates",
+   "igl_player": null,
+   "maps": 37,
+   "rounds": 791,
+   "tpv": {
+    "per100": -0.068,
+    "p5": -0.311,
+    "p95": 0.169
+   },
+   "rwoe_econ": {
+    "per100": 1.116,
+    "p5": -0.797,
+    "p95": 3.041
+   },
+   "ct_def": {
+    "per100": 0.498,
+    "p5": -1.554,
+    "p95": 2.212
+   },
+   "t_off": {
+    "per100": 0.52,
+    "p5": -1.079,
+    "p95": 2.249
+   }
+  },
+  {
+   "team_id": "Wildcard",
+   "label": "Wildcard",
+   "lp_team": "Wildcard",
+   "igl_player": null,
+   "maps": 35,
+   "rounds": 790,
+   "tpv": {
+    "per100": 0.118,
+    "p5": -0.03,
+    "p95": 0.279
+   },
+   "rwoe_econ": {
+    "per100": -1.169,
+    "p5": -3.352,
+    "p95": 1.225
+   },
+   "ct_def": {
+    "per100": -1.118,
+    "p5": -3.518,
+    "p95": 0.855
+   },
+   "t_off": {
+    "per100": -1.356,
+    "p5": -4.653,
+    "p95": 1.978
+   }
+  },
+  {
+   "team_id": "HOTU",
+   "label": "HOTU",
+   "lp_team": "HOTU",
+   "igl_player": null,
+   "maps": 31,
+   "rounds": 660,
+   "tpv": {
+    "per100": 0.116,
+    "p5": -0.069,
+    "p95": 0.309
+   },
+   "rwoe_econ": {
+    "per100": 1.424,
+    "p5": -0.807,
+    "p95": 3.433
+   },
+   "ct_def": {
+    "per100": -0.084,
+    "p5": -1.68,
+    "p95": 2.854
+   },
+   "t_off": {
+    "per100": 1.234,
+    "p5": -0.18,
+    "p95": 2.612
+   }
+  },
+  {
+   "team_id": "Monte",
+   "label": "Monte",
+   "lp_team": "Monte",
+   "igl_player": null,
+   "maps": 30,
+   "rounds": 647,
+   "tpv": {
+    "per100": -0.041,
+    "p5": -0.187,
+    "p95": 0.108
+   },
+   "rwoe_econ": {
+    "per100": 0.663,
+    "p5": -1.446,
+    "p95": 2.457
+   },
+   "ct_def": {
+    "per100": -0.279,
+    "p5": -2.33,
+    "p95": 1.591
+   },
+   "t_off": {
+    "per100": 0.587,
+    "p5": -1.033,
+    "p95": 2.133
+   }
+  },
+  {
+   "team_id": "Imperial Esports",
+   "label": "Imperial Esports",
+   "lp_team": "Imperial Esports",
+   "igl_player": null,
+   "maps": 30,
+   "rounds": 624,
+   "tpv": {
+    "per100": 0.049,
+    "p5": -0.13,
+    "p95": 0.239
+   },
+   "rwoe_econ": {
+    "per100": -2.079,
+    "p5": -4.216,
+    "p95": 0.359
+   },
+   "ct_def": {
+    "per100": -2.938,
+    "p5": -5.238,
+    "p95": -0.472
+   },
+   "t_off": {
+    "per100": -0.153,
+    "p5": -1.822,
+    "p95": 1.528
+   }
+  },
+  {
+   "team_id": "Fluxo",
+   "label": "Fluxo",
+   "lp_team": "Fluxo",
+   "igl_player": null,
+   "maps": 24,
+   "rounds": 475,
+   "tpv": {
+    "per100": 0.082,
+    "p5": -0.139,
+    "p95": 0.318
+   },
+   "rwoe_econ": {
+    "per100": -3.374,
+    "p5": -5.581,
+    "p95": -0.983
+   },
+   "ct_def": {
+    "per100": -1.515,
+    "p5": -3.272,
+    "p95": 0.618
+   },
+   "t_off": {
+    "per100": -3.253,
+    "p5": -4.731,
+    "p95": -0.631
+   }
+  },
+  {
+   "team_id": "The Huns Esports",
+   "label": "The Huns Esports",
+   "lp_team": "The Huns Esports",
+   "igl_player": null,
+   "maps": 19,
+   "rounds": 395,
+   "tpv": {
+    "per100": 0.043,
+    "p5": -0.074,
+    "p95": 0.193
+   },
+   "rwoe_econ": {
+    "per100": -2.747,
+    "p5": -4.834,
+    "p95": -0.384
+   },
+   "ct_def": {
+    "per100": -2.076,
+    "p5": -4.069,
+    "p95": -0.11
+   },
+   "t_off": {
+    "per100": -1.617,
+    "p5": -3.483,
+    "p95": 0.26
+   }
+  },
+  {
+   "team_id": "Inner Circle Esports",
+   "label": "Inner Circle Esports",
+   "lp_team": "Inner Circle Esports",
+   "igl_player": null,
+   "maps": 17,
+   "rounds": 362,
+   "tpv": {
+    "per100": 0.086,
+    "p5": -0.046,
+    "p95": 0.22
+   },
+   "rwoe_econ": {
+    "per100": 1.292,
+    "p5": -1.783,
+    "p95": 3.872
+   },
+   "ct_def": {
+    "per100": -0.575,
+    "p5": -1.982,
+    "p95": 0.902
+   },
+   "t_off": {
+    "per100": 1.609,
+    "p5": -0.11,
+    "p95": 3.25
+   }
+  },
+  {
+   "team_id": "BC.Game Esports",
+   "label": "BC.Game Esports",
+   "lp_team": "BC.Game Esports",
+   "igl_player": null,
+   "maps": 18,
+   "rounds": 357,
+   "tpv": {
+    "per100": 0.067,
+    "p5": -0.134,
+    "p95": 0.236
+   },
+   "rwoe_econ": {
+    "per100": -1.109,
+    "p5": -4.051,
+    "p95": 1.786
+   },
+   "ct_def": {
+    "per100": -0.375,
+    "p5": -2.767,
+    "p95": 2.843
+   },
+   "t_off": {
+    "per100": -1.592,
+    "p5": -3.193,
+    "p95": 0.187
+   }
+  }
  ]
 }

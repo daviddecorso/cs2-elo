@@ -325,9 +325,7 @@ export const RadarHeatmap = ({
                 )}
             </div>
             {legend && <div className="max-w-[540px]">{legend}</div>}
-            <div className="text-xs text-muted">
-                Positions from HLTV demos parsed with awpy · Radar images &copy; Valve
-            </div>
+            <div className="text-xs text-muted">Radar images &copy; Valve</div>
         </div>
     );
 };

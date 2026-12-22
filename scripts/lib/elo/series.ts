@@ -11,6 +11,21 @@ export const seriesWinProbability = (p: number, bestOf: number, mapTemp = 1): nu
     return total;
 };
 
+/** Every final score of a best-of-`bestOf` series, sweep for side 0 first; the terms are `seriesWinProbability`'s. */
+export const seriesScoreDistribution = (p: number, bestOf: number, mapTemp = 1): Array<{ score: [number, number]; p: number }> => {
+    const need = Math.floor(seriesLength(bestOf) / 2) + 1;
+    if (need > 1 && mapTemp !== 1 && p > 0 && p < 1) p = 1 / (1 + (p / (1 - p)) ** -mapTemp);
+    const wins: Array<{ score: [number, number]; p: number }> = [];
+    const losses: Array<{ score: [number, number]; p: number }> = [];
+    let binom = 1;
+    for (let lost = 0; lost < need; lost++) {
+        if (lost > 0) binom = (binom * (need - 1 + lost)) / lost;
+        wins.push({ score: [need, lost], p: binom * p ** need * (1 - p) ** lost });
+        losses.push({ score: [lost, need], p: binom * (1 - p) ** need * p ** lost });
+    }
+    return [...wins, ...losses.reverse()];
+};
+
 /** Bo2 series that produced a winner are scored as Bo3; anything longer than Bo3 as Bo5. */
 export const seriesLength = (bestOf: number): 1 | 3 | 5 => (bestOf <= 1 ? 1 : bestOf <= 3 ? 3 : 5);
 

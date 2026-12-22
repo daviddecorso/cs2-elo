@@ -109,16 +109,6 @@ export const MajorInvites = ({ slug, switcher }: { slug: string; switcher?: Reac
             <PageHeader
                 eyebrow="Announced events only"
                 title={`${data.name} invite odds`}
-                subtitle={
-                    <>
-                        VRS snapshot {data.snapshotDate}
-                        {data.snapshotEstimated && " (estimated)"} / Elo and results as of {data.asOf} /{" "}
-                        {data.n.toLocaleString("en-US")} simulations /{" "}
-                        <Link to="/methodology" className="text-accent hover:underline">
-                            methodology
-                        </Link>
-                    </>
-                }
                 actions={
                     <div className="flex flex-wrap gap-2">
                         <TextInput

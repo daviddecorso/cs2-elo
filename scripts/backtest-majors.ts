@@ -91,7 +91,7 @@ const engineAt = (t: number) => {
 const unrated = new Set<string>();
 const eloAt = (t: number, drift = 0, horizon = 0): Predictor => {
     const engine = engineAt(t);
-    return new Predictor(engine, params, t, { driftPerDay: drift, horizons: [horizon], fallbackRating: engine.tierMean(2, t) });
+    return new Predictor(engine, params, t, { driftPerDay: drift, horizons: [horizon], fallbackRating: engine.populatedTierMean(2, t) });
 };
 const coinFlip: SeriesModel = { resample: () => {}, setHorizon: () => {}, seriesProbability: () => 0.5 };
 

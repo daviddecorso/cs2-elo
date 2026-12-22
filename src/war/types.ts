@@ -110,6 +110,17 @@ export interface TeamDuelStint extends Partial<Record<DuelStatKey, DuelRate>> {
     opening_duels?: number;
 }
 
+export interface TeamDuelEstimate extends Partial<Record<DuelStatKey, DuelRate>> {
+    team_id: string;
+    label: string;
+    lp_team: string;
+    igl_player: null;
+    maps: number;
+    rounds: number;
+    duels?: number;
+    opening_duels?: number;
+}
+
 /** `cs2wp duel-stats --publish`; only stats that passed their split-half gate appear in `stats`. */
 export interface TeamDuelsData {
     generated_at: string;
@@ -119,6 +130,7 @@ export interface TeamDuelsData {
     stats: Partial<Record<DuelStatKey, DuelStatMeta>>;
     source: { demos: string; attribution: string; liquipedia: string };
     teams: TeamDuelStint[];
+    team_estimates?: TeamDuelEstimate[];
 }
 
 export type TeamStatKey = "tpv" | "rwoe_econ" | "conv" | "rwoe_war" | "ct_def" | "t_off";
@@ -145,6 +157,37 @@ export interface TeamStatStint extends Partial<Record<TeamStatKey, Rate>> {
     rounds: number;
 }
 
+export interface TeamStatEstimate extends Partial<Record<TeamStatKey, Rate>> {
+    team_id: string;
+    label: string;
+    lp_team: string;
+    igl_player: null;
+    maps: number;
+    rounds: number;
+}
+
+/** Win-rate points per 100 rounds on that side, above the league's CT rate. */
+export interface TeamSideEvent {
+    team: string;
+    /** Liquipedia tournament page. */
+    event: string;
+    /** First and last `YYYY-MM-DD` with parsed demos at the event. */
+    start: string;
+    end: string;
+    ct_rounds: number;
+    t_rounds: number;
+    ct_def: number;
+    t_off: number;
+}
+
+/** `cs2wp team-side-events`; events with fewer than `min_rounds` rounds on either side are dropped. */
+export interface TeamSideEventsData {
+    generated_at: string;
+    min_rounds: number;
+    source: { demos: string; attribution: string; liquipedia: string };
+    events: TeamSideEvent[];
+}
+
 /** `cs2wp team-stats --publish`; only stats that passed their gates appear in `stats`. */
 export interface TeamStatsData {
     generated_at: string;
@@ -152,6 +195,7 @@ export interface TeamStatsData {
     stats: Partial<Record<TeamStatKey, TeamStatMeta>>;
     source: { demos: string; attribution: string; liquipedia: string };
     teams: TeamStatStint[];
+    team_estimates?: TeamStatEstimate[];
 }
 
 /** `contact` is per 100 rounds; `post_*` are win-rate points per 100 post-plant rounds, T planting or CT defending. */
@@ -170,6 +214,15 @@ export interface TacticsStint extends Partial<Record<TacticsKey, Rate>> {
     maps: number;
 }
 
+export interface TacticsEstimate extends Partial<Record<TacticsKey, Rate>> {
+    team_id: string;
+    label: string;
+    lp_team: string;
+    igl_player: null;
+    maps: number;
+    rounds: number;
+}
+
 /** `cs2wp tactics --publish`; `stats` is keyed by stat (`contact`, `post`), so `post` covers both post-plant columns. */
 export interface TacticsData {
     generated_at: string;
@@ -177,6 +230,7 @@ export interface TacticsData {
     stats: Partial<Record<"contact" | "post" | "exec" | "ctrl30" | "ctrl45" | "ctrl60", TacticsMeta>>;
     source: { demos: string; attribution: string; liquipedia: string };
     teams: TacticsStint[];
+    team_estimates?: TacticsEstimate[];
 }
 
 /** `clutch` is 1vN, `disadv` the first time a team falls behind in men alive; `adv` never passed its gate. */
@@ -200,6 +254,14 @@ export interface ClutchStint extends Partial<Record<ClutchKey, ClutchRate>> {
     label: string;
     lp_team: string;
     igl_player: string | null;
+    maps: number;
+}
+
+export interface ClutchEstimate extends Partial<Record<ClutchKey, ClutchRate>> {
+    team_id: string;
+    label: string;
+    lp_team: string;
+    igl_player: null;
     maps: number;
 }
 
@@ -264,6 +326,7 @@ export interface ClutchData {
     player_stats: Partial<Record<"clutch", ClutchMeta>>;
     source: { demos: string; attribution: string; liquipedia: string };
     teams: ClutchStint[];
+    team_estimates?: ClutchEstimate[];
     players: ClutchPlayer[];
 }
 
@@ -272,6 +335,33 @@ export interface ValidationScore {
     pairs?: number;
     players?: number;
     spearman_brown?: number | null;
+}
+
+export interface PositionBaselineCell {
+    map: string;
+    side: "CT" | "T";
+    role: string;
+    /** Parent CT position when `role` is a sub-position (e.g. "B" for "B Doors"); null otherwise. */
+    position: string | null;
+    rounds: number;
+    events: number;
+    rawPer100: number;
+    parentPer100: number;
+    weight: number;
+    baselinePer100: number;
+    /** The side's mean for this cell's group (AWPer or non-AWPer) minus `baselinePer100`: positive for lower-credit spots. */
+    adjustmentPer100: number;
+}
+
+export interface PositionsData {
+    generatedAt: string;
+    credit: CreditVersion;
+    /** Round-weighted mean baseline of each side's non-AWPer cells, the zero point of their `adjustmentPer100`. */
+    nonAwperMeansPer100: { ct: number; t: number };
+    /** Same for AWPer cells. */
+    awperMeansPer100: { ct: number; t: number };
+    source: PlayerWarData["source"];
+    cells: PositionBaselineCell[];
 }
 
 export interface PlayerWarData {

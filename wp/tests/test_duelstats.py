@@ -1,8 +1,10 @@
+import json
+
 import numpy as np
 import polars as pl
 import pytest
 
-from cs2wp.duelstats import (OPEN, PARTS, STATS, duel_values, independence, long_team_maps, player_maps,
+from cs2wp.duelstats import (OPEN, PARTS, STATS, duel_values, export_public, independence, long_team_maps, player_maps,
                              player_split_half, team_maps)
 from cs2wp.states import CT, T
 from cs2wp.teamfactor import fit_team_factor, split_half_team_factor
@@ -137,3 +139,29 @@ def test_player_split_half_finds_a_planted_skill():
     halves = _alternating(pl.DataFrame(rows), ["steamid"])
     r = player_split_half(halves, "exec", "duels", resamples=200)
     assert r["r"] > 0.3 and r["r_ci"][0] > 0 and r["k"] > 0
+
+
+def test_public_export_keeps_the_team_fit_separate_from_stints(tmp_path):
+    est = pl.DataFrame([
+        {"unit_type": "stint", "stat": "exec", "unit_id": "Team Spirit#0", "label": "Team Spirit (IGL)",
+         "lp_team": "Team Spirit", "igl_player": "IGL", "maps": 20, "rounds": 500, "weight": 1000,
+         "per100": 1.0, "per100_p5": 0.5, "per100_p95": 1.5, "per100_rounds": 2.0,
+         "per100_rounds_p5": 1.0, "per100_rounds_p95": 3.0},
+        {"unit_type": "team", "stat": "exec", "unit_id": "Team Spirit", "label": "Team Spirit",
+         "lp_team": "Team Spirit", "igl_player": None, "maps": 40, "rounds": 1000, "weight": 2000,
+         "per100": 2.0, "per100_p5": 1.5, "per100_p95": 2.5, "per100_rounds": 4.0,
+         "per100_rounds_p5": 3.0, "per100_rounds_p95": 5.0},
+    ], schema_overrides={"igl_player": pl.String})
+    teams = {"stint": {"exec": {"split": {"r": 0.5, "r_ci": (0.3, 0.7), "k_rounds": 1000}, "elo": None}}}
+
+    assert export_public(est, teams, {"published": ["exec"], "definition": None, "parts": []}, 300, tmp_path) == 0
+
+    payload = json.loads((tmp_path / "team-duels.json").read_text())
+    assert payload["teams"][0]["exec"]["per100"] == 1.0
+    assert payload["team_estimates"] == [{
+        "team_id": "Team Spirit", "label": "Team Spirit", "lp_team": "Team Spirit", "igl_player": None,
+        "maps": 40, "rounds": 1000, "duels": 2000, "exec": {
+            "per100": 2.0, "p5": 1.5, "p95": 2.5, "per100_rounds": 4.0,
+            "per100_rounds_p5": 3.0, "per100_rounds_p95": 5.0,
+        },
+    }]

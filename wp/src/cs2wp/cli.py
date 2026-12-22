@@ -112,7 +112,12 @@ def cmd_validate_roles(args) -> int:
 def cmd_baselines(args) -> int:
     from .baselines import build
 
-    return build(use_subpositions=not args.no_subpositions, write_sub_copy=args.subpositions, blend=args.blend)
+    return build(
+        use_subpositions=not args.no_subpositions,
+        write_sub_copy=args.subpositions,
+        blend=args.blend,
+        publish=args.publish,
+    )
 
 
 def cmd_duels(args) -> int:
@@ -184,6 +189,12 @@ def cmd_team_stats(args) -> int:
     from .teamstats import build
 
     return build(min_rounds=args.min_rounds, resamples=args.resamples, publish=args.publish)
+
+
+def cmd_team_side_events(args) -> int:
+    from .teamstats import build_event_side_ratings
+
+    return build_event_side_ratings()
 
 
 def cmd_tactics(args) -> int:
@@ -313,6 +324,7 @@ def main() -> None:
     group.add_argument("--subpositions", action="store_true", help="Write .sub.parquet / .sub.md instead of the default paths")
     group.add_argument("--blend", action="store_true",
                        help="Also fit the w·wpa_opp + (1−w)·nwpa_event blends; writes .blend.parquet / .blend.md")
+    p.add_argument("--publish", action="store_true", help="Write public/data/war/positions.json")
     p = sub.add_parser("duels", help="Expected duel wins from weapons, peeker vs holder, flashes, HP and distance")
     p.add_argument("--ablations", action="store_true", help="Also cross-fit the model without each input group")
     p.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto", help="XGBoost device")
@@ -354,6 +366,8 @@ def main() -> None:
     p.add_argument("--min-rounds", type=int, default=300, help="Rounds a team or stint needs for the split-half")
     p.add_argument("--resamples", type=int, default=1000)
     p.add_argument("--publish", action="store_true", help="Write public/data/war/team-stats.json for the stats that pass")
+    sub.add_parser("team-side-events", help="Publish adjusted T/CT ratings per team and event from the cached "
+                                            "team-rounds.parquet (CPU only)")
     p = sub.add_parser("tactics", help="Execute success, post-plant conversion, map control and numbers at contact "
                                        "per team, with their gates")
     p.add_argument("--min-rounds", type=int, default=300, help="Rounds a team or stint needs for the split-half")
@@ -405,7 +419,7 @@ def main() -> None:
                 "validate": cmd_validate, "publish": cmd_publish, "positions": cmd_positions, "roles": cmd_roles,
                 "validate-roles": cmd_validate_roles, "baselines": cmd_baselines, "duels": cmd_duels,
                 "usage": cmd_usage, "igls": cmd_igls, "war": cmd_war, "validate-war": cmd_validate_war,
-                "team-factor": cmd_team_factor, "duel-stats": cmd_duel_stats, "team-stats": cmd_team_stats, "tactics": cmd_tactics,
+                "team-factor": cmd_team_factor, "duel-stats": cmd_duel_stats, "team-stats": cmd_team_stats, "team-side-events": cmd_team_side_events, "tactics": cmd_tactics,
                 "predictability": cmd_predictability, "clutch": cmd_clutch, "style": cmd_style, "luck": cmd_luck, "veto": cmd_veto,
                 "sim-veto": cmd_sim_veto, "radars": cmd_radars, "heatmaps": cmd_heatmaps, "protocols": cmd_protocols}
     sys.exit(handlers[args.cmd](args))

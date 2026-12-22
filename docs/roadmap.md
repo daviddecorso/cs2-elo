@@ -91,7 +91,7 @@ See [vrs-simulator.md](vrs-simulator.md) and Phase 8 in [spec.md](spec.md).
 - [ ] **Event gains are too spread.** Realized on predicted slope 0.6–0.7 over about 670 team-events: the planner's "why" gains should shrink toward their mean until attendance improves ([vrs-simulator.md](vrs-simulator.md#planner-against-reality)).
 - [ ] **Configs for big catalog events on the generic format**, e.g. IEM Kraków 2027 (24 teams), whose real format the groups-then-playoffs default doesn't match.
 - [ ] **Country and sub-region VRS lists** in upcoming invite rules: `parseVrsLabel` reads them for past editions (Oceania as Asia, CIS as Europe, country lists as list-less), but `inviteRuleFromPlacements` still only takes the six main lists with a month. None are in upcoming events today.
-- [ ] **Underway online events** (ESEA leagues, CCT series in progress) aren't simulated: a generic bracket can't continue the real one. Their remaining matches need the real format or a config.
+- [ ] **Underway events still in a group or league stage** (ESEA leagues, CCT series in progress) aren't simulated: `liveFormat` only continues drawn brackets. Their remaining matches need the real format or a config.
 
 ## Demo pipeline
 

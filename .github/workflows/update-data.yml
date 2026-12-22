@@ -85,9 +85,6 @@ jobs:
         run: |
           npm run build-elo
           npm run backtest-elo
-      - name: Fetch team logos
-        continue-on-error: true
-        run: npm run fetch-logos
       # A broken event config shouldn't hold back the rest of the nightly data.
       - name: Simulate events and Major invites
         continue-on-error: true
@@ -96,6 +93,9 @@ jobs:
         continue-on-error: true
         timeout-minutes: 50
         run: npm run simulate-season
+      - name: Fetch team and event logos
+        continue-on-error: true
+        run: npm run fetch-logos
       - run: npm run test:run
       - uses: actions/upload-artifact@v4
         with:

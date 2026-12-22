@@ -1,17 +1,35 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { eloMatchesQuery } from "../data/queries.ts";
-import type { ScheduledMatch } from "../elo/types.ts";
-import { sortMatches } from "../utils/matches.ts";
+import type { MatchSide, ScheduledMatch } from "../elo/types.ts";
+import { compactProjection, sortMatches } from "../utils/matches.ts";
+import { useFavorites, useIsFavorite } from "../store/favorites.ts";
 import { TeamLogo } from "./TeamLogo.tsx";
-import { labelClass } from "./ui.tsx";
+import { Label } from "./ui.tsx";
 
-const MAX_ITEMS = 10;
+const MAX_UPCOMING = 6;
+const MAX_RECENT = 5;
 
 const isNotable = (m: ScheduledMatch): boolean =>
     (m.tier !== null && m.tier <= 2) ||
     m.sides.some((s) => (s.rank !== null && s.rank <= 30) || (s.vrsRank !== null && s.vrsRank <= 30));
+
+const hasFavorite = (m: ScheduledMatch, favorites: readonly string[]) => m.sides.some((s) => favorites.includes(s.team));
+
+/** Favorites' matches always make the cut and are kept ahead of the rest when the list is trimmed. */
+const pickMatches = (
+    matches: ScheduledMatch[],
+    favorites: readonly string[],
+    order: "asc" | "desc",
+    topRating: number,
+    max: number
+) => {
+    const shown = matches.filter((m) => isNotable(m) || hasFavorite(m, favorites));
+    const pool = shown.length > 0 ? shown : matches;
+    const ranked = [...pool.filter((m) => hasFavorite(m, favorites)), ...pool.filter((m) => !hasFavorite(m, favorites))];
+    return sortMatches(ranked.slice(0, max), "time", order, topRating);
+};
 
 const formatCompactTime = (t: number | null, dateExact: boolean): { text: string; tooltip?: string } => {
     if (t === null) return { text: "TBD" };
@@ -24,109 +42,145 @@ const formatCompactTime = (t: number | null, dateExact: boolean): { text: string
     return { text: `${day} · ${time}`, tooltip: `${utc} UTC` };
 };
 
+const RailSection = ({ title, link, children }: { title: string; link: { to: string; label: string }; children: ReactNode }) => (
+    <section className="space-y-2">
+        <div className="flex items-center justify-between pb-1.5 border-b border-line">
+            <Label as="h2" tone="fg" weight="semibold">
+                {title}
+            </Label>
+            <Link
+                to={link.to}
+                className="font-mono text-[10px] text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 rounded-sm"
+            >
+                {link.label} →
+            </Link>
+        </div>
+        <ul className="space-y-1">{children}</ul>
+    </section>
+);
+
+const MatchCard = ({
+    to,
+    meta,
+    metaTooltip,
+    projection,
+    children,
+}: {
+    to: string;
+    meta: string;
+    metaTooltip?: string;
+    projection?: string | null;
+    children: ReactNode;
+}) => (
+    <li className="border-b border-line/40 last:border-b-0">
+        <Link
+            to={to}
+            className="block p-2 rounded-sm hover:bg-surface-2 transition-colors focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1"
+        >
+            <div className="flex items-center justify-between gap-2 text-[10px] font-mono text-muted mb-1">
+                <span className="truncate" title={metaTooltip}>
+                    {meta}
+                </span>
+                {projection && (
+                    <span className="shrink-0 tabular-nums" title="Projected score">
+                        Proj. {projection}
+                    </span>
+                )}
+            </div>
+            {children}
+        </Link>
+    </li>
+);
+
+const SideRow = ({ side, value, emphasis }: { side: MatchSide; value: ReactNode; emphasis: "win" | "loss" | "neutral" }) => {
+    const isFavorite = useIsFavorite(side.team);
+    return (
+    <div className="flex items-center justify-between gap-2 text-xs py-0.5">
+        <span className="flex items-center gap-1.5 min-w-0">
+            <TeamLogo team={side.team} size={16} className="shrink-0" />
+            <span className={`truncate ${emphasis === "loss" ? "text-muted" : "text-fg"} ${emphasis === "win" ? "font-semibold" : ""}`}>
+                {side.team}
+            </span>
+            {isFavorite && (
+                <span className="text-heat text-[11px] leading-none" title="Favorite">
+                    ★
+                </span>
+            )}
+        </span>
+        <span
+            className={`font-mono text-[11px] tabular-nums shrink-0 ${
+                emphasis === "win" ? "text-fg font-semibold" : "text-muted"
+            }`}
+        >
+            {value}
+        </span>
+    </div>
+    );
+};
+
 export const UpcomingRail = () => {
     const { data, isError } = useQuery(eloMatchesQuery);
 
-    const matches = useMemo(() => {
-        if (!data?.upcoming.length) return [];
-        const notable = data.upcoming.filter(isNotable);
-        const pool = notable.length > 0 ? notable : data.upcoming;
-        return sortMatches(pool, "time", "asc", data.topRating).slice(0, MAX_ITEMS);
-    }, [data]);
+    const favorites = useFavorites();
+
+    const upcoming = useMemo(
+        () => (data ? pickMatches(data.upcoming, favorites, "asc", data.topRating, MAX_UPCOMING) : []),
+        [data, favorites]
+    );
+    const recent = useMemo(
+        () => (data ? pickMatches(data.recent, favorites, "desc", data.topRating, MAX_RECENT) : []),
+        [data, favorites]
+    );
 
     if (isError || !data) return null;
 
     return (
-        <aside
-            aria-label="Upcoming matches"
-            className="hidden xl:flex xl:flex-col xl:shrink-0 xl:w-60 2xl:w-64 sticky top-0 h-dvh bg-bg px-4 py-6 overflow-y-auto"
-        >
-            <div className="flex items-center justify-between gap-2 mb-3">
-                <h2 className={labelClass}>Upcoming</h2>
-                <Link
-                    to="/matches"
-                    className="text-[11px] font-mono text-accent hover:underline focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-2 rounded-sm"
-                >
-                    Matches &rarr;
-                </Link>
-            </div>
-
-            {matches.length === 0 ? (
-                <div className="text-xs font-mono text-muted py-4">No upcoming matches</div>
-            ) : (
-                <ul className="space-y-3.5">
-                    {matches.map((m) => {
-                        const { text: timeText, tooltip } = formatCompactTime(m.t, m.dateExact);
+        <div className="space-y-6 select-none">
+            <RailSection title="Upcoming" link={{ to: "/matches", label: "Matches" }}>
+                {upcoming.length === 0 ? (
+                    <li className="text-xs font-mono text-muted py-4">No upcoming matches</li>
+                ) : (
+                    upcoming.map((m) => {
+                        const { text, tooltip } = formatCompactTime(m.t, m.dateExact);
                         const p0 = Math.round(m.p * 100);
-                        const p1 = 100 - p0;
-                        const probs: [number, number] = [p0, p1];
-
+                        const probs = [p0, 100 - p0];
                         return (
-                            <li key={m.id}>
-                                <Link
-                                    to={`/matches?match=${encodeURIComponent(m.id)}`}
-                                    className="group block rounded-sm -mx-2 px-2 py-1.5 transition-colors hover:bg-surface-2/60 focus-visible:outline-2 focus-visible:outline-accent focus-visible:outline-offset-1"
-                                >
-                                    <div
-                                        className="text-[11px] font-mono text-muted mb-1 truncate"
-                                        title={tooltip}
-                                    >
-                                        {timeText}
-                                    </div>
-                                    <div className="space-y-1">
-                                        {m.sides.map((side, i) => {
-                                            const prob = probs[i];
-                                            const favored = prob >= 50;
-                                            return (
-                                                <div
-                                                    key={side.team}
-                                                    className="flex items-center justify-between gap-2 text-xs leading-tight"
-                                                >
-                                                    <span className="flex items-center gap-1.5 min-w-0">
-                                                        <TeamLogo team={side.team} size={14} />
-                                                        <span className="truncate text-fg group-hover:text-fg">
-                                                            {side.team}
-                                                        </span>
-                                                    </span>
-                                                    <span
-                                                        className={`font-mono tabular-nums shrink-0 ${
-                                                            favored ? "text-fg/80" : "text-muted"
-                                                        }`}
-                                                    >
-                                                        {prob}%
-                                                    </span>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </Link>
-                            </li>
+                            <MatchCard
+                                key={m.id}
+                                to={`/matches?match=${encodeURIComponent(m.id)}`}
+                                meta={text}
+                                metaTooltip={tooltip}
+                                projection={compactProjection(m)}
+                            >
+                                {m.sides.map((side, i) => (
+                                    <SideRow key={side.team} side={side} value={`${probs[i]}%`} emphasis="neutral" />
+                                ))}
+                            </MatchCard>
                         );
-                    })}
-                </ul>
-            )}
+                    })
+                )}
+            </RailSection>
 
-            <div className="mt-auto pt-6 text-[10px] font-mono text-muted/80 leading-relaxed">
-                Matches via{" "}
-                <a
-                    href="https://liquipedia.net/counterstrike/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline hover:text-fg transition-colors"
-                >
-                    Liquipedia
-                </a>{" "}
-                (
-                <a
-                    href="https://creativecommons.org/licenses/by-sa/3.0/"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline hover:text-fg transition-colors"
-                >
-                    CC-BY-SA
-                </a>
-                )
-            </div>
-        </aside>
+            {recent.length > 0 && (
+                <RailSection title="Recent results" link={{ to: "/matches?view=recent", label: "Results" }}>
+                    {recent.map((m) => (
+                        <MatchCard
+                            key={m.id}
+                            to={`/matches?view=recent&match=${encodeURIComponent(m.id)}`}
+                            meta={`Final · ${m.eventName}`}
+                        >
+                            {m.sides.map((side, i) => (
+                                <SideRow
+                                    key={side.team}
+                                    side={side}
+                                    value={side.score ?? "–"}
+                                    emphasis={m.winner === undefined ? "neutral" : m.winner === i ? "win" : "loss"}
+                                />
+                            ))}
+                        </MatchCard>
+                    ))}
+                </RailSection>
+            )}
+        </div>
     );
 };

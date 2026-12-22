@@ -98,6 +98,27 @@ export const welcomes = (bands: number[], band: number) => {
 export const isLowerTier = (event: FieldEvent) =>
     event.publisherTier ? /^Tier 2/.test(event.publisherTier) : event.tier !== null && event.tier > 1;
 
+/** Least share of a regional event's past fields from other regions for it to plausibly take a team from one. */
+export const MIN_CROSS_REGION = 0.1;
+
+export const tooFarAway = (model: EventFieldModel, region: Region) =>
+    model.region !== null && model.sameRegion !== null && model.region !== region && 1 - model.sameRegion < MIN_CROSS_REGION;
+
+/** Whether a team could get a place without qualifying: by rank on a VRS slot's list, else only where the organizer would plausibly take it; `future` judges a band kinder. */
+export const canEnterEvent = (
+    event: FieldEvent,
+    model: EventFieldModel | undefined,
+    team: Pick<ListEntry, "region" | "subregion" | "globalRank">,
+    future: boolean
+): boolean => {
+    if (!model || team.globalRank === null) return true;
+    if (event.invites?.slots.some((s) => onList(team, s.list))) return true;
+    if (isLowerTier(event) && team.globalRank <= (future ? 7 : LOWER_TIER_TOP_RANK)) return false;
+    if (tooFarAway(model, team.region)) return false;
+    const band = bandOf(team.globalRank);
+    return welcomes(model.open, future ? Math.max(0, band - 1) : band);
+};
+
 const QUALIFIER_LISTS: Array<[RegExp, VrsList]> = [
     [/south americ/i, "South America"],
     [/north americ/i, "North America"],
@@ -112,7 +133,7 @@ export const qualifierList = (label: string, eventRegion: Region | null): VrsLis
     return eventRegion ?? "Global";
 };
 
-export const onList = (e: ListEntry, list: VrsList) => {
+export const onList = (e: Pick<ListEntry, "region" | "subregion">, list: VrsList) => {
     if (list === "Global") return true;
     if (list === "North America" || list === "South America") return e.region === "Americas" && e.subregion === list;
     return e.region === list;
@@ -215,7 +236,7 @@ export const resolveField = (
         }
         const forced = s.forced === undefined ? undefined : pool.find((e) => e.team === s.forced);
         // An open slot takes a welcome team even from a band past editions never drew: those teams didn't ask.
-        if (forced && forces && (shares[cellOf(forced)] > 0 || source === "open")) {
+        if (forced && forces && !tooFarAway(s.model, forced.region) && (shares[cellOf(forced)] > 0 || source === "open")) {
             taken.set(forced.team, source);
             const home = cellOf(forced);
             members[home] = members[home].filter((e) => e !== forced);
@@ -245,7 +266,8 @@ export const resolveField = (
     const ruled = [...(rule?.slots ?? []), ...(rule?.qualifiers ?? [])].reduce((n, s) => n + s.count - filledVia(slotKey(s)), 0);
     const forcedEntry = sampler?.forced === undefined ? undefined : [...seedList, ...sampler.unranked].find((e) => e.team === sampler.forced);
     // A team the organizer would invite takes an open slot rather than qualifying for one.
-    const invitable = !!sampler && !!forcedEntry && room() - ruled > 0 && welcomes(sampler.model.open, bandOf(forcedEntry.globalRank));
+    const invitable =
+        !!sampler && !!forcedEntry && room() - ruled > 0 && !tooFarAway(sampler.model, forcedEntry.region) && welcomes(sampler.model.open, bandOf(forcedEntry.globalRank));
     for (const slot of rule?.slots ?? []) {
         const entries = ordered(listFor(slot.month), slot.list, slot.startRank);
         const count = slot.count - filledVia(slotKey(slot));

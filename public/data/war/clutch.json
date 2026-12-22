@@ -3846,5 +3846,1130 @@
     "p95": -3.4
    }
   }
+ ],
+ "team_estimates": [
+  {
+   "team_id": "FURIA",
+   "label": "FURIA",
+   "lp_team": "FURIA",
+   "igl_player": null,
+   "maps": 363,
+   "clutch": {
+    "per100": -0.05,
+    "p5": -0.75,
+    "p95": 0.68,
+    "entries": 3646
+   },
+   "disadv": {
+    "per100": 0.38,
+    "p5": -0.65,
+    "p95": 1.38,
+    "entries": 5038
+   }
+  },
+  {
+   "team_id": "Team Vitality",
+   "label": "Team Vitality",
+   "lp_team": "Team Vitality",
+   "igl_player": null,
+   "maps": 341,
+   "clutch": {
+    "per100": 1.06,
+    "p5": 0.28,
+    "p95": 1.85,
+    "entries": 3272
+   },
+   "disadv": {
+    "per100": 3.53,
+    "p5": 2.37,
+    "p95": 4.76,
+    "entries": 4507
+   }
+  },
+  {
+   "team_id": "MOUZ",
+   "label": "MOUZ",
+   "lp_team": "MOUZ",
+   "igl_player": null,
+   "maps": 327,
+   "clutch": {
+    "per100": -0.37,
+    "p5": -0.98,
+    "p95": 0.27,
+    "entries": 3343
+   },
+   "disadv": {
+    "per100": 1.34,
+    "p5": 0.27,
+    "p95": 2.32,
+    "entries": 4734
+   }
+  },
+  {
+   "team_id": "Team Falcons",
+   "label": "Team Falcons",
+   "lp_team": "Team Falcons",
+   "igl_player": null,
+   "maps": 319,
+   "clutch": {
+    "per100": 0.92,
+    "p5": 0.21,
+    "p95": 1.66,
+    "entries": 3442
+   },
+   "disadv": {
+    "per100": 1.17,
+    "p5": 0.04,
+    "p95": 2.23,
+    "entries": 4598
+   }
+  },
+  {
+   "team_id": "G2 Esports",
+   "label": "G2 Esports",
+   "lp_team": "G2 Esports",
+   "igl_player": null,
+   "maps": 290,
+   "clutch": {
+    "per100": 0.26,
+    "p5": -0.55,
+    "p95": 1.05,
+    "entries": 3077
+   },
+   "disadv": {
+    "per100": 1.3,
+    "p5": 0.13,
+    "p95": 2.54,
+    "entries": 4217
+   }
+  },
+  {
+   "team_id": "Team Spirit",
+   "label": "Team Spirit",
+   "lp_team": "Team Spirit",
+   "igl_player": null,
+   "maps": 283,
+   "clutch": {
+    "per100": 0.38,
+    "p5": -0.5,
+    "p95": 1.29,
+    "entries": 2822
+   },
+   "disadv": {
+    "per100": 3.48,
+    "p5": 2.29,
+    "p95": 4.65,
+    "entries": 3965
+   }
+  },
+  {
+   "team_id": "The MongolZ",
+   "label": "The MongolZ",
+   "lp_team": "The MongolZ",
+   "igl_player": null,
+   "maps": 281,
+   "clutch": {
+    "per100": -0.23,
+    "p5": -0.94,
+    "p95": 0.49,
+    "entries": 3261
+   },
+   "disadv": {
+    "per100": 1.12,
+    "p5": 0.01,
+    "p95": 2.21,
+    "entries": 4247
+   }
+  },
+  {
+   "team_id": "Natus Vincere",
+   "label": "Natus Vincere",
+   "lp_team": "Natus Vincere",
+   "igl_player": null,
+   "maps": 263,
+   "clutch": {
+    "per100": -0.29,
+    "p5": -1.17,
+    "p95": 0.6,
+    "entries": 2797
+   },
+   "disadv": {
+    "per100": 1.13,
+    "p5": -0.05,
+    "p95": 2.31,
+    "entries": 3747
+   }
+  },
+  {
+   "team_id": "Aurora Gaming",
+   "label": "Aurora Gaming",
+   "lp_team": "Aurora Gaming",
+   "igl_player": null,
+   "maps": 238,
+   "clutch": {
+    "per100": 0.63,
+    "p5": -0.21,
+    "p95": 1.44,
+    "entries": 2555
+   },
+   "disadv": {
+    "per100": 1.12,
+    "p5": -0.11,
+    "p95": 2.3,
+    "entries": 3472
+   }
+  },
+  {
+   "team_id": "Astralis",
+   "label": "Astralis",
+   "lp_team": "Astralis",
+   "igl_player": null,
+   "maps": 216,
+   "clutch": {
+    "per100": 0.05,
+    "p5": -0.74,
+    "p95": 0.87,
+    "entries": 2434
+   },
+   "disadv": {
+    "per100": -0.68,
+    "p5": -1.76,
+    "p95": 0.48,
+    "entries": 3185
+   }
+  },
+  {
+   "team_id": "FaZe Clan",
+   "label": "FaZe Clan",
+   "lp_team": "FaZe Clan",
+   "igl_player": null,
+   "maps": 215,
+   "clutch": {
+    "per100": 0.46,
+    "p5": -0.5,
+    "p95": 1.47,
+    "entries": 2304
+   },
+   "disadv": {
+    "per100": 0.53,
+    "p5": -0.64,
+    "p95": 1.71,
+    "entries": 3137
+   }
+  },
+  {
+   "team_id": "3DMAX",
+   "label": "3DMAX",
+   "lp_team": "3DMAX",
+   "igl_player": null,
+   "maps": 185,
+   "clutch": {
+    "per100": 0.57,
+    "p5": -0.32,
+    "p95": 1.47,
+    "entries": 2062
+   },
+   "disadv": {
+    "per100": -0.66,
+    "p5": -1.98,
+    "p95": 0.73,
+    "entries": 2760
+   }
+  },
+  {
+   "team_id": "paiN Gaming",
+   "label": "paiN Gaming",
+   "lp_team": "paiN Gaming",
+   "igl_player": null,
+   "maps": 185,
+   "clutch": {
+    "per100": -0.5,
+    "p5": -1.22,
+    "p95": 0.26,
+    "entries": 2047
+   },
+   "disadv": {
+    "per100": -1.51,
+    "p5": -2.78,
+    "p95": -0.36,
+    "entries": 2771
+   }
+  },
+  {
+   "team_id": "GamerLegion",
+   "label": "GamerLegion",
+   "lp_team": "GamerLegion",
+   "igl_player": null,
+   "maps": 177,
+   "clutch": {
+    "per100": 1.97,
+    "p5": 1.07,
+    "p95": 2.91,
+    "entries": 1957
+   },
+   "disadv": {
+    "per100": -0.01,
+    "p5": -1.35,
+    "p95": 1.4,
+    "entries": 2626
+   }
+  },
+  {
+   "team_id": "Legacy",
+   "label": "Legacy",
+   "lp_team": "Legacy",
+   "igl_player": null,
+   "maps": 177,
+   "clutch": {
+    "per100": -0.64,
+    "p5": -1.56,
+    "p95": 0.29,
+    "entries": 1846
+   },
+   "disadv": {
+    "per100": -1.74,
+    "p5": -3.11,
+    "p95": -0.36,
+    "entries": 2512
+   }
+  },
+  {
+   "team_id": "Team Liquid",
+   "label": "Team Liquid",
+   "lp_team": "Team Liquid",
+   "igl_player": null,
+   "maps": 161,
+   "clutch": {
+    "per100": -1.94,
+    "p5": -2.94,
+    "p95": -0.88,
+    "entries": 1827
+   },
+   "disadv": {
+    "per100": -2.06,
+    "p5": -3.5,
+    "p95": -0.55,
+    "entries": 2411
+   }
+  },
+  {
+   "team_id": "PARIVISION",
+   "label": "PARIVISION",
+   "lp_team": "PARIVISION",
+   "igl_player": null,
+   "maps": 129,
+   "clutch": {
+    "per100": 0.98,
+    "p5": 0.07,
+    "p95": 2.03,
+    "entries": 1460
+   },
+   "disadv": {
+    "per100": 0.91,
+    "p5": -0.56,
+    "p95": 2.47,
+    "entries": 1993
+   }
+  },
+  {
+   "team_id": "TYLOO",
+   "label": "TYLOO",
+   "lp_team": "TYLOO",
+   "igl_player": null,
+   "maps": 125,
+   "clutch": {
+    "per100": -0.73,
+    "p5": -1.91,
+    "p95": 0.33,
+    "entries": 1435
+   },
+   "disadv": {
+    "per100": -1.94,
+    "p5": -3.64,
+    "p95": -0.23,
+    "entries": 1873
+   }
+  },
+  {
+   "team_id": "B8",
+   "label": "B8",
+   "lp_team": "B8",
+   "igl_player": null,
+   "maps": 121,
+   "clutch": {
+    "per100": 0.78,
+    "p5": -0.38,
+    "p95": 1.97,
+    "entries": 1406
+   },
+   "disadv": {
+    "per100": 0.02,
+    "p5": -1.73,
+    "p95": 1.77,
+    "entries": 1808
+   }
+  },
+  {
+   "team_id": "MIBR",
+   "label": "MIBR",
+   "lp_team": "MIBR",
+   "igl_player": null,
+   "maps": 117,
+   "clutch": {
+    "per100": 0.5,
+    "p5": -0.74,
+    "p95": 1.71,
+    "entries": 1318
+   },
+   "disadv": {
+    "per100": -1.27,
+    "p5": -3.03,
+    "p95": 0.43,
+    "entries": 1731
+   }
+  },
+  {
+   "team_id": "Virtus.pro",
+   "label": "Virtus.pro",
+   "lp_team": "Virtus.pro",
+   "igl_player": null,
+   "maps": 113,
+   "clutch": {
+    "per100": 0.21,
+    "p5": -0.94,
+    "p95": 1.26,
+    "entries": 1204
+   },
+   "disadv": {
+    "per100": 0.7,
+    "p5": -1.11,
+    "p95": 2.44,
+    "entries": 1731
+   }
+  },
+  {
+   "team_id": "HEROIC",
+   "label": "HEROIC",
+   "lp_team": "HEROIC",
+   "igl_player": null,
+   "maps": 107,
+   "clutch": {
+    "per100": 0.39,
+    "p5": -0.76,
+    "p95": 1.6,
+    "entries": 1246
+   },
+   "disadv": {
+    "per100": 0.43,
+    "p5": -1.3,
+    "p95": 2.25,
+    "entries": 1628
+   }
+  },
+  {
+   "team_id": "FUT Esports",
+   "label": "FUT Esports",
+   "lp_team": "FUT Esports",
+   "igl_player": null,
+   "maps": 101,
+   "clutch": {
+    "per100": -1.89,
+    "p5": -3.05,
+    "p95": -0.77,
+    "entries": 1151
+   },
+   "disadv": {
+    "per100": -0.02,
+    "p5": -1.7,
+    "p95": 1.7,
+    "entries": 1494
+   }
+  },
+  {
+   "team_id": "BetBoom Team",
+   "label": "BetBoom Team",
+   "lp_team": "BetBoom Team",
+   "igl_player": null,
+   "maps": 92,
+   "clutch": {
+    "per100": -0.47,
+    "p5": -1.85,
+    "p95": 0.88,
+    "entries": 1039
+   },
+   "disadv": {
+    "per100": -1.8,
+    "p5": -3.75,
+    "p95": 0.03,
+    "entries": 1337
+   }
+  },
+  {
+   "team_id": "M80",
+   "label": "M80",
+   "lp_team": "M80",
+   "igl_player": null,
+   "maps": 92,
+   "clutch": {
+    "per100": -1.52,
+    "p5": -2.7,
+    "p95": -0.36,
+    "entries": 1038
+   },
+   "disadv": {
+    "per100": -2.04,
+    "p5": -3.73,
+    "p95": -0.19,
+    "entries": 1350
+   }
+  },
+  {
+   "team_id": "9z Team",
+   "label": "9z Team",
+   "lp_team": "9z Team",
+   "igl_player": null,
+   "maps": 82,
+   "clutch": {
+    "per100": -0.76,
+    "p5": -2.04,
+    "p95": 0.73,
+    "entries": 854
+   },
+   "disadv": {
+    "per100": -1.59,
+    "p5": -4.26,
+    "p95": 0.88,
+    "entries": 1140
+   }
+  },
+  {
+   "team_id": "Lynn Vision Gaming",
+   "label": "Lynn Vision Gaming",
+   "lp_team": "Lynn Vision Gaming",
+   "igl_player": null,
+   "maps": 76,
+   "clutch": {
+    "per100": -0.88,
+    "p5": -2.22,
+    "p95": 0.51,
+    "entries": 858
+   },
+   "disadv": {
+    "per100": -3.35,
+    "p5": -5.45,
+    "p95": -1.21,
+    "entries": 1098
+   }
+  },
+  {
+   "team_id": "FlyQuest",
+   "label": "FlyQuest",
+   "lp_team": "FlyQuest",
+   "igl_player": null,
+   "maps": 74,
+   "clutch": {
+    "per100": -0.6,
+    "p5": -1.99,
+    "p95": 0.76,
+    "entries": 842
+   },
+   "disadv": {
+    "per100": -1.73,
+    "p5": -4.03,
+    "p95": 0.77,
+    "entries": 1094
+   }
+  },
+  {
+   "team_id": "NRG",
+   "label": "NRG",
+   "lp_team": "NRG",
+   "igl_player": null,
+   "maps": 72,
+   "clutch": {
+    "per100": 0.31,
+    "p5": -0.98,
+    "p95": 1.66,
+    "entries": 878
+   },
+   "disadv": {
+    "per100": 0.39,
+    "p5": -1.62,
+    "p95": 2.52,
+    "entries": 1119
+   }
+  },
+  {
+   "team_id": "BIG",
+   "label": "BIG",
+   "lp_team": "BIG",
+   "igl_player": null,
+   "maps": 70,
+   "clutch": {
+    "per100": 0.36,
+    "p5": -0.78,
+    "p95": 1.5,
+    "entries": 777
+   },
+   "disadv": {
+    "per100": -2.68,
+    "p5": -4.61,
+    "p95": -0.74,
+    "entries": 1002
+   }
+  },
+  {
+   "team_id": "Eternal Fire",
+   "label": "Eternal Fire",
+   "lp_team": "Eternal Fire",
+   "igl_player": null,
+   "maps": 68,
+   "clutch": {
+    "per100": -0.35,
+    "p5": -1.94,
+    "p95": 1.6,
+    "entries": 719
+   },
+   "disadv": {
+    "per100": 0.58,
+    "p5": -1.54,
+    "p95": 2.92,
+    "entries": 996
+   }
+  },
+  {
+   "team_id": "Ninjas in Pyjamas",
+   "label": "Ninjas in Pyjamas",
+   "lp_team": "Ninjas in Pyjamas",
+   "igl_player": null,
+   "maps": 66,
+   "clutch": {
+    "per100": -0.01,
+    "p5": -1.23,
+    "p95": 1.28,
+    "entries": 762
+   },
+   "disadv": {
+    "per100": -2.44,
+    "p5": -5.0,
+    "p95": 0.25,
+    "entries": 962
+   }
+  },
+  {
+   "team_id": "Nemiga Gaming",
+   "label": "Nemiga Gaming",
+   "lp_team": "Nemiga Gaming",
+   "igl_player": null,
+   "maps": 49,
+   "clutch": {
+    "per100": 0.91,
+    "p5": -0.93,
+    "p95": 2.84,
+    "entries": 551
+   },
+   "disadv": {
+    "per100": 1.78,
+    "p5": -0.16,
+    "p95": 3.75,
+    "entries": 744
+   }
+  },
+  {
+   "team_id": "Complexity",
+   "label": "Complexity",
+   "lp_team": "Complexity",
+   "igl_player": null,
+   "maps": 47,
+   "clutch": {
+    "per100": -0.03,
+    "p5": -1.87,
+    "p95": 1.86,
+    "entries": 529
+   },
+   "disadv": {
+    "per100": -1.02,
+    "p5": -3.78,
+    "p95": 1.94,
+    "entries": 700
+   }
+  },
+  {
+   "team_id": "magic",
+   "label": "magic",
+   "lp_team": "magic",
+   "igl_player": null,
+   "maps": 42,
+   "clutch": {
+    "per100": 1.02,
+    "p5": -0.65,
+    "p95": 2.81,
+    "entries": 540
+   },
+   "disadv": {
+    "per100": 1.0,
+    "p5": -0.72,
+    "p95": 2.79,
+    "entries": 716
+   }
+  },
+  {
+   "team_id": "SAW",
+   "label": "SAW",
+   "lp_team": "SAW",
+   "igl_player": null,
+   "maps": 41,
+   "clutch": {
+    "per100": -4.47,
+    "p5": -6.6,
+    "p95": -2.26,
+    "entries": 434
+   },
+   "disadv": {
+    "per100": -4.08,
+    "p5": -6.84,
+    "p95": -1.77,
+    "entries": 588
+   }
+  },
+  {
+   "team_id": "Passion UA",
+   "label": "Passion UA",
+   "lp_team": "Passion UA",
+   "igl_player": null,
+   "maps": 38,
+   "clutch": {
+    "per100": -0.48,
+    "p5": -2.23,
+    "p95": 1.25,
+    "entries": 455
+   },
+   "disadv": {
+    "per100": -2.8,
+    "p5": -5.02,
+    "p95": -0.54,
+    "entries": 576
+   }
+  },
+  {
+   "team_id": "Gentle Mates",
+   "label": "Gentle Mates",
+   "lp_team": "Gentle Mates",
+   "igl_player": null,
+   "maps": 37,
+   "clutch": {
+    "per100": -0.53,
+    "p5": -2.45,
+    "p95": 1.89,
+    "entries": 421
+   },
+   "disadv": {
+    "per100": -1.5,
+    "p5": -4.08,
+    "p95": 1.08,
+    "entries": 526
+   }
+  },
+  {
+   "team_id": "Wildcard",
+   "label": "Wildcard",
+   "lp_team": "Wildcard",
+   "igl_player": null,
+   "maps": 35,
+   "clutch": {
+    "per100": -1.71,
+    "p5": -2.91,
+    "p95": -0.23,
+    "entries": 440
+   },
+   "disadv": {
+    "per100": -3.45,
+    "p5": -5.7,
+    "p95": -0.42,
+    "entries": 549
+   }
+  },
+  {
+   "team_id": "HOTU",
+   "label": "HOTU",
+   "lp_team": "HOTU",
+   "igl_player": null,
+   "maps": 31,
+   "clutch": {
+    "per100": -2.28,
+    "p5": -4.18,
+    "p95": -0.4,
+    "entries": 365
+   },
+   "disadv": {
+    "per100": 0.53,
+    "p5": -2.22,
+    "p95": 3.38,
+    "entries": 462
+   }
+  },
+  {
+   "team_id": "Monte",
+   "label": "Monte",
+   "lp_team": "Monte",
+   "igl_player": null,
+   "maps": 30,
+   "clutch": {
+    "per100": 0.76,
+    "p5": -0.56,
+    "p95": 2.09,
+    "entries": 332
+   },
+   "disadv": {
+    "per100": -2.46,
+    "p5": -6.21,
+    "p95": 0.91,
+    "entries": 435
+   }
+  },
+  {
+   "team_id": "Imperial Esports",
+   "label": "Imperial Esports",
+   "lp_team": "Imperial Esports",
+   "igl_player": null,
+   "maps": 30,
+   "clutch": {
+    "per100": -1.55,
+    "p5": -3.7,
+    "p95": 0.44,
+    "entries": 322
+   },
+   "disadv": {
+    "per100": -1.6,
+    "p5": -4.89,
+    "p95": 2.03,
+    "entries": 439
+   }
+  },
+  {
+   "team_id": "Fluxo",
+   "label": "Fluxo",
+   "lp_team": "Fluxo",
+   "igl_player": null,
+   "maps": 24,
+   "clutch": {
+    "per100": -1.1,
+    "p5": -2.98,
+    "p95": 0.57,
+    "entries": 276
+   },
+   "disadv": {
+    "per100": -8.0,
+    "p5": -11.67,
+    "p95": -3.77,
+    "entries": 337
+   }
+  },
+  {
+   "team_id": "The Huns Esports",
+   "label": "The Huns Esports",
+   "lp_team": "The Huns Esports",
+   "igl_player": null,
+   "maps": 19,
+   "clutch": {
+    "per100": 0.82,
+    "p5": -1.18,
+    "p95": 2.64,
+    "entries": 245
+   },
+   "disadv": {
+    "per100": -2.27,
+    "p5": -7.38,
+    "p95": 3.29,
+    "entries": 297
+   }
+  },
+  {
+   "team_id": "BC.Game Esports",
+   "label": "BC.Game Esports",
+   "lp_team": "BC.Game Esports",
+   "igl_player": null,
+   "maps": 18,
+   "clutch": {
+    "per100": -0.54,
+    "p5": -2.34,
+    "p95": 1.38,
+    "entries": 197
+   },
+   "disadv": {
+    "per100": -4.77,
+    "p5": -8.64,
+    "p95": 0.09,
+    "entries": 260
+   }
+  },
+  {
+   "team_id": "Inner Circle Esports",
+   "label": "Inner Circle Esports",
+   "lp_team": "Inner Circle Esports",
+   "igl_player": null,
+   "maps": 17,
+   "clutch": {
+    "per100": -1.48,
+    "p5": -3.79,
+    "p95": 0.85,
+    "entries": 181
+   },
+   "disadv": {
+    "per100": -1.33,
+    "p5": -8.28,
+    "p95": 3.89,
+    "entries": 245
+   }
+  },
+  {
+   "team_id": "RED Canids",
+   "label": "RED Canids",
+   "lp_team": "RED Canids",
+   "igl_player": null,
+   "maps": 14,
+   "clutch": {
+    "per100": 2.04,
+    "p5": 0.07,
+    "p95": 5.1,
+    "entries": 158
+   },
+   "disadv": {
+    "per100": -2.29,
+    "p5": -7.21,
+    "p95": 2.83,
+    "entries": 220
+   }
+  },
+  {
+   "team_id": "ENCE",
+   "label": "ENCE",
+   "lp_team": "ENCE",
+   "igl_player": null,
+   "maps": 13,
+   "clutch": {
+    "per100": 5.36,
+    "p5": 3.33,
+    "p95": 7.9,
+    "entries": 151
+   },
+   "disadv": {
+    "per100": 1.64,
+    "p5": -5.33,
+    "p95": 7.48,
+    "entries": 200
+   }
+  },
+  {
+   "team_id": "DENDELE CS",
+   "label": "DENDELE CS",
+   "lp_team": "DENDELE CS",
+   "igl_player": null,
+   "maps": 13,
+   "clutch": {
+    "per100": -2.11,
+    "p5": -5.8,
+    "p95": 1.17,
+    "entries": 166
+   },
+   "disadv": {
+    "per100": -4.67,
+    "p5": -10.31,
+    "p95": 0.02,
+    "entries": 205
+   }
+  },
+  {
+   "team_id": "ODDIK",
+   "label": "ODDIK",
+   "lp_team": "ODDIK",
+   "igl_player": null,
+   "maps": 12,
+   "clutch": {
+    "per100": -2.62,
+    "p5": -3.89,
+    "p95": -1.38,
+    "entries": 123
+   },
+   "disadv": {
+    "per100": -0.14,
+    "p5": -5.64,
+    "p95": 4.63,
+    "entries": 174
+   }
+  },
+  {
+   "team_id": "Rare Atom",
+   "label": "Rare Atom",
+   "lp_team": "Rare Atom",
+   "igl_player": null,
+   "maps": 12,
+   "clutch": {
+    "per100": 1.61,
+    "p5": -3.48,
+    "p95": 9.02,
+    "entries": 133
+   },
+   "disadv": {
+    "per100": -4.44,
+    "p5": -10.0,
+    "p95": 4.37,
+    "entries": 178
+   }
+  },
+  {
+   "team_id": "SINNERS Esports",
+   "label": "SINNERS Esports",
+   "lp_team": "SINNERS Esports",
+   "igl_player": null,
+   "maps": 12,
+   "clutch": {
+    "per100": 0.2,
+    "p5": -5.24,
+    "p95": 5.81,
+    "entries": 149
+   },
+   "disadv": {
+    "per100": -3.14,
+    "p5": -9.06,
+    "p95": 2.74,
+    "entries": 188
+   }
+  },
+  {
+   "team_id": "Fnatic",
+   "label": "Fnatic",
+   "lp_team": "Fnatic",
+   "igl_player": null,
+   "maps": 11,
+   "clutch": {
+    "per100": 0.91,
+    "p5": -1.59,
+    "p95": 5.54,
+    "entries": 120
+   },
+   "disadv": {
+    "per100": -5.0,
+    "p5": -9.6,
+    "p95": 1.23,
+    "entries": 157
+   }
+  },
+  {
+   "team_id": "1w Team",
+   "label": "1w Team",
+   "lp_team": "1w Team",
+   "igl_player": null,
+   "maps": 11,
+   "disadv": {
+    "per100": 0.14,
+    "p5": -7.1,
+    "p95": 7.9,
+    "entries": 152
+   }
+  },
+  {
+   "team_id": "Imperial Female",
+   "label": "Imperial Female",
+   "lp_team": "Imperial Female",
+   "igl_player": null,
+   "maps": 10,
+   "clutch": {
+    "per100": -2.54,
+    "p5": -5.1,
+    "p95": 0.74,
+    "entries": 136
+   },
+   "disadv": {
+    "per100": -10.81,
+    "p5": -13.97,
+    "p95": -7.79,
+    "entries": 147
+   }
+  },
+  {
+   "team_id": "K27",
+   "label": "K27",
+   "lp_team": "K27",
+   "igl_player": null,
+   "maps": 10,
+   "clutch": {
+    "per100": -1.58,
+    "p5": -6.21,
+    "p95": 2.67,
+    "entries": 137
+   },
+   "disadv": {
+    "per100": -5.87,
+    "p5": -9.13,
+    "p95": -3.05,
+    "entries": 167
+   }
+  },
+  {
+   "team_id": "Alliance",
+   "label": "Alliance",
+   "lp_team": "Alliance",
+   "igl_player": null,
+   "maps": 10,
+   "disadv": {
+    "per100": -0.36,
+    "p5": -4.11,
+    "p95": 3.37,
+    "entries": 156
+   }
+  },
+  {
+   "team_id": "Betclic Apogee Esports",
+   "label": "Betclic Apogee Esports",
+   "lp_team": "Betclic Apogee Esports",
+   "igl_player": null,
+   "maps": 9,
+   "disadv": {
+    "per100": -6.12,
+    "p5": -11.32,
+    "p95": 0.61,
+    "entries": 135
+   }
+  },
+  {
+   "team_id": "OG",
+   "label": "OG",
+   "lp_team": "OG",
+   "igl_player": null,
+   "maps": 9,
+   "disadv": {
+    "per100": -0.24,
+    "p5": -10.53,
+    "p95": 8.37,
+    "entries": 123
+   }
+  },
+  {
+   "team_id": "5star eSports",
+   "label": "5star eSports",
+   "lp_team": "5star eSports",
+   "igl_player": null,
+   "maps": 9,
+   "disadv": {
+    "per100": -3.7,
+    "p5": -9.28,
+    "p95": 0.8,
+    "entries": 132
+   }
+  },
+  {
+   "team_id": "Chinggis Warriors",
+   "label": "Chinggis Warriors",
+   "lp_team": "Chinggis Warriors",
+   "igl_player": null,
+   "maps": 8,
+   "disadv": {
+    "per100": -2.43,
+    "p5": -11.46,
+    "p95": 7.39,
+    "entries": 123
+   }
+  }
  ]
 }

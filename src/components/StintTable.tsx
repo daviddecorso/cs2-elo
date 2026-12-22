@@ -22,12 +22,14 @@ export const StintTable = <T extends StintBase>({
     columns,
     count,
     showTeam = true,
+    teamOnly = false,
     emptyMessage,
 }: {
     rows: T[];
     columns: StintColumn<T>[];
     count?: StintCount<T>;
     showTeam?: boolean;
+    teamOnly?: boolean;
     emptyMessage: string;
 }) => {
     const [sort, setSort] = useState<SortState<string>>({ key: columns[0]?.key ?? "maps", reversed: false });
@@ -56,7 +58,7 @@ export const StintTable = <T extends StintBase>({
         <DataTable>
             <TableHead>
                 <SortHeader sortKey="team" sort={sort} onSort={onSort} ascending align="left">
-                    {showTeam ? "Team (IGL)" : "IGL"}
+                    {teamOnly ? "Team" : showTeam ? "Team (IGL)" : "IGL"}
                 </SortHeader>
                 <SortHeader sortKey="maps" sort={sort} onSort={onSort}>
                     Maps
@@ -83,9 +85,11 @@ export const StintTable = <T extends StintBase>({
                     </tr>
                 ) : (
                     sorted.map((t) => (
-                        <Row key={t.stint_id}>
+                        <Row key={t.stint_id ?? t.team_id ?? t.lp_team}>
                             <Td className="font-sans">
-                                {showTeam ? (
+                                {teamOnly ? (
+                                    <TeamLink team={t.lp_team} />
+                                ) : showTeam ? (
                                     <span className="inline-flex items-center gap-2">
                                         <TeamLink team={t.lp_team} />
                                         <span className="text-muted text-[11px] font-mono">{iglLabel(t)}</span>

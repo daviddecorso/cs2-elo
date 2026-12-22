@@ -7,10 +7,10 @@ import { loadFeed } from "./lib/elo/history.ts";
 import { calibrationSlope, logit, score, type Forecast } from "./lib/elo/metrics.ts";
 import { applySets, DEFAULT_PARAMS } from "./lib/elo/params.ts";
 import { clip, eloGain, loss, printDiagnosis, weightedSlope, type MarketRow } from "./lib/markets/diagnose.ts";
-import { closeAndOpen, matchMarkets, normalizeTeam, type MarketSide } from "./lib/markets/match.ts";
-import { parseStart, readEvents, readPrices, type PmMarket } from "./lib/markets/polymarket.ts";
+import { matchMarkets, normalizeTeam } from "./lib/markets/match.ts";
+import { cs2oddsSource, polymarketSource, readAliases } from "./lib/markets/sources.ts";
 
-// Offline benchmark against Polymarket match prices; console only, never written to public/ (docs/elo-model.md, Market benchmark).
+// Offline benchmark against market match prices; console only, never written to public/ (docs/elo-model.md, Market benchmark).
 const args = process.argv.slice(2);
 const option = (name: string, fallback: string) => {
     const i = args.indexOf(`--${name}`);
@@ -20,7 +20,7 @@ const testFrom = option("test-from", "2026-01-01");
 const minVolume = Number(option("min-volume", "500"));
 /** Takes "close" this many minutes before the scheduled start, to check the close's edge isn't late or in-play news. */
 const closeLeadMin = Number(option("close-lead", "0"));
-const ALIASES_PATH = path.resolve("data/markets/polymarketAliases.json");
+const sourceName = option("source", "polymarket");
 const TEAM_MAP_PATH = path.resolve("data/elo/vrsTeamMap.json");
 const BLEND_SPLIT = option("blend-split", "2026-07-01");
 
@@ -34,32 +34,27 @@ const predById = new Map(predictions.map((p) => [p.id, p]));
 
 const teamMap = JSON.parse(fs.readFileSync(TEAM_MAP_PATH, "utf8")) as Record<string, { vrsTeam: string }>;
 const names = new Map(Object.entries(teamMap).map(([page, v]) => [page, [v.vrsTeam]]));
-const aliases = fs.existsSync(ALIASES_PATH) ? (JSON.parse(fs.readFileSync(ALIASES_PATH, "utf8")) as Record<string, string>) : {};
+const source =
+    sourceName === "cs2odds" ? cs2oddsSource(testFrom, closeLeadMin * 60) : sourceName === "polymarket" ? polymarketSource(testFrom, minVolume, closeLeadMin * 60) : null;
+if (!source) throw new Error(`Unknown --source ${sourceName}; use polymarket or cs2odds`);
+const aliases = readAliases(source);
+const startById = new Map(source.sides.map((s) => [s.marketId, s.start]));
 
-const markets = new Map<string, PmMarket>();
-for (const e of readEvents()) for (const m of e.markets) if (m.type === "moneyline" && m.volume >= minVolume) markets.set(m.id, m);
-const sides: MarketSide[] = [...markets.values()]
-    .map((m) => ({ marketId: m.id, outcomes: m.outcomes, start: parseStart(m.gameStartTime) ?? NaN }))
-    .filter((m) => Number.isFinite(m.start) && dayOf(m.start) >= testFrom);
 const candidates = predictions.filter((p) => dayOf(p.t) >= dayOf(Date.parse(testFrom) / 1000 - 2 * 86400));
-const { matches, unmatched, ambiguous } = matchMarkets(candidates, sides, names, aliases);
+const { matches, unmatched, ambiguous } = matchMarkets(candidates, source.sides, names, aliases);
 
 let noPrices = 0;
 let resultMismatch = 0;
 const best = new Map<string, MarketRow>();
 for (const mm of matches) {
-    const market = markets.get(mm.marketId)!;
     const pred = predById.get(mm.seriesId);
-    const prices = readPrices(mm.marketId);
-    const start = parseStart(market.gameStartTime)!;
-    const co = prices && closeAndOpen(prices.history, start);
-    const closing = closeLeadMin && prices ? closeAndOpen(prices.history, start - closeLeadMin * 60)?.close : co?.close;
-    if (!pred || !co || !closing) {
+    const priced = source.priced(mm.marketId);
+    if (!pred || !priced) {
         noPrices++;
         continue;
     }
-    const winnerOutcome = market.outcomePrices.indexOf("1");
-    const marketWinner = winnerOutcome < 0 ? null : mm.swapped ? 1 - winnerOutcome : winnerOutcome;
+    const winnerOutcome = source.winner(mm.marketId);
+    const marketWinner = winnerOutcome === null ? null : mm.swapped ? 1 - winnerOutcome : winnerOutcome;
     if (marketWinner !== null && marketWinner !== 1 - pred.y) {
         resultMismatch++;
         continue;
@@ -71,17 +66,17 @@ for (const mm of matches) {
         event: m.event,
         tier: pred.tier,
         lan: pred.lan,
-        volume: market.volume,
-        close: orient(closing.p),
-        open: co.open && orient(co.open.p),
-        closeAgeMin: (start - closing.t) / 60,
+        depth: source.depth(mm.marketId),
+        close: orient(priced.close),
+        open: priced.open === null ? null : orient(priced.open),
+        closeAgeMin: (startById.get(mm.marketId)! - priced.closeAt) / 60,
     };
     const prev = best.get(mm.seriesId);
-    if (!prev || prev.volume < row.volume) best.set(mm.seriesId, row);
+    if (!prev || prev.depth < row.depth) best.set(mm.seriesId, row);
 }
 const rows = [...best.values()].sort((a, b) => a.pred.t - b.pred.t);
 
-console.log(`Markets (moneyline, volume ≥ $${minVolume}, from ${testFrom}): ${sides.length}`);
+console.log(`Markets (${source.description}, from ${testFrom}): ${source.sides.length}`);
 console.log(
     `  matched ${matches.length}, unmatched ${unmatched.length}, ambiguous ${ambiguous.length}, no prices ${noPrices}, result mismatch ${resultMismatch}`,
 );
@@ -93,11 +88,13 @@ const knownKeys = new Set(candidates.flatMap((p) => p.teams.flatMap((t) => [t, .
 const unknownNames = new Map<string, number>();
 for (const m of unmatched) {
     for (const o of m.outcomes) {
-        if (!knownKeys.has(normalizeTeam(aliases[o] ?? o))) unknownNames.set(o, (unknownNames.get(o) ?? 0) + (markets.get(m.marketId)?.volume ?? 0));
+        if (!knownKeys.has(normalizeTeam(aliases[o] ?? o))) unknownNames.set(o, (unknownNames.get(o) ?? 0) + source.depth(m.marketId));
     }
 }
 const topUnknown = [...unknownNames.entries()].sort((a, b) => b[1] - a[1]).slice(0, 30);
-console.log(`  outcome names matching no feed team (add to polymarketAliases.json): ${topUnknown.map(([n, v]) => `${n} ($${Math.round(v / 1000)}k)`).join(", ")}`);
+console.log(
+    `  outcome names matching no feed team (add to ${path.basename(source.aliasesPath)}): ${topUnknown.map(([n, v]) => `${n} (${source.formatDepth(v)})`).join(", ")}`,
+);
 
 const fmt = (x: number, d = 4) => (x >= 0 ? "+" : "") + x.toFixed(d);
 
@@ -162,9 +159,7 @@ const section = (label: string, rs: MarketRow[]) => {
 };
 
 section("All matched series", rows);
-section("Volume < $10k", rows.filter((r) => r.volume < 10_000));
-section("Volume $10k–100k", rows.filter((r) => r.volume >= 10_000 && r.volume < 100_000));
-section("Volume ≥ $100k", rows.filter((r) => r.volume >= 100_000));
+for (const b of source.depthBuckets) section(b.label, rows.filter((r) => b.test(r.depth)));
 section("Tier 1", rows.filter((r) => r.tier === 1));
 section("Tier 2+", rows.filter((r) => r.tier > 1));
 section("LAN", rows.filter((r) => r.lan));
@@ -188,4 +183,4 @@ if (late.length >= 30) {
             `λ(Elo | close) ${lambda.lambda.toFixed(2)} (${lambda.lo.toFixed(2)} to ${lambda.hi.toFixed(2)})`,
     );
 }
-if (args.includes("--diagnose")) printDiagnosis(rows, predictions, BLEND_SPLIT, params.provisionalMaps);
+if (args.includes("--diagnose")) printDiagnosis(rows, predictions, BLEND_SPLIT, params.provisionalMaps, (d) => source.depthBuckets.find((b) => b.test(d))?.label ?? "?");

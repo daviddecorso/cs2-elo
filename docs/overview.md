@@ -29,7 +29,7 @@ Win probability ([win-probability.md](win-probability.md)), local only:
 14. In `wp/`, `cs2wp sync`, `states`, `train`, `credit`, `validate` and `publish` take the demo tables in R2 to round win probability, WPA and `public/data/wpa/players.json`.
 15. `cs2wp positions` assigns each player's CT position per map from callouts, `cs2wp roles` their T role from opening duels and AWP buys, `cs2wp validate-roles` checks both against NER0cs's labels, `cs2wp baselines` computes each map, side and role's partially pooled WPA per round, `cs2wp duels` gives every kill an expected win probability for kills above expected, `cs2wp igls` tags per-map IGLs from `data/war/igls.json`, `cs2wp usage` splits each player's credit into team context, resource usage and conversion, `cs2wp war` computes player Wins Above Average (with round-bootstrap intervals) and writes `public/data/war/players.json` for `/war`, `cs2wp style` writes each player's style percentiles and archetype to `public/data/war/style.json`, `cs2wp radars` exports Valve radar WebPs (`public/radar/`) and coordinate metadata (`data/war/radar.json`), `cs2wp heatmaps` builds per-player positional grids, utility lineups and callout summaries (`public/data/war/heatmaps/v1/` or `R2_PUBLIC_BUCKET` with `--upload`), `cs2wp protocols` builds each team's utility protocols against the league (`public/data/war/protocols/v1/` or `R2_PUBLIC_BUCKET` with `--upload`), and `cs2wp validate-war` checks WAA's split-half reliability, whether prior lineup WAA adds to Elo, and team-context leakage ([war.md](war.md)).
 
-The nightly `Update data` workflow runs steps 1, 2, 5, 7, 8 (without tuning), 9, 10 and 11. The weekly `Plan schedules` workflow runs step 2 on the nightly's cached store, then step 12.
+The nightly `Update data` workflow runs steps 1, 2, 5, 7, 8 (without tuning), 9, 10 and 11, then `npm run fetch-logos`, which downloads team logos and, for every event on the site, the tournament icon from the stored Liquipedia rows (`public/data/event-logos.json`, `public/logos/events/`). The weekly `Plan schedules` workflow runs step 2 on the nightly's cached store, then step 12.
 
 ## Site pages
 
@@ -41,7 +41,7 @@ The nightly `Update data` workflow runs steps 1, 2, 5, 7, 8 (without tuning), 9,
 | `/teams/:team` | Everything on one team, keyed by Liquipedia page name with spaces as underscores: Elo rosters and map offsets, VRS rank, event and Major invite odds, stats per IGL stint, and its players by shrunk WAA. Invite odds join through the Elo roster's player key, because VRS team names differ from Liquipedia's |
 | `/events`, `/events/:slug`, `/major`, `/major/:slug` | Simulator output (`/major-invites` redirects to `/major`). An upcoming event with no bracket config shows its likely field from the season simulation, and every upcoming event shows who should go by the schedule search |
 | `/major/history` | Past Majors from `backtest-majors --write`: Elo against VRS, a coin and the Supercomputer, per stage, and Elo's stage forecasts (`?major=`, `?stage=`) |
-| `/vrs-sim` | Season simulation in tabs (`?view=`): Events, upcoming events linking to their event pages for the field; Standings, projected VRS at each publication date (`?at=`, `?region=`, first 100 rows); Teams (`?team=`), a team's searched plan from `plan-schedule` (`?plan=`) or else its recommended LAN schedules, then the schedule picker. Old `calendar`, `projections`, `schedules` and `plan` views redirect to these |
+| `/vrs-sim` | Season simulation in tabs (`?view=`): Events, upcoming events linking to their event pages for the field; Standings, projected VRS at each publication date (`?at=`, `?region=`, first 100 rows); Teams (`?team=`), one LAN route per team, by default the best Major odds at its usual number of LANs, with a goal (`?goal=`), a LAN count (`?lans=`) and edits in place (`?picks=`). Old `calendar`, `projections`, `schedules` and `plan` views redirect to these |
 | `/players` | Player tables in views (`?view=`): WAA leaderboards (one rating, shrunk for sample size), Clutch (`clutch.json`), Validation. `/war` redirects here |
 | `/players/:player` | Everything on one player, keyed by in-game name: WAA with its rank, roles, CT positions, duels, resources, clutch conversion and teammates |
 | `/model`, `/methodology` | Elo calibration and method notes |
@@ -98,6 +98,7 @@ npm run backtest-sim
 npm run backtest-majors -- [--write]
 npm run backtest-vrs-whatif -- [--seed 1]
 npm run backtest-fields
+npm run backtest-travel -- [--origins 2026-06-01,...] [--teams 30] [--n 40] [--reuse]
 npm run build-matchdata-full
 npm run freeze-sim-history -- [--force]
 npm run hindcast-season -- [--as-of 2026-07-06] [--n 100] [--setup full|projected|listed|lan-only]

@@ -34,6 +34,45 @@ An entry is kept only if it lowers gate log loss. Tuning moves of under 0.0005 c
 - A temperature scoped to online tier-1 qualifiers (tournament `publishertier` "Tier 1 Qualifier" / `liquipediatiertype` Qualifier or Online Stage) rather than all of tier 2. It's where the 2026 tier-2 overconfidence sits (see the tier-2 entry below), but it can't clear the gate on its own either. It only matters for the simulator's qualifier odds.
 - A `skillWeight` that grows for new lineups. The live term's gain is largest when the newer side has under 30 maps since its core changed (luck-form entry below). Every tier-1 LAN year has now been seen, so this would have to wait for the tier-2 holdout or 2027.
 
+## 2026-12-20: Map-specific strength, split-half reliability — diagnostic only
+
+**Question:** Earlier map tests asked whether map knowledge improves log loss, and it barely did. This one asks whether map-specific strength exists at all, and how big it is in rounds. Assumption tested: "Strength is one number per team, plus small map preferences" ([elo-assumptions.md](elo-assumptions.md)).
+
+**Protocol:** `npm run backtest-elo -- --map-reliability [--min-maps 5] [--draws 1000]`. CS2 maps only. Each map's residual is the real round margin minus `projectMargin` of map-free Elo's p (`kMap` 0, slope refit). A team's residual on a map is centred on its mean residual over all its maps in the same half, so form cancels. Each lineage's maps split two ways: alternating plays of the same map (stable effect), and the first versus second half of its maps by date (persistence). A cell is a lineage-map with 5+ maps in each half. The two halves have independent noise, so their covariance estimates the true team-map variance; the table shows its signed square root in rounds per map. CIs resample lineages. The placebo shuffles map labels within each lineage. "Live" reruns the same thing against the live model, offsets included.
+
+| Split | Period | Cells | Teams | r (90% CI) | True SD, rounds (90% CI) | Placebo | Live |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Alternate | 2024 | 1,960 | 494 | 0.053 (0.007, 0.102) | 0.39 (0.14, 0.54) | 0.12 | 0.16 |
+| Alternate | 2025 | 2,034 | 473 | 0.085 (0.038, 0.129) | 0.48 (0.32, 0.59) | 0.15 | 0.34 |
+| Alternate | 2026 | 2,196 | 498 | 0.124 (0.083, 0.165) | 0.59 (0.48, 0.68) | 0.09 | 0.46 |
+| Alternate | 2024–26 | 4,810 | 1,100 | 0.104 (0.073, 0.135) | 0.52 (0.44, 0.60) | 0.12 | 0.40 |
+| Alternate | 2024–26 tier 1 | 246 | 45 | 0.049 (−0.070, 0.155) | 0.35 (−0.41, 0.64) | 0.21 | 0.22 |
+| Time | 2024–26 | 3,747 | 1,014 | 0.120 (0.085, 0.153) | 0.53 (0.45, 0.60) | 0.05 | 0.44 |
+| Time | 2024–26 tier 1 | 202 | 44 | 0.111 (0.018, 0.205) | 0.49 (0.20, 0.67) | 0.15 | 0.43 |
+
+Time-split rows for single years: 0.47, 0.47 and 0.49 rounds, all with CIs above 0.
+
+**Findings:**
+- **Map-specific strength is real and persists.** It's about 0.5 rounds per map (one SD), in every year and on both splits, and well clear of the placebo. At the fitted slope of 3.2 rounds per logit, that's about 0.16 logit, or 4 points of map win probability. With 7 maps, a team's best and worst maps are typically about 1.3 rounds apart, or about 10 points.
+- **It's hard to measure per team.** r ≈ 0.1 per half, so a cell's estimate from all its maps has a reliability of about 0.2. Four fifths of the spread a team shows on its maps is noise, which is why heavy shrinkage wins.
+- **The live offsets capture about a third of it.** Against the live model, the remaining SD is 0.40 rounds against 0.52 (covariance 0.16 against 0.27).
+- **This agrees with the log-loss tests.** A perfectly known effect with SD 0.16 logit is worth about p(1−p)·σ²/2 ≈ 0.003 per map. At reliability 0.2–0.3, that becomes 0.0006–0.001, close to the veto model's +0.0015 per-map gain ([war.md](war.md#veto-value-lost)). Over a series, picks and bans cancel most of it (2026-11-19).
+- Tier 1 has only ~45 lineages with enough maps per cell, so its CIs are wide; the time split is still above 0.
+- Caveat: teams rarely play their permabans, so their worst maps are mostly missing. The true spread is likely larger than measured.
+
+**Follow-up: larger offsets for the per-map display.** `npm run backtest-elo -- --set kMap=k --round-margin`, scored on 2026 maps (live `kMap` 8):
+
+| kMap | Online maps (31,851) | LAN maps (10,628) | Round MAE | Gate ex-Oceania |
+| --- | --- | --- | --- | --- |
+| 8 | 0.6263 | 0.5846 | 4.73 | 0.6119 |
+| 16 | 0.6258 | 0.5844 | 4.73 | 0.6119 |
+| 32 | 0.6258 | 0.5845 | 4.73 | 0.6118 |
+| 64 | 0.6277 | 0.5862 | 4.75 | 0.6118 |
+
+Doubling `kMap` gains about 0.0005 per map, which is at the noise bar, and round MAE doesn't move. Not adopted.
+
+**Decision:** no model change. Assumption still Held, with "small" now sized at about 0.5 rounds per map. Lead: shrink offsets using this reliability (and a low-rank style factor) rather than `kMap`/`mapShrink` alone. It would have to beat the 0.0005 gate bar, which the per-map ceiling makes unlikely for series odds.
+
 ## 2026-12-08: Tier-1 LAN K cut (`tier1LanK`) — exploratory
 
 Assumption: "Outcomes are noisy, and short-term results revert" ([elo-assumptions.md](elo-assumptions.md)), Held, so the normal bar applies. Two leads point here: tier-1 rating changes from the last 90 days revert at tier-1 LANs (β_at −0.21 ± 0.09 on 2024–25, tier-1 diagnostics entry), and phase 3's shrink-only arm nearly matched the live luck term on 2026.

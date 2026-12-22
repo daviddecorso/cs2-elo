@@ -8,6 +8,7 @@ import { computeStandings } from "../vrs/valveModel.ts";
 import { findRoster, freeze, scoreTeam, withoutEvents } from "../vrs/oneTeam.ts";
 import { loadWorld, rerun, type RerunResult } from "../vrs/valveWorld.ts";
 import type { EventConfig } from "./config.ts";
+import { NOT_QUALIFIED } from "./gain.ts";
 import {
     emptyOptimizerTally,
     optimizeRun,
@@ -111,6 +112,7 @@ const team = (page: string) => {
         nicks: lineup.players.map((p) => p.nick),
         ...teamUniverse(input.events, page, day(0), caps),
         paths: [] as number[],
+        habit: caps,
     };
 };
 const slots = { 3: { Europe: 1, Americas: 0, Asia: 0 }, 2: { Europe: 1, Americas: 0, Asia: 0 } };
@@ -146,6 +148,12 @@ describe("teamUniverse", () => {
         const drawn = { ...open, config: { ...open.config, slug: "drawn" }, field: { ...open.field, slug: "drawn", invites: undefined } };
         const standIn = { ...drawn, config: { ...drawn.config, slug: "stand-in" }, unannounced: true };
         expect(teamUniverse([cup, drawn, standIn], t0, day(0), caps).universe).toEqual([0, 1]);
+    });
+
+    it("scores subsets up to the high cap it's given", () => {
+        const later = seasonEvent(singleElim("later", 20), { ...open.field, slug: "later" }, "2026-11");
+        expect(teamUniverse([cup, later], t0, day(0), { ...caps, high: 1 }).masks).toEqual([0, 1, 2]);
+        expect(teamUniverse([cup, later], t0, day(0), { ...caps, high: 2 }).masks).toEqual([0, 1, 2, 3]);
     });
 
     describe("with a Major invite", () => {
@@ -314,6 +322,121 @@ describe("qualifying paths", () => {
         expect([...lost.tally.teams[0].pathQualified]).toEqual([0]);
     });
 
+    describe("as a schedule option", () => {
+        const onlyAnnounced = () => false;
+        const losesAll: SeriesModel = { ...coinFlip, seriesProbability: (a, b) => (a === t0 ? 0 : b === t0 ? 1 : 0.5) };
+        const optionFor = (season: SeasonEvent[], predictor: SeriesModel, published = input.published) => {
+            const captured: { result: RerunResult | null } = { result: null };
+            const seasonInput = { ...input, events: season, predictor, published };
+            const result = runSeason({ ...seasonInput, onCheckpoint: (_r, _cp, res) => (captured.result = res) }, 0);
+            const planned = { ...opt.teams[0], ...teamUniverse(season, t0, day(0), caps, onlyAnnounced, "Europe") };
+            const setup: OptimizerSetup = { ...opt, teams: [planned] };
+            const tally = emptyOptimizerTally(setup, input.n);
+            const data = optimizeRun({ ...ctx, input: seasonInput, opt: setup }, tally, 0, result, captured.result!.state, true)!;
+            const t = tally.teams[0];
+            const u = planned.universe.indexOf(season.findIndex((e) => e.config.slug === "main"));
+            const playsIn = (chosen: string[]) => {
+                const { matches } = scheduleDelta(data, seasonInput, planned, new Set(chosen));
+                return [...new Set(matches.filter((m) => m.team1Id === t0 || m.team2Id === t0).map((m) => m.eventId))].sort();
+            };
+            const exact = (chosen: string[]) =>
+                rescoreOne(rerun(input.checkpoints[0].world, scheduleDelta(data, seasonInput, planned, new Set(chosen))).standings, data.slots, setup, planned).points;
+            return {
+                result,
+                planned,
+                playsIn,
+                exact,
+                points: (mask: number) => t.points[planned.masks.indexOf(mask) * tally.n],
+                finish: t.place[u * tally.n],
+                path: [t.pathEntered[0], t.pathQualified[0]],
+                pick: pickSchedules(tally, setup, seasonInput, 0),
+            };
+        };
+
+        it("offers the event, and remembers which LANs its feeder clashes with", () => {
+            const u = teamUniverse(events, t0, day(0), caps, onlyAnnounced, "Europe");
+            expect(u).toMatchObject({ universe: [0, 2], masks: [0, 1, 2, 3] });
+            expect([...u.linked]).toEqual([[1, maskOf([0])]]);
+            expect(teamUniverse(events, t0, day(0), caps, onlyAnnounced, "Asia").universe).toEqual([0]);
+        });
+
+        it("plays the feeder and the event when it qualifies, unless a chosen LAN clashes with the feeder", () => {
+            const o = optionFor(events, wins(t0));
+            expect(o.finish).toBe(1);
+            expect(Math.abs(o.points(2) - o.exact(["main"]))).toBeLessThan(5);
+            expect(o.points(2)).not.toBeCloseTo(o.points(0), 0);
+            expect(o.points(3)).toBeCloseTo(o.points(1), 3);
+            expect(o.playsIn(["main"])).toEqual(["main", "q"]);
+            expect(o.pick.candidates).toEqual([0, 1]);
+            expect([...o.pick.viaQualifier]).toEqual([1]);
+            expect(o.pick.qualifying.get(1)).toEqual({ entered: 1, qualified: 1 });
+            expect(o.pick.subsets.map((s) => o.planned.masks[s.m])).toEqual([0, 1, 2]);
+        });
+
+        it("plays only the feeder when it fails", () => {
+            const o = optionFor(events, losesAll);
+            expect(o.finish).toBe(NOT_QUALIFIED);
+            expect(o.path).toEqual([1, 0]);
+            expect(o.playsIn(["main"])).toEqual(["q"]);
+            expect(o.points(2)).not.toBeCloseTo(o.points(0), 3);
+        });
+
+        it("keeps what the run played when the team qualified in it", () => {
+            const o = optionFor([q, main], wins(t0));
+            expect(o.result.events.get("main")!.field!.find((f) => f.team === t0)?.source).toBe("qualifier");
+            expect(o.path).toEqual([1, 1]);
+            expect(o.finish).toBe(1);
+            expect(o.points(1)).toBeCloseTo(o.exact(["main"]), 3);
+            expect(o.points(1)).not.toBeCloseTo(o.points(0), 0);
+            expect(o.playsIn(["main"])).toEqual(["main", "q"]);
+        });
+
+        it("takes the invite in runs that give one", () => {
+            const both: SeasonEvent = {
+                ...main,
+                field: { ...main.field, announced: [t1, t2], invites: { ...main.field.invites!, slots: [{ list: "Global", month: "2026-11", count: 1 }] } },
+            };
+            const o = optionFor([cup, q, both], wins(t0));
+            expect(o.path).toEqual([0, 0]);
+            expect(o.points(3)).toBeCloseTo(o.exact(["cup", "main"]), 3);
+            expect(o.points(3)).not.toBeCloseTo(o.points(1), 0);
+            expect(o.pick.candidates).toEqual([0, 1]);
+            expect(o.pick.viaQualifier.size).toBe(0);
+        });
+
+        it("doesn't count a place drawn in an unlinked qualifier slot as qualifying", () => {
+            const clashing = seasonEvent(singleElim("cup", 9), cup.field, null);
+            const partlyLinked: SeasonEvent = {
+                ...main,
+                field: {
+                    ...main.field,
+                    announced: [t1, t2],
+                    invites: { ...main.field.invites!, qualifiers: [{ label: "Closed Qualifier", count: 1 }, { label: "Other Qualifier", count: 1 }] },
+                },
+            };
+            const o = optionFor([q, clashing, partlyLinked], losesAll);
+            expect(o.result.events.get("main")!.field!.some((f) => f.team === t0)).toBe(false);
+            expect(o.result.reach.get("main")!(t0)?.find((f) => f.team === t0)?.source).toBe("qualifier");
+            expect(o.path).toEqual([1, 0]);
+            expect(o.finish).toBe(NOT_QUALIFIED);
+            expect(o.playsIn(["main"])).toEqual(["q"]);
+        });
+
+        it("gives a shared finish's places to the teams listed first in the field, as the run does", () => {
+            const sharedConfig = { ...qConfig, stages: [{ ...qConfig.stages[0], advance: 2, exits: { r1: "3-4", advance: "1-2" } }] };
+            const sending = (count: number): SeasonEvent => ({
+                ...q,
+                config: sharedConfig,
+                projection: { ...q.projection, config: sharedConfig },
+                field: { ...q.field, announced: [t4, t5, t6], invites: { ...q.field.invites!, slots: [{ list: "Global", month: "2026-11", count: 1 }] } },
+                feeds: { ...q.feeds!, count },
+            });
+            const seededLast = new Map([["2026-11", [t4, t5, t6, t0, t7].map((team, i) => entry(team, i + 1))]]);
+            expect(optionFor([cup, sending(1), main], wins(t0), seededLast).path).toEqual([1, 0]);
+            expect(optionFor([cup, sending(2), main], wins(t0), seededLast).path).toEqual([1, 1]);
+        });
+    });
+
     it("climbs through an open qualifier when the closed one has no place it could take", () => {
         const oConfig = { ...singleElim("o", 3), lan: false };
         const o: SeasonEvent = {
@@ -377,6 +500,19 @@ describe("pickSchedules", () => {
         expect(pick.candidates).toEqual([0, 1]);
         expect(pick.requiresQualifying).toEqual([3]);
         expect(pick.subsets.map((s) => s.m)).toEqual([0, 1, 2, 3]);
+    });
+
+    it("offers at most two events through a qualifier, by the odds of getting in", () => {
+        const linked = new Map([1, 2, 3].map((u) => [u, 0]));
+        const withPaths: OptimizerSetup = { ...setup, teams: [{ ...setup.teams[0], paths: [1, 2, 3], linked }] };
+        const scores = emptyOptimizerTally(withPaths, n);
+        scores.teams[0].seen.fill(1);
+        scores.teams[0].pathEntered.set([n, n, n / 2]);
+        scores.teams[0].pathQualified.set([2, 6, 4]);
+        const limited = pickSchedules(scores, withPaths, { ...input, events }, 0);
+        expect(limited.candidates).toEqual([0, 2, 3]);
+        expect([...limited.viaQualifier].sort()).toEqual([2, 3]);
+        expect(limited.paths).toEqual([{ p: 0, entered: 1, qualified: 0.2 }]);
     });
 
     it("picks the best schedule per volume cap and goal", () => {

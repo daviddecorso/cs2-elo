@@ -1,0 +1,568 @@
+{
+  "5eplay-professional-challenge-season-2": {
+    "light": "5eplay-pro-challenge-icon-lightmode",
+    "dark": "5eplay-pro-challenge-icon-darkmode"
+  },
+  "anz-circuit-locals-2027-spring": {
+    "light": "australia-new-zealand-circuit-allmode"
+  },
+  "blast-bounty-2027-season-1": {
+    "light": "blast-bounty-icon-allmode"
+  },
+  "blast-bounty-2027-season-1-north-america": {
+    "light": "blast-bounty-icon-allmode"
+  },
+  "blast-bounty-2027-season-1-north-america-open": {
+    "light": "blast-bounty-icon-allmode"
+  },
+  "blast-open-2027-singapore": {
+    "light": "blast-open-icon-allmode"
+  },
+  "blast-open-2027-ulaanbaatar": {
+    "light": "blast-open-icon-allmode"
+  },
+  "blast-rivals-fall-2026": {
+    "light": "blast-rivals-icon-allmode"
+  },
+  "bro-cyber-league-season-4-winter-cup": {
+    "light": "bro-cyber-league-icon-lightmode",
+    "dark": "bro-cyber-league-icon-darkmode"
+  },
+  "bro-cyber-league-season-5-winter-cup": {
+    "light": "bro-cyber-league-icon-lightmode",
+    "dark": "bro-cyber-league-icon-darkmode"
+  },
+  "cct-2026-europe-challengers-10": {
+    "light": "cct-eu-challengers-icon-allmode"
+  },
+  "cct-2026-europe-challengers-11": {
+    "light": "cct-eu-challengers-icon-allmode"
+  },
+  "cct-2026-europe-challengers-12": {
+    "light": "cct-eu-challengers-icon-allmode"
+  },
+  "cct-2026-europe-challengers-13": {
+    "light": "cct-eu-challengers-icon-allmode"
+  },
+  "cct-2026-europe-challengers-14": {
+    "light": "cct-eu-challengers-icon-allmode"
+  },
+  "cct-2026-europe-challengers-9": {
+    "light": "cct-eu-challengers-icon-allmode"
+  },
+  "cct-2026-europe-contenders-12": {
+    "light": "cct-contenders-icon-allmode"
+  },
+  "cct-2026-europe-contenders-13": {
+    "light": "cct-contenders-icon-allmode"
+  },
+  "cct-2026-europe-contenders-14": {
+    "light": "cct-contenders-icon-allmode"
+  },
+  "cct-2026-europe-contenders-15": {
+    "light": "cct-contenders-icon-allmode"
+  },
+  "cct-2026-europe-contenders-16": {
+    "light": "cct-contenders-icon-allmode"
+  },
+  "cct-2026-europe-series-17": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2026-europe-series-17-play-in": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2026-europe-series-18": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2026-europe-series-18-play-in": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2026-europe-series-19": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2026-europe-series-19-play-in": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2026-europe-series-20": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2026-europe-series-20-play-in": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2026-europe-series-21": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2026-europe-series-21-play-in": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2026-europe-series-22": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2026-europe-series-22-play-in": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2026-europe-series-23": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2026-europe-series-23-play-in": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2026-europe-series-24": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2026-europe-series-24-play-in": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2026-south-america-challengers-5": {
+    "light": "cct-sa-challengers-icon-allmode"
+  },
+  "cct-2026-south-america-challengers-6": {
+    "light": "cct-sa-challengers-icon-allmode"
+  },
+  "cct-2026-south-america-series-10": {
+    "light": "cct-2024-south-america-icon-allmode"
+  },
+  "cct-2026-south-america-series-11": {
+    "light": "cct-2024-south-america-icon-allmode"
+  },
+  "cct-2026-south-america-series-12": {
+    "light": "cct-2024-south-america-icon-allmode"
+  },
+  "cct-2026-south-america-series-9": {
+    "light": "cct-2024-south-america-icon-allmode"
+  },
+  "cis-lan-championship-10": {
+    "light": "cis-lan-championship-9-lightmode",
+    "dark": "cis-lan-championship-9-darkmode"
+  },
+  "cis-lan-championship-11": {
+    "light": "cis-lan-championship-9-lightmode",
+    "dark": "cis-lan-championship-9-darkmode"
+  },
+  "cis-lan-championship-12": {
+    "light": "cis-lan-championship-9-lightmode",
+    "dark": "cis-lan-championship-9-darkmode"
+  },
+  "crossfire-season-8": {
+    "light": "crossfire-lightmode",
+    "dark": "crossfire-darkmode"
+  },
+  "crossfire-season-9": {
+    "light": "crossfire-lightmode",
+    "dark": "crossfire-darkmode"
+  },
+  "cyberclash-season-3": {
+    "light": "cyberclash-season-3-logo-allmode"
+  },
+  "de-airport-masters-2027": {
+    "light": "de-airport-masters-lightmode",
+    "dark": "de-airport-masters-darkmode"
+  },
+  "draculan-season-10": {
+    "light": "draculan-2026-icon-lightmode",
+    "dark": "draculan-2026-icon-darkmode"
+  },
+  "draculan-season-8": {
+    "light": "draculan-2026-icon-lightmode",
+    "dark": "draculan-2026-icon-darkmode"
+  },
+  "draculan-season-9": {
+    "light": "draculan-2026-icon-lightmode",
+    "dark": "draculan-2026-icon-darkmode"
+  },
+  "elisa-open-suomi-season-14-qualifier-4": {
+    "light": "elisa-esports-icon-lightmode",
+    "dark": "elisa-esports-icon-darkmode"
+  },
+  "epic-lan-50": {
+    "light": "epic-lan-2021-icon-allmode"
+  },
+  "esea-season-59-finals-asia": {
+    "light": "esea-icon-allmode"
+  },
+  "esea-season-59-finals-europe": {
+    "light": "esea-icon-allmode"
+  },
+  "esea-season-59-finals-north-america": {
+    "light": "esea-icon-allmode"
+  },
+  "esea-season-59-finals-oceania": {
+    "light": "esea-icon-allmode"
+  },
+  "esea-season-59-finals-south-america": {
+    "light": "esea-icon-allmode"
+  },
+  "esea-season-60-finals-europe": {
+    "light": "esea-icon-allmode"
+  },
+  "esea-season-60-finals-north-america": {
+    "light": "esea-icon-allmode"
+  },
+  "esea-season-60-open-oceania": {
+    "light": "esea-icon-allmode"
+  },
+  "esea-season-61-open-oceania": {
+    "light": "esea-icon-allmode"
+  },
+  "esl-challenger-league-season-52-asia-cup-5": {
+    "light": "esl-challenger-league-2025-icon-lightmode",
+    "dark": "esl-challenger-league-2025-icon-darkmode"
+  },
+  "esl-challenger-league-season-52-asia-cup-6": {
+    "light": "esl-challenger-league-2025-icon-lightmode",
+    "dark": "esl-challenger-league-2025-icon-darkmode"
+  },
+  "esl-challenger-league-season-52-europe-cup-15": {
+    "light": "esl-challenger-league-2025-icon-lightmode",
+    "dark": "esl-challenger-league-2025-icon-darkmode"
+  },
+  "esl-challenger-league-season-52-europe-cup-16": {
+    "light": "esl-challenger-league-2025-icon-lightmode",
+    "dark": "esl-challenger-league-2025-icon-darkmode"
+  },
+  "esl-challenger-league-season-52-europe-cup-17": {
+    "light": "esl-challenger-league-2025-icon-lightmode",
+    "dark": "esl-challenger-league-2025-icon-darkmode"
+  },
+  "esl-challenger-league-season-52-north-america-cup-5": {
+    "light": "esl-challenger-league-2025-icon-lightmode",
+    "dark": "esl-challenger-league-2025-icon-darkmode"
+  },
+  "esl-challenger-league-season-52-north-america-cup-6": {
+    "light": "esl-challenger-league-2025-icon-lightmode",
+    "dark": "esl-challenger-league-2025-icon-darkmode"
+  },
+  "esl-challenger-league-season-52-oceania-cup-5": {
+    "light": "esl-challenger-league-2025-icon-lightmode",
+    "dark": "esl-challenger-league-2025-icon-darkmode"
+  },
+  "esl-challenger-league-season-52-oceania-cup-6": {
+    "light": "esl-challenger-league-2025-icon-lightmode",
+    "dark": "esl-challenger-league-2025-icon-darkmode"
+  },
+  "esl-challenger-league-season-52-south-america-cup-5": {
+    "light": "esl-challenger-league-2025-icon-lightmode",
+    "dark": "esl-challenger-league-2025-icon-darkmode"
+  },
+  "esl-challenger-league-season-52-south-america-cup-6": {
+    "light": "esl-challenger-league-2025-icon-lightmode",
+    "dark": "esl-challenger-league-2025-icon-darkmode"
+  },
+  "esl-pro-league-season-25": {
+    "light": "esl-pro-league-2019-new-icon"
+  },
+  "european-pro-league-series-11": {
+    "light": "european-pro-league-2023-icon-lightmode",
+    "dark": "european-pro-league-2023-icon-darkmode"
+  },
+  "european-pro-league-series-12": {
+    "light": "european-pro-league-2023-icon-lightmode",
+    "dark": "european-pro-league-2023-icon-darkmode"
+  },
+  "european-pro-league-series-12-play-in": {
+    "light": "european-pro-league-2023-icon-lightmode",
+    "dark": "european-pro-league-2023-icon-darkmode"
+  },
+  "european-pro-league-series-13": {
+    "light": "european-pro-league-2023-icon-lightmode",
+    "dark": "european-pro-league-2023-icon-darkmode"
+  },
+  "european-pro-league-series-13-play-in": {
+    "light": "european-pro-league-2023-icon-lightmode",
+    "dark": "european-pro-league-2023-icon-darkmode"
+  },
+  "european-pro-league-series-14": {
+    "light": "european-pro-league-2023-icon-lightmode",
+    "dark": "european-pro-league-2023-icon-darkmode"
+  },
+  "european-pro-league-series-14-play-in": {
+    "light": "european-pro-league-2023-icon-lightmode",
+    "dark": "european-pro-league-2023-icon-darkmode"
+  },
+  "extremesland-2026": {
+    "light": "extremesland-2020-icon-lightmode",
+    "dark": "extremesland-2020-icon-darkmode"
+  },
+  "fiesta-series-10": {
+    "light": "fiesta-allmode"
+  },
+  "fiesta-series-10-qualifier": {
+    "light": "fiesta-allmode"
+  },
+  "fiesta-series-5": {
+    "light": "fiesta-allmode"
+  },
+  "fiesta-series-5-qualifier": {
+    "light": "fiesta-allmode"
+  },
+  "fiesta-series-6": {
+    "light": "fiesta-allmode"
+  },
+  "fiesta-series-6-qualifier": {
+    "light": "fiesta-allmode"
+  },
+  "fiesta-series-7": {
+    "light": "fiesta-allmode"
+  },
+  "fiesta-series-7-qualifier": {
+    "light": "fiesta-allmode"
+  },
+  "fiesta-series-8": {
+    "light": "fiesta-allmode"
+  },
+  "fiesta-series-8-qualifier": {
+    "light": "fiesta-allmode"
+  },
+  "fiesta-series-9": {
+    "light": "fiesta-allmode"
+  },
+  "fiesta-series-9-qualifier": {
+    "light": "fiesta-allmode"
+  },
+  "firesports-major-2027-buenos-aires": {
+    "light": "fireleague-2022-icon-allmode"
+  },
+  "fissure-playground-6": {
+    "light": "fissure-2024-icon-lightmode",
+    "dark": "fissure-2024-icon-darkmode"
+  },
+  "frag-gg-season-19": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "gamebox-2027-masters": {
+    "light": "gamebox-festival-lightmode",
+    "dark": "gamebox-festival-darkmode"
+  },
+  "gluck-community-rave-2026": {
+    "light": "gluck-community-rave-allmode"
+  },
+  "gluck-yungstar-2026-series-4": {
+    "light": "gluck-yungstar-icon-allmode"
+  },
+  "gluck-yungstar-2026-series-4-qualifier": {
+    "light": "gluck-yungstar-icon-allmode"
+  },
+  "gluck-yungstar-2026-series-5": {
+    "light": "gluck-yungstar-icon-allmode"
+  },
+  "hero-esports-asian-champions-league-challenger-2027-season-1": {
+    "light": "hero-esports-asian-champions-league-icon-allmode"
+  },
+  "iem-beijing-2026": {
+    "light": "intel-extreme-masters-2022-icon-allmode"
+  },
+  "intel-extreme-masters-2027-krakow": {
+    "light": "intel-extreme-masters-2022-icon-allmode"
+  },
+  "intel-extreme-masters-2027-rio": {
+    "light": "intel-extreme-masters-2022-icon-allmode"
+  },
+  "intel-extreme-masters-2027-rio-qualifier-americas": {
+    "light": "intel-extreme-masters-2022-icon-allmode"
+  },
+  "intel-extreme-masters-2027-rio-qualifier-americas-open": {
+    "light": "intel-extreme-masters-2022-icon-allmode"
+  },
+  "intel-extreme-masters-2027-rio-qualifier-global": {
+    "light": "intel-extreme-masters-2022-icon-allmode"
+  },
+  "intel-extreme-masters-2027-rio-qualifier-global-open": {
+    "light": "intel-extreme-masters-2022-icon-allmode"
+  },
+  "intel-extreme-masters-2027-united-states": {
+    "light": "intel-extreme-masters-2022-icon-allmode"
+  },
+  "intel-extreme-masters-2027-united-states-qualifier-americas": {
+    "light": "intel-extreme-masters-2022-icon-allmode"
+  },
+  "intel-extreme-masters-2027-united-states-qualifier-americas-open": {
+    "light": "intel-extreme-masters-2022-icon-allmode"
+  },
+  "intel-extreme-masters-2027-united-states-qualifier-global": {
+    "light": "intel-extreme-masters-2022-icon-allmode"
+  },
+  "intel-extreme-masters-2027-united-states-qualifier-global-open": {
+    "light": "intel-extreme-masters-2022-icon-allmode"
+  },
+  "journey-2027-winter": {
+    "light": "journey-2026-icon-allmode"
+  },
+  "journey-2028-winter": {
+    "light": "journey-2026-icon-allmode"
+  },
+  "lg-ultragear-1000hz-cup": {
+    "light": "lg-icon-allmode"
+  },
+  "master-league-portugal-season-20": {
+    "light": "master-league-portugal-2026-allmode"
+  },
+  "mesa-pro-series-2027-fall": {
+    "light": "mesa-pro-series-fall-2026-lightmode",
+    "dark": "mesa-pro-series-fall-2026-darkmode"
+  },
+  "nodwin-gaming-clutch-series-15": {
+    "light": "nodwin-gaming-icon-allmode"
+  },
+  "nodwin-gaming-clutch-series-15-play-in": {
+    "light": "nodwin-gaming-icon-allmode"
+  },
+  "nodwin-gaming-clutch-series-16": {
+    "light": "nodwin-gaming-icon-allmode"
+  },
+  "nodwin-gaming-clutch-series-16-play-in": {
+    "light": "nodwin-gaming-icon-allmode"
+  },
+  "nodwin-gaming-clutch-series-17": {
+    "light": "nodwin-gaming-icon-allmode"
+  },
+  "nodwin-gaming-clutch-series-17-play-in": {
+    "light": "nodwin-gaming-icon-allmode"
+  },
+  "nodwin-gaming-clutch-series-18": {
+    "light": "nodwin-gaming-icon-allmode"
+  },
+  "nodwin-gaming-clutch-series-18-play-in": {
+    "light": "nodwin-gaming-icon-allmode"
+  },
+  "nodwin-gaming-clutch-series-19": {
+    "light": "nodwin-gaming-icon-allmode"
+  },
+  "nodwin-gaming-clutch-series-19-play-in": {
+    "light": "nodwin-gaming-icon-allmode"
+  },
+  "perfect-world-national-league-2026-fall": {
+    "light": "perfect-world-national-league-pnl-2025-full-lightmode",
+    "dark": "perfect-world-national-league-pnl-2025-full-darkmode"
+  },
+  "pgl-2027-lodz-qualifier": {
+    "light": "pgl-allmode"
+  },
+  "pgl-2027-lodz-qualifier-open-1": {
+    "light": "pgl-allmode"
+  },
+  "pgl-2027-lodz-qualifier-open-2": {
+    "light": "pgl-allmode"
+  },
+  "pgl-2027-september-qualifier": {
+    "light": "pgl-allmode"
+  },
+  "pgl-2027-ulaanbaatar": {
+    "light": "pgl-allmode"
+  },
+  "pgl-2027-ulaanbaatar-europe": {
+    "light": "pgl-allmode"
+  },
+  "pgl-2027-ulaanbaatar-europe-open-1": {
+    "light": "pgl-allmode"
+  },
+  "pgl-2027-ulaanbaatar-europe-open-2": {
+    "light": "pgl-allmode"
+  },
+  "pgl-bucharest-2027": {
+    "light": "pgl-allmode"
+  },
+  "pgl-cluj-napoca-2027": {
+    "light": "pgl-allmode"
+  },
+  "pgl-lodz-2027": {
+    "light": "pgl-allmode"
+  },
+  "pgl-major-singapore-2026": {
+    "light": "pgl-major-singapore-2026-icon-lightmode",
+    "dark": "pgl-major-singapore-2026-icon-darkmode"
+  },
+  "pgl-masters-bucharest-2026": {
+    "light": "pgl-masters-bucharest-2026-icon-lightmode",
+    "dark": "pgl-masters-bucharest-2026-icon-darkmode"
+  },
+  "punto-gamers-cup-2026-season-2": {
+    "light": "punto-gamers-icon-allmode"
+  },
+  "rivals-league-season-2": {
+    "light": "rivals-league-cs-icon-allmode"
+  },
+  "rlg-res-showdown-5-europe": {
+    "light": "rlg-2023-icon-allmode"
+  },
+  "rlg-res-showdown-5-south-america": {
+    "light": "rlg-2023-icon-allmode"
+  },
+  "rlg-res-showdown-5-south-america-qualifier-3": {
+    "light": "rlg-2023-icon-allmode"
+  },
+  "rlg-res-showdown-5-south-america-qualifier-4": {
+    "light": "rlg-2023-icon-allmode"
+  },
+  "roman-imperium-cup-11": {
+    "light": "roman-imperium-cup-2026-icon-lightmode",
+    "dark": "roman-imperium-cup-2026-icon-darkmode"
+  },
+  "roman-imperium-cup-12": {
+    "light": "roman-imperium-cup-2026-icon-lightmode",
+    "dark": "roman-imperium-cup-2026-icon-darkmode"
+  },
+  "stake-pulse-beat-iv": {
+    "light": "stake-pulse-icon-allmode"
+  },
+  "stake-pulse-beat-v": {
+    "light": "stake-pulse-icon-allmode"
+  },
+  "stake-pulse-beat-vi": {
+    "light": "stake-pulse-icon-allmode"
+  },
+  "stake-ranked-episode-5": {
+    "light": "stake-icon-lightmode",
+    "dark": "stake-icon-darkmode"
+  },
+  "stake-ranked-episode-7": {
+    "light": "stake-icon-lightmode",
+    "dark": "stake-icon-darkmode"
+  },
+  "stake-ranked-episode-7-qualifier": {
+    "light": "stake-icon-lightmode",
+    "dark": "stake-icon-darkmode"
+  },
+  "stake-ranked-episode-7-qualifier-open-1": {
+    "light": "stake-icon-lightmode",
+    "dark": "stake-icon-darkmode"
+  },
+  "stake-ranked-episode-7-qualifier-open-2": {
+    "light": "stake-icon-lightmode",
+    "dark": "stake-icon-darkmode"
+  },
+  "stake-ranked-episode-8": {
+    "light": "stake-icon-lightmode",
+    "dark": "stake-icon-darkmode"
+  },
+  "stake-ranked-episode-8-qualifier": {
+    "light": "stake-icon-lightmode",
+    "dark": "stake-icon-darkmode"
+  },
+  "stake-ranked-episode-9-qualifier": {
+    "light": "stake-icon-lightmode",
+    "dark": "stake-icon-darkmode"
+  },
+  "thunderpick-world-championship-2026-europe-3": {
+    "light": "thunderpick-world-championship-eu-2025-icon-allmode"
+  },
+  "uesf-ukrainian-championship-2026-stage-6": {
+    "light": "uesf-icon-lightmode",
+    "dark": "uesf-icon-darkmode"
+  },
+  "ukic-league-season-13-masters-division": {
+    "light": "uk-and-ireland-circuit-lightmode",
+    "dark": "uk-and-ireland-circuit-darkmode"
+  },
+  "ukic-league-season-14-masters-division": {
+    "light": "uk-and-ireland-circuit-lightmode",
+    "dark": "uk-and-ireland-circuit-darkmode"
+  },
+  "urban-riga-open-8": {
+    "light": "urban-riga-open-icon-lightmode",
+    "dark": "urban-riga-open-icon-darkmode"
+  },
+  "void-masters-2026": {
+    "light": "void-masters-2025-lightmode",
+    "dark": "void-masters-2025-darkmode"
+  }
+}

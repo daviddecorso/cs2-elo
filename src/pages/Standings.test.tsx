@@ -72,6 +72,9 @@ describe("Standings Page", () => {
         expect(html).toContain("2026-10-19");
         expect(html).toContain("▲2");
         expect(html).toContain("Liquipedia");
+        expect(html).toContain(`Valve&#x27;s code at ${liveData.modelCommit.slice(0, 7)}`);
+        const mainHtml = html.slice(html.indexOf("<main"), html.indexOf("</main>"));
+        expect(mainHtml).not.toContain("Updated ");
     });
 
     it("shows the published snapshot when asked", () => {

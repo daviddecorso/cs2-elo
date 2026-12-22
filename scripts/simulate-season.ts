@@ -1,7 +1,9 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { bestRoute, defaultRoute } from "../src/sim/route.ts";
 import { popcount } from "../src/sim/schedule.ts";
+import { likelyFinish } from "../src/sim/why.ts";
 import type {
     ErrorStats,
     FieldSource,
@@ -19,7 +21,11 @@ import type {
     SeasonStandings,
     SeasonTeamSchedule,
 } from "../src/sim/types.ts";
+import type { RawRow } from "./lib/elo/normalize.ts";
 import { addDays } from "./lib/liquipedia/rawStore.ts";
+import { readUpcoming } from "./lib/liquipedia/upcoming.ts";
+import { readJson } from "./lib/sim/inputs.ts";
+import { buildEventBracketFiles, writeEventBracketFiles } from "./lib/sim/liveBracket.ts";
 import { BAND_LABELS, bandOf } from "./lib/sim/fieldModel.ts";
 import { summarizeWhy, wilson } from "./lib/sim/gain.ts";
 import { CATEGORIES } from "./lib/sim/history.ts";
@@ -318,11 +324,107 @@ opt.teams.forEach((team, k) => {
 
     const subsetOf = (universeMask: number) => pick.subsets.find((s) => team.masks[s.m] === universeMask)?.summary;
     const none = subsetOf(team.required);
-    const whys = new Map(pick.candidates.map((u) => [u, summarizeWhy(t.place, t.gain, u * tally.n, pick.runs, input.events[team.universe[u]].projection.prizes)]));
-    for (const u of pick.candidates) {
+    const chanceToQualify = (u: number) => {
+        const q = pick.viaQualifier.has(u) ? pick.qualifying.get(u) : undefined;
+        return q && round3(q.entered * q.qualified);
+    };
+    const entryOf = (u: number) => calendar.find((x) => x.season === input.events[team.universe[u]])!.catalog;
+    const whys = new Map(
+        pick.candidates.map((u) => {
+            const { prizes, clubShares } = entryOf(u);
+            return [u, summarizeWhy(t.place, t.gain, u * tally.n, pick.runs, prizes, clubShares)];
+        })
+    );
+    const schedule: SeasonTeamSchedule = {
+        generatedAt,
+        team: team.team,
+        teamName: team.teamName,
+        rosterKey: team.rosterKey,
+        region: team.region,
+        asOf,
+        target: { slug: target.slug, name: target.name, date: target.snapshotDate, estimated: target.snapshotEstimated },
+        n: tally.n,
+        rescoreN,
+        volume: setup.volume,
+        habit: team.habit,
+        ...(setup.trips?.weight ? { tripWeight: round3(setup.trips.weight) } : {}),
+        committed: team.committed.map((slug) => ({ slug, name: input.events.find((e) => e.config.slug === slug)!.config.name })),
+        candidates: pick.candidates.map((u) => {
+            const e = input.events[team.universe[u]];
+            const c = e.config;
+            const entry = entryOf(u);
+            const why = whys.get(u);
+            const odds = pick.qualifying.get(u);
+            const trip = setup.trips?.costOf(team.nicks, e) ?? null;
+            return {
+                slug: c.slug,
+                name: c.name,
+                ...(entry.tier !== null ? { tier: entry.tier } : {}),
+                startDate: c.startDate,
+                endDate: c.endDate,
+                region: c.location?.region ?? null,
+                announced: team.announced.has(c.slug),
+                ...((team.required >> u) & 1 ? { required: true } : {}),
+                reach: round3(t.reach[u] / seen),
+                attend: round3(t.attended[u] / seen),
+                generic: entry.generic,
+                ...(entry.projection ? { projected: round3(entry.projection.chance) } : {}),
+                assumedInvite: t.viaOpen[u] * 2 > t.reach[u],
+                ...(pick.viaQualifier.has(u) ? { viaQualifier: true as const } : {}),
+                ...(odds
+                    ? {
+                          qualify: {
+                              entered: round3(odds.entered),
+                              qualified: round3(odds.qualified),
+                              feeders: feedersFor(input.events, c.slug, team.region).map((f) => ({
+                                  slug: f.config.slug,
+                                  name: f.config.name,
+                                  startDate: f.stint.startDate,
+                                  endDate: f.stint.endDate,
+                              })),
+                          },
+                      }
+                    : {}),
+                trip: trip === null ? null : Math.round(trip / 100) * 100,
+                ...(why ? { why } : {}),
+            };
+        }),
+        requiresQualifying: [
+            ...pick.requiresQualifying
+                .filter((u) => !pick.paths.some((p) => team.paths[p.p] === team.universe[u]))
+                .map((u) => {
+                    const c = eventAt(u);
+                    return { slug: c.slug, name: c.name, startDate: c.startDate, endDate: c.endDate, reach: round3(t.reach[u] / seen) };
+                }),
+            ...pick.paths.map(({ p, entered, qualified }) => {
+                const c = input.events[team.paths[p]].config;
+                const via = feedersFor(input.events, c.slug, team.region).map((e) => ({ slug: e.config.slug, name: e.config.name }));
+                return { slug: c.slug, name: c.name, startDate: c.startDate, endDate: c.endDate, reach: round3(entered), via, qualified: round3(qualified) };
+            }),
+        ],
+        rules: rounded(summarize(scores, k, "rules", rescoredRuns)),
+        expected: rounded(summarize(scores, k, "rules", pick.runs)),
+        recommended,
+        // Whole points and invite shares to 0.01: the one-team estimate is off by about 3 points, and this keeps the output under budget.
+        subsets: pick.subsets.map(({ m, summary: s }) => [
+            remap(team.masks[m]),
+            Math.round(s.mean),
+            Math.round(s.p10),
+            Math.round(s.p90),
+            s.invite === null ? null : Math.round(calibrateInvite(calibration, s.invite) * 100) / 100,
+        ]),
+    };
+    const file = fileOf(team.team);
+    schedules.push({ team: team.team, teamName: team.teamName, rosterKey: team.rosterKey, region: team.region, file });
+    teamFiles.push([file, schedule]);
+
+    const route = defaultRoute(schedule).mask;
+    const pointsRoute = bestRoute(schedule, team.habit.average, "points").mask;
+    pick.candidates.forEach((u, i) => {
         const slug = eventAt(u).slug;
         const alone = (team.required >> u) & 1 ? undefined : subsetOf(team.required | (1 << u));
         const why = whys.get(u);
+        const qualifies = chanceToQualify(u);
         const rows = optimalByEvent.get(slug) ?? [];
         rows.push({
             team: team.team,
@@ -330,77 +432,16 @@ opt.teams.forEach((team, k) => {
             region: team.region,
             attend: round3(t.attended[u] / seen),
             reach: round3(t.reach[u] / seen),
-            picks: recommended.flatMap((rec, r) => ((team.masks[pick.recommended[r].m] >> u) & 1 ? rec.goals.map((goal) => ({ goal, volumes: rec.volumes })) : [])),
-            dropped: recommended.some((rec) => rec.dropsAnnounced.includes(slug)),
+            ...(qualifies === undefined ? {} : { qualifies }),
+            route:((route >> i) & 1) === 1,
+            pointsRoute: ((pointsRoute >> i) & 1) === 1,
+            dropped: team.announced.has(slug) && !((route >> i) & 1),
             points: why ? why.points : null,
             invite: alone && none && alone.invite !== null && none.invite !== null ? round3(calibrateInviteGain(calibration, alone.invite - none.invite)) : null,
-            finish: why ? why.place.reduce((a, b) => (b[1] > a[1] ? b : a))[0] : null,
+            finish: why ? likelyFinish(why) : null,
         });
         optimalByEvent.set(slug, rows);
-    }
-
-    const file = fileOf(team.team);
-    schedules.push({ team: team.team, teamName: team.teamName, rosterKey: team.rosterKey, region: team.region, file });
-    teamFiles.push([
-        file,
-        {
-            generatedAt,
-            team: team.team,
-            teamName: team.teamName,
-            rosterKey: team.rosterKey,
-            region: team.region,
-            asOf,
-            target: { slug: target.slug, name: target.name, date: target.snapshotDate, estimated: target.snapshotEstimated },
-            n: tally.n,
-            rescoreN,
-            volume: setup.volume,
-            committed: team.committed.map((slug) => ({ slug, name: input.events.find((e) => e.config.slug === slug)!.config.name })),
-            candidates: pick.candidates.map((u) => {
-                const e = input.events[team.universe[u]];
-                const c = e.config;
-                const entry = calendar.find((x) => x.season === e)!.catalog;
-                const why = whys.get(u);
-                return {
-                    slug: c.slug,
-                    name: c.name,
-                    startDate: c.startDate,
-                    endDate: c.endDate,
-                    region: c.location?.region ?? null,
-                    announced: team.announced.has(c.slug),
-                    ...((team.required >> u) & 1 ? { required: true } : {}),
-                    reach: round3(t.reach[u] / seen),
-                    attend: round3(t.attended[u] / seen),
-                    generic: entry.generic,
-                    ...(entry.projection ? { projected: round3(entry.projection.chance) } : {}),
-                    assumedInvite: t.viaOpen[u] * 2 > t.reach[u],
-                    ...(why ? { why } : {}),
-                };
-            }),
-            requiresQualifying: [
-                ...pick.requiresQualifying
-                    .filter((u) => !pick.paths.some((p) => team.paths[p.p] === team.universe[u]))
-                    .map((u) => {
-                        const c = eventAt(u);
-                        return { slug: c.slug, name: c.name, startDate: c.startDate, endDate: c.endDate, reach: round3(t.reach[u] / seen) };
-                    }),
-                ...pick.paths.map(({ p, entered, qualified }) => {
-                    const c = input.events[team.paths[p]].config;
-                    const via = feedersFor(input.events, c.slug, team.region).map((e) => ({ slug: e.config.slug, name: e.config.name }));
-                    return { slug: c.slug, name: c.name, startDate: c.startDate, endDate: c.endDate, reach: round3(entered), via, qualified: round3(qualified) };
-                }),
-            ],
-            rules: rounded(summarize(scores, k, "rules", rescoredRuns)),
-            recommended,
-            // Whole points and invite shares to 0.01: the one-team estimate is off by about 3 points, and this keeps the output under budget.
-            subsets: pick.subsets.map(({ m, summary: s }) => [
-                remap(team.masks[m]),
-                Math.round(s.mean),
-                Math.round(s.p10),
-                Math.round(s.p90),
-                s.invite === null ? null : Math.round(calibrateInvite(calibration, s.invite) * 100) / 100,
-            ]),
-        },
-    ]);
+    });
 });
 
 const optimizer: SeasonOptimizerStats = {
@@ -485,8 +526,9 @@ const fieldFiles: Array<[string, SeasonEventFile]> = calendar.flatMap((entry): A
               .sort((a, b) => b.attend - a.attend || (b.win ?? 0) - (a.win ?? 0))
               .slice(0, catalog.tier === 1 ? FIELD_FILE_ROWS : FIELD_FILE_ROWS_LOWER)
         : catalog.announced.map((team) => ({ team, attend: 1, source: "announced", win: null, finish: null }));
-    const optimal = (optimalByEvent.get(c.slug) ?? []).sort((a, b) => b.picks.length - a.picks.length || (b.points ?? -Infinity) - (a.points ?? -Infinity));
-    const demand = optimal.filter((o) => o.picks.some((p) => p.goal === "points" && p.volumes.includes("average"))).length;
+    const routesOf = (o: SeasonOptimalTeam) => Number(o.route) + Number(o.pointsRoute);
+    const optimal = (optimalByEvent.get(c.slug) ?? []).sort((a, b) => routesOf(b) - routesOf(a) || (b.points ?? -Infinity) - (a.points ?? -Infinity));
+    const demand = optimal.filter((o) => o.pointsRoute).length;
     return [
         [
             `${c.slug}.json`,
@@ -505,6 +547,22 @@ const fieldFiles: Array<[string, SeasonEventFile]> = calendar.flatMap((entry): A
         ],
     ];
 });
+
+const rawMatchRows = [...readJson<RawRow[]>("data/raw/matches.json", []), ...(readUpcoming()?.matches ?? [])];
+const bracketFiles = buildEventBracketFiles(
+    calendar
+        .filter((entry) => !entry.catalog.unannounced)
+        .map((entry) => ({
+            slug: entry.catalog.config.slug,
+            name: entry.catalog.config.name,
+            liquipedia: entry.catalog.config.liquipedia,
+            tier: entry.catalog.tier,
+        })),
+    rawMatchRows,
+    { asOf, generatedAt, predictor: input.predictor }
+);
+const bracketOutDir = path.resolve(OUT_DIR, "..", "brackets");
+const { bytes: bracketsBytes, slugs: bracketSlugs } = writeEventBracketFiles(bracketOutDir, bracketFiles);
 
 const index: SeasonIndex = {
     generatedAt,
@@ -527,6 +585,7 @@ const index: SeasonIndex = {
         fullLoads: tally.impactFullLoads,
     },
     fields: fieldFiles.map(([, f]) => f.event.slug),
+    brackets: bracketSlugs,
 };
 const standings: SeasonStandings = { generatedAt, asOf, todayDate: today.snapshotDate, n: tally.n, checkpoints, rosters };
 
@@ -570,5 +629,5 @@ for (const [file, json, detail] of files) {
 }
 for (const [file, json] of fieldJson) fs.writeFileSync(path.join(OUT_DIR, file), json);
 console.log(
-    `Season output ${(size / 1000).toFixed(0)} KB (${teamFiles.length} team files, ${impactFiles.length} impact files), plus ${(fieldsSize / 1000).toFixed(0)} KB in ${fieldFiles.length} event field files.`
+    `Season output ${(size / 1000).toFixed(0)} KB (${teamFiles.length} team files, ${impactFiles.length} impact files), plus ${(fieldsSize / 1000).toFixed(0)} KB in ${fieldFiles.length} event field files and ${(bracketsBytes / 1000).toFixed(0)} KB in ${bracketSlugs.length} bracket files.`
 );

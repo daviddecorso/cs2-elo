@@ -1,7 +1,9 @@
 """Role baselines: average credit per round for each map, side and role, partially pooled (Phase 6, item 4)."""
 
 import datetime as dt
+import json
 import math
+from pathlib import Path
 
 import numpy as np
 import polars as pl
@@ -10,6 +12,7 @@ from .data import MapRef, catalog
 from .paths import (
     CREDITS,
     CT_POSITIONS,
+    PUBLIC_WAR,
     ROLE_BASELINES,
     ROLE_BASELINES_BLEND,
     ROLE_BASELINES_SUB,
@@ -20,6 +23,7 @@ from .paths import (
     T_ROLES,
     WAR_REPORTS,
 )
+from .publish import SOURCE
 from .states import CT, T
 
 VERSIONS = ("wpa", "nwpa_event", "nwpa_mancount", "wpa_opp")
@@ -333,7 +337,53 @@ def report(rows: pl.DataFrame, cells: pl.DataFrame, ks: dict, credits_date: str)
     return lines
 
 
-def build(use_subpositions: bool = True, write_sub_copy: bool = False, blend: bool = False) -> int:
+def export_public(cells: pl.DataFrame, credit: str = "wpa_opp", out_dir: Path = PUBLIC_WAR) -> int:
+    """Write `public/data/war/positions.json` with per-100-round role baselines and positional adjustments."""
+    # AWPers out-earn every rifle spot, so each group is centered on its own mean rather than a shared one.
+    group_means: dict[str, dict[str, float]] = {"awper": {}, "nonAwper": {}}
+    for code, key in ((CT, "ct"), (T, "t")):
+        for group, is_awper in (("awper", True), ("nonAwper", False)):
+            sub = cells.filter((pl.col("side") == code) & ((pl.col("role") == "AWPer") == is_awper))
+            total_rounds = int(sub["rounds"].sum()) if not sub.is_empty() else 0
+            group_means[group][key] = (
+                float((sub[f"{credit}_baseline"] * sub["rounds"]).sum()) / total_rounds * 100.0 if total_rounds else 0.0
+            )
+
+    records = []
+    for c in cells.sort("map", "side", "role").iter_rows(named=True):
+        side_label = "CT" if c["side"] == CT else "T"
+        side_mean = group_means["awper" if c["role"] == "AWPer" else "nonAwper"]["ct" if c["side"] == CT else "t"]
+        baseline_100 = float(c[f"{credit}_baseline"]) * 100.0
+        pos = c.get("position")
+        records.append({
+            "map": c["map"].removeprefix("de_"),
+            "side": side_label,
+            "role": c["role"],
+            "position": pos if pos is not None and pos != c["role"] else None,
+            "rounds": int(c["rounds"]),
+            "events": int(c["events"]),
+            "rawPer100": round(float(c[f"{credit}_raw"]) * 100.0, 3),
+            "parentPer100": round(float(c[f"{credit}_parent"]) * 100.0, 3),
+            "weight": round(float(c[f"{credit}_weight"]), 3),
+            "baselinePer100": round(baseline_100, 3),
+            "adjustmentPer100": round(side_mean - baseline_100, 3),
+        })
+
+    payload = {
+        "generatedAt": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+        "credit": credit,
+        "nonAwperMeansPer100": {k: round(v, 3) for k, v in group_means["nonAwper"].items()},
+        "awperMeansPer100": {k: round(v, 3) for k, v in group_means["awper"].items()},
+        "source": SOURCE,
+        "cells": records,
+    }
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "positions.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
+    print(f"wrote {len(records)} position baselines to {out_dir / 'positions.json'}")
+    return 0
+
+
+def build(use_subpositions: bool = True, write_sub_copy: bool = False, blend: bool = False, publish: bool = False) -> int:
     rows = assign_roles(
         load_sides(catalog(), blend=blend), pl.read_parquet(T_ROLES), pl.read_parquet(CT_POSITIONS),
         use_subpositions=use_subpositions,
@@ -355,4 +405,6 @@ def build(use_subpositions: bool = True, write_sub_copy: bool = False, blend: bo
     out_report.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
     print(f"\nwrote {out_baselines} ({cells.height} cells) and {out_rounds} ({rows.height} player-map-sides)")
+    if publish:
+        export_public(cells)
     return 0

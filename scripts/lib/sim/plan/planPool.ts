@@ -77,10 +77,10 @@ const mergeBranches = (schedules: number[][], batches: BranchCounts[][]): Branch
 export const playPlan = async (
     setup: SeasonSetup,
     sets: OptionSet[],
-    options: { n: number; seed: number; focal: string[]; exactRuns: number[]; workers: number },
+    options: { n: number; seed: number; focal: string[]; exactRuns: number[]; workers: number; asOf?: string; skipUnplannable?: boolean },
     onProgress?: (done: number) => void
 ): Promise<SharedPlanPool> => {
-    const { n, seed, focal, exactRuns } = options;
+    const { n, seed, focal, exactRuns, asOf, skipUnplannable } = options;
     const runs = [...Array(n).keys()];
     const infos: PlanRunInfo[][] = sets.map(() => new Array(n));
     let done = 0;
@@ -108,7 +108,7 @@ export const playPlan = async (
         { length: count },
         () =>
             new Worker(new URL("./planWorker.ts", import.meta.url), {
-                workerData: { n, seed, focal, exactRuns },
+                workerData: { n, seed, focal, exactRuns, asOf, skipUnplannable },
                 // Node 22 needs the flag to load TypeScript; later versions strip types by default.
                 execArgv: ["--experimental-strip-types", "--disable-warning=ExperimentalWarning"],
             })

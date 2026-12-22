@@ -13,6 +13,7 @@ import { MajorHistory } from "./pages/MajorHistory.tsx";
 import { VrsSim } from "./pages/VrsSim.tsx";
 import { Players } from "./pages/Players.tsx";
 import { PlayerPage } from "./pages/PlayerPage.tsx";
+import { Positions } from "./pages/Positions.tsx";
 
 const queryClient = new QueryClient({
     defaultOptions: {
@@ -62,6 +63,7 @@ export const App = () => {
                         <Route path="/vrs-sim" element={<VrsSim />} />
                         <Route path="/players" element={<Players />} />
                         <Route path="/players/:player" element={<PlayerPage />} />
+                        <Route path="/positions" element={<Positions />} />
                         <Route path="/war" element={<RedirectKeepingQuery to="/players" />} />
                         <Route path="/model" element={<Model />} />
                         <Route path="/methodology" element={<Methodology />} />

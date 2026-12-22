@@ -35,7 +35,7 @@ import {
 } from "./lib/sim/invites.ts";
 import { readSquadRows, squadSets, squadsByTeamId, teamIdResolver } from "./lib/sim/inputs.ts";
 import { knownMatches } from "./lib/sim/locks.ts";
-import { resolveParticipants } from "./lib/sim/participants.ts";
+import { resolveParticipants, templatePages } from "./lib/sim/participants.ts";
 import { readPriorRegionalRosters, readPublishedSnapshot } from "./lib/vrs/publishedStandings.ts";
 import { DRIFT_PER_DAY, Predictor } from "./lib/sim/predict.ts";
 import { simulateEvents, type EventInput, type EventSummary } from "./lib/sim/simulate.ts";
@@ -157,7 +157,7 @@ const vetoModel = (): VetoModel | undefined => {
 const predictor = new Predictor(engine, DEFAULT_PARAMS, lastT, {
     driftPerDay: DRIFT_PER_DAY,
     horizons: inputs.map((i) => i.horizon),
-    fallbackRating: engine.tierMean(2, lastT),
+    fallbackRating: engine.populatedTierMean(2, lastT),
     previousNames,
     veto: vetoModel(),
 });
@@ -248,7 +248,7 @@ configs.forEach((config, i) => {
 });
 const index: EventIndexEntry[] = loadEventConfigs(CONFIG_DIR)
     .filter((c) => fs.existsSync(path.join(OUT_DIR, "events", `${c.slug}.json`)))
-    .map((c) => ({ slug: c.slug, name: c.name, startDate: c.startDate, endDate: c.endDate, ...(isMajor(c) ? { major: true } : {}) }))
+    .map((c) => ({ slug: c.slug, name: c.name, startDate: c.startDate, endDate: c.endDate, ...(isMajor(c) ? { major: true } : {}), ...(c.lan === undefined ? {} : { lan: c.lan }) }))
     .sort((a, b) => a.startDate.localeCompare(b.startDate));
 saveJson(path.join(OUT_DIR, "events", "index.json"), JSON.stringify(index), `${index.length} events`);
 
@@ -269,7 +269,7 @@ const projectInvites = async (invite: InviteConfig): Promise<InviteOdds | null> 
     const base = readJson<Matchdata | null>("data/matchdata.json", null);
     if (!base) throw new Error("data/matchdata.json is missing; run npm run build-matchdata first");
     const lineups = latestLineups(base);
-    const resolveTeamId = teamIdResolver(canonicalTeamId(overrides), lineups, previousNames);
+    const resolveTeamId = teamIdResolver(canonicalTeamId(overrides, templatePages(matchRows)), lineups, previousNames);
     console.log(`Using the current Liquipedia squad for ${preferSquads(base, lineups, squadsByTeamId(squadRows, resolveTeamId), nickOfPlayer)} teams.`);
 
     const baseEvents = new Map(base.events.map((e) => [String(e.eventId), e]));

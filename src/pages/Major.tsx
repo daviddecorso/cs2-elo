@@ -63,14 +63,6 @@ const Simulator = ({ event, data, switcher }: { event: EventOdds; data: PickemDa
             <PageHeader
                 eyebrow="Major simulator"
                 title={event.name}
-                subtitle={
-                    <>
-                        {event.startDate} to {event.endDate} / Elo as of {event.asOf} /{" "}
-                        <Link to={`/events/${event.slug}`} className="text-accent hover:underline">
-                            full odds
-                        </Link>
-                    </>
-                }
                 actions={switcher}
             />
 

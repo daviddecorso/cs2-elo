@@ -6,15 +6,17 @@ import { useTableSort } from "../hooks/useTableSort.ts";
 import { columnOrder } from "../utils/tableSort.ts";
 import { textMatches } from "../utils/search.ts";
 import { DataTable, Row, SortHeader, TableBody, TableHead, Td } from "../components/DataTable.tsx";
-import { DataRow, EmptyState, Inset, Label, LoadingBar, PageHeader, Section, Segmented, TextInput } from "../components/ui.tsx";
-import { Bracket } from "../components/Bracket.tsx";
+import { Button, DataRow, EmptyState, Inset, Label, LoadingBar, PageHeader, Section, Segmented, TextInput, Toolbar } from "../components/ui.tsx";
+import { Bracket, LiveBracket } from "../components/Bracket.tsx";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
 import { TeamLink } from "../components/TeamLink.tsx";
+import { EventLogo, EventTitle } from "../components/EventLogo.tsx";
 import { liquipediaUrl } from "../utils/liquipedia.ts";
+import { buttonClasses } from "../components/buttonStyles.ts";
 import { percent } from "../utils/format.ts";
 import { fetchSimJson } from "../sim/fetch.ts";
-import type { EventIndexEntry, EventOdds as EventOddsData, EventOddsTeam, SeasonImpact, SeasonImpactTeam, StageBracket } from "../sim/types.ts";
-import { seasonIndexQuery } from "../data/queries.ts";
+import type { EventIndexEntry, EventOdds as EventOddsData, EventOddsTeam, LiveBracketStage, SeasonImpact, SeasonImpactTeam, StageBracket } from "../sim/types.ts";
+import { eventBracketQuery, seasonIndexQuery } from "../data/queries.ts";
 import { SeasonEventPage, WhoShouldGo } from "./SeasonEvent.tsx";
 
 
@@ -85,6 +87,7 @@ export const EventOdds = () => {
         queryKey: ["sim", "event", slug],
         queryFn: () => fetchSimJson<EventOddsData>(`events/${slug}.json`),
     });
+    const liveBracket = useQuery(eventBracketQuery(slug));
     const later = useMemo(() => data?.stages ?? [], [data]);
     const sortKeys = useMemo(() => ["win", "team", "rating", "final", ...later.map((s) => s.id)], [later]);
     const { sort, onSort } = useTableSort<string>(sortKeys);
@@ -128,24 +131,20 @@ export const EventOdds = () => {
                         Events
                     </Link>
                 }
-                title={data.name}
-                subtitle={
-                    <>
-                        {data.startDate} to {data.endDate} / {data.n.toLocaleString("en-US")} simulations / Elo as of {data.asOf}
-                        {data.playedMatches > 0 && ` / ${data.playedMatches} matches played`} /{" "}
-                        <a href={liquipediaUrl(data.liquipedia)} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
-                            Liquipedia
-                        </a>
-                    </>
-                }
+                title={<EventTitle slug={slug} name={data.name} />}
                 actions={
-                    <TextInput
-                        value={query}
-                        onChange={(e) => handleQueryChange(e.target.value)}
-                        placeholder="Filter teams"
-                        aria-label="Filter teams"
-                        className="w-44"
-                    />
+                    <div className="flex flex-wrap items-end gap-2">
+                        <a href={liquipediaUrl(data.liquipedia)} target="_blank" rel="noopener noreferrer" className={buttonClasses({ size: "sm" })}>
+                            Liquipedia ↗
+                        </a>
+                        <TextInput
+                            value={query}
+                            onChange={(e) => handleQueryChange(e.target.value)}
+                            placeholder="Filter teams"
+                            aria-label="Filter teams"
+                            className="w-44"
+                        />
+                    </div>
                 }
             />
             <Section
@@ -225,11 +224,13 @@ export const EventOdds = () => {
                     )}
                     </TableBody>
                 </DataTable>
-                <LiquipediaCredit what="Brackets, results, prize and team logo data" />
+                <LiquipediaCredit what="Brackets, results, prize, event and team logo data" />
             </Section>
             <ImpactSection slug={slug} />
             <WhoShouldGo slug={slug} />
-            {data.bracket && data.bracket.length > 0 && <BracketSection stages={data.bracket} />}
+            {((data.bracket && data.bracket.length > 0) || (liveBracket.data && liveBracket.data.stages.length > 0)) && (
+                <BracketSection stages={data.bracket ?? []} liveStages={liveBracket.data?.stages ?? []} />
+            )}
         </div>
     );
 };
@@ -353,92 +354,258 @@ const ImpactSection = ({ slug }: { slug: string }) => {
 const currentStage = (stages: StageBracket[]) =>
     (stages.find((s) => s.slots.some((slot) => !slot.results)) ?? stages[stages.length - 1]).id;
 
-const BracketSection = ({ stages }: { stages: StageBracket[] }) => {
-    const [stageId, setStageId] = useState(() => currentStage(stages));
+const currentLiveStage = (stages: LiveBracketStage[]) =>
+    (stages.find((s) => s.matches.some((m) => !m.finished)) ?? stages[stages.length - 1]).id;
+
+const BracketSection = ({ stages, liveStages }: { stages: StageBracket[]; liveStages: LiveBracketStage[] }) => {
+    const hasSim = stages.length > 0;
+    const hasLive = liveStages.length > 0;
+    const [mode, setMode] = useState<"sim" | "live">(hasSim ? "sim" : "live");
+    const activeMode = mode === "sim" && !hasSim ? "live" : mode === "live" && !hasLive ? "sim" : mode;
+    const [stageId, setStageId] = useState(() => (hasSim ? currentStage(stages) : ""));
+    const [liveStageId, setLiveStageId] = useState(() => (hasLive ? currentLiveStage(liveStages) : ""));
     const [selected, setSelected] = useState<string | null>(null);
     const stage = stages.find((s) => s.id === stageId) ?? stages[0];
+    const liveStage = liveStages.find((s) => s.id === liveStageId) ?? liveStages[0];
+
     return (
         <Section
             title="Bracket"
-            subtitle="Played results, then the likeliest teams in each match. Here is the chance a team plays that match; wins is the chance it plays and wins it. Click a team to follow it."
-        >
-            {stages.length > 1 && (
-                <div className="overflow-x-auto">
+            subtitle={
+                activeMode === "sim"
+                    ? "Played results, then the likeliest teams in each match. Here is the chance a team plays that match; wins is the chance it plays and wins it. Click a team to follow it."
+                    : "Liquipedia bracket with played map scores and Elo series win odds on known upcoming matches. Click a team to follow its path."
+            }
+            actions={
+                hasSim && hasLive ? (
                     <Segmented
-                        aria-label="Stage"
-                        options={stages.map((s) => ({ value: s.id, label: s.name }))}
-                        value={stage.id}
-                        onChange={setStageId}
+                        aria-label="Bracket view"
+                        options={[
+                            { value: "sim" as const, label: "Simulated odds" },
+                            { value: "live" as const, label: "Liquipedia bracket" },
+                        ]}
+                        value={activeMode}
+                        onChange={setMode}
                     />
-                </div>
-            )}
-            <Bracket stage={stage} selected={selected} onSelect={(team) => setSelected((prev) => (prev === team ? null : team))} />
-            <LiquipediaCredit what="Brackets, results and team logo data" />
+                ) : undefined
+            }
+        >
+            {activeMode === "sim" && stage ? (
+                <>
+                    {stages.length > 1 && (
+                        <div className="overflow-x-auto">
+                            <Segmented
+                                aria-label="Stage"
+                                options={stages.map((s) => ({ value: s.id, label: s.name }))}
+                                value={stage.id}
+                                onChange={setStageId}
+                            />
+                        </div>
+                    )}
+                    <Bracket stage={stage} selected={selected} onSelect={(team) => setSelected((prev) => (prev === team ? null : team))} />
+                    <LiquipediaCredit what="Brackets, results and team logo data" />
+                </>
+            ) : liveStage ? (
+                <>
+                    {liveStages.length > 1 && (
+                        <div className="overflow-x-auto">
+                            <Segmented
+                                aria-label="Bracket stage"
+                                options={liveStages.map((s) => ({ value: s.id, label: s.name }))}
+                                value={liveStage.id}
+                                onChange={setLiveStageId}
+                            />
+                        </div>
+                    )}
+                    <LiveBracket stage={liveStage} selected={selected} onSelect={(team) => setSelected((prev) => (prev === team ? null : team))} />
+                    <LiquipediaCredit what="Brackets, results, scores and team logo data" page={liveStage.page} />
+                </>
+            ) : null}
         </Section>
     );
 };
 
+type EventView = "upcoming" | "past";
+type EventFilter = "top" | "lan" | "all";
+
+interface EventRow {
+    slug: string;
+    name: string;
+    startDate: string;
+    endDate: string;
+    tier: number | null;
+    kind: "lan" | "online" | null;
+    hasBracket: boolean;
+    hasLiveBracket: boolean;
+    projection: boolean;
+    simulated: boolean;
+}
+
+const matchesEventFilter = (e: EventRow, filter: EventFilter): boolean => {
+    if (filter === "all") return true;
+    if (filter === "lan") return e.kind === "lan";
+    return e.hasBracket || (e.tier !== null && e.tier <= 2);
+};
+
 export const EventList = () => {
+    const [searchParams, setParams] = useQueryParams();
     const { data, isLoading, error } = useQuery({
         queryKey: ["sim", "events"],
         queryFn: () => fetchSimJson<EventIndexEntry[]>("events/index.json"),
     });
     const season = useQuery(seasonIndexQuery);
-    const bracketSlugs = new Set((data ?? []).map((e) => e.slug));
-    const withField = new Set(season.data?.fields ?? []);
-    const upcoming = (season.data?.events ?? []).filter((e) => withField.has(e.slug) && !bracketSlugs.has(e.slug));
+
+    const view: EventView = searchParams.get("view") === "past" ? "past" : "upcoming";
+    const requestedFilter = searchParams.get("show");
+    const filter: EventFilter = requestedFilter === "lan" || requestedFilter === "all" ? requestedFilter : "top";
+    const urlQuery = searchParams.get("q") ?? "";
+    const [query, setQuery] = useState(urlQuery);
+    useEffect(() => {
+        setQuery(urlQuery);
+    }, [urlQuery]);
+    const handleQueryChange = (q: string) => {
+        setQuery(q);
+        setParams({ q: q || null });
+    };
+
+    const rows = useMemo<EventRow[]>(() => {
+        const calendar = new Map((season.data?.events ?? []).map((e) => [e.slug, e]));
+        const withLiveBracket = new Set(season.data?.brackets ?? []);
+        const bracketRows = (data ?? []).map((e): EventRow => {
+            const c = calendar.get(e.slug);
+            return {
+                slug: e.slug,
+                name: e.name,
+                startDate: e.startDate,
+                endDate: e.endDate,
+                tier: c?.tier ?? (e.major ? 1 : null),
+                kind: c?.kind ?? (e.lan === undefined ? null : e.lan ? "lan" : "online"),
+                hasBracket: true,
+                hasLiveBracket: withLiveBracket.has(e.slug),
+                projection: false,
+                simulated: true,
+            };
+        });
+        const bracketSlugs = new Set(bracketRows.map((r) => r.slug));
+        const withField = new Set(season.data?.fields ?? []);
+        const calendarRows = (season.data?.events ?? [])
+            .filter((e) => withField.has(e.slug) && !bracketSlugs.has(e.slug))
+            .map(
+                (e): EventRow => ({
+                    slug: e.slug,
+                    name: e.name,
+                    startDate: e.startDate,
+                    endDate: e.endDate,
+                    tier: e.tier,
+                    kind: e.kind,
+                    hasBracket: false,
+                    hasLiveBracket: withLiveBracket.has(e.slug),
+                    projection: Boolean(e.projection),
+                    simulated: e.simulated,
+                })
+            );
+        return [...bracketRows, ...calendarRows];
+    }, [data, season.data]);
+
+    const today = new Date().toISOString().slice(0, 10);
+    const inView = useMemo(
+        () => rows.filter((e) => (view === "upcoming" ? e.endDate >= today : e.endDate < today)),
+        [rows, view, today]
+    );
+    const visible = useMemo(() => {
+        const trimmed = query.trim();
+        return inView
+            .filter((e) => matchesEventFilter(e, filter) && (!trimmed || textMatches(e.name, trimmed)))
+            .sort((a, b) => (view === "upcoming" ? a.startDate.localeCompare(b.startDate) : b.endDate.localeCompare(a.endDate)));
+    }, [inView, filter, query, view]);
+
     if (isLoading || season.isLoading) return <LoadingBar label="Loading events…" />;
-    if ((data === null || data?.length === 0) && upcoming.length === 0) return <EmptyState>No simulated events yet.</EmptyState>;
     if (error) {
         return <EmptyState className="text-down">Error loading events: {error instanceof Error ? error.message : "Unknown error"}</EmptyState>;
     }
+    if (rows.length === 0) return <EmptyState>No simulated events yet.</EmptyState>;
+
     return (
         <div className="space-y-10">
-            <PageHeader
-                title="Event odds"
-                subtitle={
-                    <>
-                        Simulated brackets for announced events /{" "}
-                        <Link to="/major" className="text-accent hover:underline">
-                            Major invite odds
-                        </Link>
-                    </>
-                }
-            />
-            {data && data.length > 0 && (
+            <PageHeader title="Event odds" />
+
+            <Toolbar>
+                <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-end flex-wrap">
+                    <div className="flex flex-wrap gap-4 items-end">
+                        <div className="flex flex-col gap-1">
+                            <Label as="span">View</Label>
+                            <Segmented
+                                aria-label="Event view"
+                                options={[
+                                    { value: "upcoming" as const, label: "Upcoming" },
+                                    { value: "past" as const, label: "Past" },
+                                ]}
+                                value={view}
+                                onChange={(next) => setParams({ view: next === "upcoming" ? null : next })}
+                            />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <Label as="span">Filter</Label>
+                            <Segmented
+                                aria-label="Event filter"
+                                options={[
+                                    { value: "top" as const, label: "Top events" },
+                                    { value: "lan" as const, label: "LAN" },
+                                    { value: "all" as const, label: "All" },
+                                ]}
+                                value={filter}
+                                onChange={(show) => setParams({ show: show === "top" ? null : show })}
+                            />
+                        </div>
+                        <TextInput
+                            id="events-search"
+                            label="Search"
+                            value={query}
+                            onChange={(e) => handleQueryChange(e.target.value)}
+                            placeholder="Event"
+                            className="w-40"
+                        />
+                    </div>
+                    <div className="text-xs font-mono text-muted sm:self-end pb-1.5">
+                        {`Showing ${visible.length} of ${inView.length} events`}
+                    </div>
+                </div>
+            </Toolbar>
+
+            {visible.length === 0 ? (
+                <EmptyState>
+                    <p>No {view} events fit this filter.</p>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="mt-3"
+                        onClick={() => {
+                            setQuery("");
+                            setParams({ show: "all", q: null });
+                        }}
+                    >
+                        Show all events
+                    </Button>
+                </EmptyState>
+            ) : (
                 <Section>
                     <ul className="divide-y divide-line">
-                        {data.map((e) => (
-                            <li key={e.slug} className="py-2 flex items-baseline justify-between gap-3">
-                                <Link to={`/events/${e.slug}`} className="font-medium text-fg hover:text-accent">
-                                    {e.name}
-                                </Link>
-                                <span className="text-xs font-mono text-muted">
-                                    {e.startDate} to {e.endDate}
-                                </span>
-                            </li>
-                        ))}
-                    </ul>
-                    <LiquipediaCredit what="Brackets, results and prize data" />
-                </Section>
-            )}
-            {upcoming.length > 0 && (
-                <Section
-                    title="Season calendar"
-                    subtitle={`Likely fields and which teams' best schedules include each event, from ${season.data!.n} season simulations as of ${season.data!.asOf}.`}
-                >
-                    <ul className="divide-y divide-line">
-                        {upcoming.map((e) => (
+                        {visible.map((e) => (
                             <li key={e.slug} className="py-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                                 <span className="flex flex-wrap items-baseline gap-2">
+                                    <EventLogo slug={e.slug} className="self-center" reserveSpace />
                                     <Link to={`/events/${e.slug}`} className="font-medium text-fg hover:text-accent">
                                         {e.name}
                                     </Link>
                                     <span className="text-[11px] font-mono text-muted">
-                                        {e.kind === "lan" ? "LAN" : "Online"}
-                                        {e.tier !== null && ` / Tier ${e.tier}`}
-                                        {e.projection && " / projected"}
-                                        {!e.simulated && " / not simulated"}
+                                        {[
+                                            e.kind === "lan" ? "LAN" : e.kind === "online" ? "Online" : null,
+                                            e.tier !== null ? `Tier ${e.tier}` : null,
+                                            e.projection ? "projected" : null,
+                                            e.hasBracket ? "bracket odds" : e.hasLiveBracket ? "bracket" : e.simulated ? null : "not simulated",
+                                        ]
+                                            .filter(Boolean)
+                                            .join(" / ")}
                                     </span>
                                 </span>
                                 <span className="text-xs font-mono text-muted">
@@ -447,7 +614,7 @@ export const EventList = () => {
                             </li>
                         ))}
                     </ul>
-                    <LiquipediaCredit what="Event dates, prize pools and participant data" />
+                    <LiquipediaCredit what="Brackets, results, event dates, logos, prize pools and participant data" />
                 </Section>
             )}
         </div>

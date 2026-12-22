@@ -3,6 +3,7 @@ import type { RawRow } from "../elo/normalize.ts";
 import type { EventKind } from "../../../src/sim/schedule.ts";
 import type { Assumption, EventConfig, InviteRule, StageConfig, VrsList } from "./config.ts";
 import { genericStages, type EventRole } from "./formats/genericFormat.ts";
+import { bracketStagesFromMatches, liveFormat } from "./formats/liquipediaBracket.ts";
 import type { ProjectedEdition, ProjectionBasis } from "./series.ts";
 import type { UnannouncedEvent } from "./unannounced.ts";
 
@@ -10,10 +11,14 @@ export interface CatalogEvent {
     config: EventConfig;
     /** Built from a template rather than a hand-written config. */
     generic: boolean;
+    /** Under way, with stages and draw read from its matches, so the season can finish it. */
+    live?: boolean;
     tier: number | null;
     prizePool: number;
     /** Placement label → USD per team. */
     prizes: Map<string, number>;
+    /** Placement label → USD of `prizes` that goes to the club; absent when Liquipedia's table leaves a finish's split unknown. */
+    clubShares?: Map<string, number>;
     prizeSource: "table" | "config" | "estimate";
     /** Team pages Liquipedia already lists as participants. */
     announced: string[];
@@ -109,8 +114,18 @@ const isTbd = (row: RawRow) => !row.opponentname || str(row.opponentname).toUppe
 const cleanQualifier = (q: unknown) => str(q).replace(/\[\[Category:[^\]]*\]\]/g, "").trim();
 
 /** Rows listing who takes part: on the parent's own page, before any placement is decided. */
-const participantRows = (rows: RawRow[], parent: string): RawRow[] =>
-    rows.filter((r) => r.parent === parent && r.pagename === parent && !str(r.placement) && r.opponenttype === "team");
+/** Teams listed on the event page. Teams already knocked out of a running event carry a placement, so those count too; a team's unplaced row wins as it keeps the qualifier. */
+const participantRows = (rows: RawRow[], parent: string): RawRow[] => {
+    const teamRows = rows.filter((r) => r.parent === parent && r.pagename === parent && r.opponenttype === "team");
+    const seen = new Set<string>();
+    return [...teamRows.filter((r) => !str(r.placement)), ...teamRows.filter((r) => str(r.placement) && !isTbd(r))].filter((r) => {
+        if (isTbd(r)) return true;
+        const name = str(r.opponentname);
+        if (seen.has(name)) return false;
+        seen.add(name);
+        return true;
+    });
+};
 
 export const slotKey = (slot: { list: VrsList; month: string } | { label: string }): string =>
     "label" in slot ? `qualifier:${slot.label}` : `vrs:${slot.list}|${slot.month}`;
@@ -180,7 +195,15 @@ export const announcedTeams = (rows: RawRow[], parent: string, pages: Map<string
     ),
 ];
 
-export const announcedSlots = (rows: RawRow[], parent: string, pages: Map<string, string>): Record<string, string> => {
+/** Team → the placement Liquipedia has recorded for it. */
+const placedTeams = (rows: RawRow[], parent: string, pages: Map<string, string>): Record<string, string> =>
+    Object.fromEntries(
+        participantRows(rows, parent)
+            .filter((r) => !isTbd(r) && str(r.placement))
+            .map((r) => [pages.get(str(r.opponenttemplate).toLowerCase()) ?? str(r.opponentname), str(r.placement)])
+    );
+
+export const announcedSlots =(rows: RawRow[], parent: string, pages: Map<string, string>): Record<string, string> => {
     const out: Record<string, string> = {};
     for (const r of participantRows(rows, parent)) {
         if (isTbd(r)) continue;
@@ -203,9 +226,33 @@ export const regionFromName = (...names: string[]): Region | null => {
     return null;
 };
 
-/** An event's Valve region from its venue's country; an online event without one takes it from its name. */
+/** Liquipedia `region1` → Valve region; Central Asia straddles Valve's Europe/Asia split and Africa has none, so both stay unmapped. */
+const REGION1: Record<string, Region> = Object.fromEntries([
+    ...["europe", "cis", "nordic countries", "iberia", "turkey", "mena", "middle east", "north africa"].map((r) => [r, "Europe"]),
+    ...["north america", "south america", "americas", "brazil"].map((r) => [r, "Americas"]),
+    ...[
+        "asia",
+        "asia-pacific",
+        "oceania",
+        "china",
+        "east asia",
+        "south asia",
+        "southeast asia",
+        "korea",
+        "japan",
+        "taiwan",
+        "india",
+        "pakistan",
+        "vietnam",
+        "thailand",
+        "indonesia",
+    ].map((r) => [r, "Asia"]),
+]);
+
+/** An event's Valve region from its venue's country, else Liquipedia's `region1`; an online event without either takes it from its name. */
 export const locationOf = (row: RawRow, countryRegion: CountryRegion): EventConfig["location"] => {
-    const country = str((row.locations as RawRow | undefined)?.country1).toLowerCase();
+    const locations = row.locations as RawRow | undefined;
+    const country = str(locations?.country1).toLowerCase();
     let region: Region | null = null;
     if (country) {
         try {
@@ -214,6 +261,7 @@ export const locationOf = (row: RawRow, countryRegion: CountryRegion): EventConf
             region = null;
         }
     }
+    if (!region && !country) region = REGION1[str(locations?.region1).toLowerCase()] ?? null;
     if (!region && kindOf(row) === "online") region = regionFromName(str(row.pagename), str(row.name));
     return { region, country };
 };
@@ -301,16 +349,35 @@ const relabel = (table: Map<string, number>, labels: string[]): Map<string, numb
     return out;
 };
 
-const tableFor = (placementRows: RawRow[], page: string): Map<string, number> | null => {
-    const table = new Map<string, number>();
-    for (const row of placementRows) {
-        if (row.pagename !== page || !str(row.placement)) continue;
-        table.set(str(row.placement), Math.max(table.get(str(row.placement)) ?? 0, Number(row.prizemoney) || 0));
-    }
-    return [...table.values()].some((p) => p > 0) ? table : null;
+const TEAM_SIZE = 5;
+
+/** The part of a finish's prize that goes to the club, USD; null when Liquipedia doesn't say. */
+export const clubPartOf = (row: RawRow): number | null => {
+    const prize = Number(row.prizemoney) || 0;
+    if (prize === 0) return 0;
+    const playerShare = (row.extradata as { playershare?: unknown } | null | undefined)?.playershare;
+    if (str(playerShare)) return Math.max(0, prize - Number(playerShare));
+    return Math.abs(TEAM_SIZE * Number(row.individualprizemoney) - prize) <= 1 ? 0 : null;
 };
 
-const exitLabels = (config: EventConfig): string[] => [...new Set(config.stages.flatMap((s) => Object.values(s.exits)))];
+const tableFor = (placementRows: RawRow[], page: string): { prizes: Map<string, number>; clubShares: Map<string, number> | null } | null => {
+    const best = new Map<string, { prize: number; club: number | null }>();
+    for (const row of placementRows) {
+        const label = str(row.placement);
+        if (row.pagename !== page || !label) continue;
+        const prize = Number(row.prizemoney) || 0;
+        const seen = best.get(label);
+        if (!seen || prize > seen.prize || (prize === seen.prize && seen.club === null)) best.set(label, { prize, club: clubPartOf(row) });
+    }
+    if (![...best.values()].some((x) => x.prize > 0)) return null;
+    const clubShares = new Map<string, number>();
+    for (const [label, { club }] of best) if (club !== null) clubShares.set(label, club);
+    return { prizes: new Map([...best].map(([label, x]) => [label, x.prize])), clubShares: clubShares.size === best.size ? clubShares : null };
+};
+
+const exitLabels = (config: EventConfig): string[] => [
+    ...new Set([...config.stages.flatMap((s) => Object.values(s.exits)), ...Object.values(config.settled ?? {})]),
+];
 
 const TEMPLATES: Record<number, Pick<StageConfig, "format" | "exits">> = {
     4: { format: "single_elim", exits: { r1: "3-4", r2: "2", champion: "1" } },
@@ -337,6 +404,8 @@ export const tierOf = (row: RawRow | undefined): number | null => {
 
 export interface CatalogContext {
     placementRows: RawRow[];
+    /** Liquipedia match rows, used to read single-stage bracket formats when posted. */
+    matchRows?: RawRow[];
     /** Liquipedia team template → team page. */
     pages: Map<string, string>;
     countryRegion: CountryRegion;
@@ -344,6 +413,8 @@ export interface CatalogContext {
     rankedRules?: RankedRules;
     /** A field model fills slots no rule explains, so those events are simulated with an assumed field. */
     learnsFields?: boolean;
+    /** Events that have started by this day are read with `liveStages`. */
+    asOf?: string;
 }
 
 /** Prizes from the Liquipedia table when it covers every label, else the config's estimate, else the fitted split of the pool. */
@@ -353,11 +424,14 @@ const resolvePrizes = (
     prizePool: number,
     teams: number,
     ctx: CatalogContext
-): Pick<CatalogEvent, "prizes" | "prizeSource"> & { estimated?: Record<string, number> } => {
+): Pick<CatalogEvent, "prizes" | "clubShares" | "prizeSource"> & { estimated?: Record<string, number> } => {
     const labels = exitLabels(config);
     const table = tableFor(ctx.placementRows, config.liquipedia);
-    const fromTable = table && relabel(table, labels);
-    if (fromTable) return { prizes: fromTable, prizeSource: "table" };
+    const fromTable = table && relabel(table.prizes, labels);
+    if (fromTable) {
+        const clubShares = table.clubShares && relabel(table.clubShares, labels);
+        return { prizes: fromTable, ...(clubShares ? { clubShares } : {}), prizeSource: "table" };
+    }
     if (config.prizeEstimate) return { prizes: new Map(Object.entries(config.prizeEstimate)), prizeSource: "config" };
     const { split } = ctx.prizeSplits(tier, teams);
     const estimated = Object.fromEntries(labels.map((l) => [l, Math.round(prizePool * split(l))]));
@@ -368,7 +442,14 @@ const resolvePrizes = (
 export interface GenericInfo {
     /** Median team count of past editions or similar events, for a row without one. */
     pastTeams?: number;
-    qualifies?: { page: string; slots: number };
+    qualifies?: QualifierTarget;
+}
+
+export interface QualifierTarget {
+    page: string;
+    slots: number;
+    /** No participant row names the qualifier, so `slots` is a guess that its own bracket can correct. */
+    assumedSlots?: true;
 }
 
 /** The 4/8/16 templates for tier 1–2 LAN main events, else `genericStages`. */
@@ -389,19 +470,37 @@ const genericFormat = (page: string, teams: number, tier: number | null, kind: E
     ];
 };
 
+/** Liquipedia's `participantsnumber` counts participant rows and TBD prize rows together; prefer the participant count when the prize table covers exactly that many places. */
+export const listedTeamCount = (rows: RawRow[], page: string, listedTeams: number): number => {
+    const participants = participantRows(rows, page).length;
+    if (participants === 0 || listedTeams <= participants) return listedTeams;
+    const table = tableFor(rows, page);
+    if (!table) return listedTeams;
+    const maxPlacement = Math.max(0, ...[...table.prizes.keys()].flatMap(labelPositions));
+    return maxPlacement === participants ? participants : listedTeams;
+};
+
 /** Config for an unconfigured event from its team count: a template or generic format, all Bo3. */
 export const genericEvent = (row: RawRow, ctx: CatalogContext, info: GenericInfo = {}): CatalogEvent => {
     const page = str(row.pagename);
-    const listedTeams = Number(row.participantsnumber);
+    const listed = announcedTeams(ctx.placementRows, page, ctx.pages);
+    const listedTeams = listedTeamCount(ctx.placementRows, page, Number(row.participantsnumber));
     const teams = listedTeams > 0 ? listedTeams : (info.pastTeams ?? 0);
     const tier = tierOf(row);
     const kind = kindOf(row);
     const role = roleOf(row);
     const prizePool = Number(row.prizepool) || 0;
     const invites = inviteRuleFromPlacements(ctx.placementRows, page) ?? undefined;
-    const announced = announcedTeams(ctx.placementRows, page, ctx.pages);
-    const stages = genericFormat(page, teams, tier, kind, role, info.qualifies?.slots);
-    const assumed: Assumption[] = listedTeams > 0 || teams === 0 ? ["format"] : ["format", "teams"];
+    const underWay = ctx.asOf !== undefined && str(row.startdate) <= ctx.asOf;
+    const live =
+        underWay && ctx.matchRows ? liveFormat(ctx.matchRows, page, teams, role, placedTeams(ctx.placementRows, page, ctx.pages), info.qualifies?.slots) : null;
+    const announced = live ? live.stages.flatMap((s) => s.invited ?? []) : listed;
+    const fromBracket = live?.stages ?? (ctx.matchRows ? bracketStagesFromMatches(ctx.matchRows, page, teams, role, info.qualifies?.slots) : null);
+    const bracketSlots = info.qualifies?.assumedSlots && fromBracket?.length === 1 ? fromBracket[0].advance : 0;
+    const stages = fromBracket ?? genericFormat(page, teams, tier, kind, role, info.qualifies?.slots);
+    const assumed: Assumption[] = [];
+    if (!fromBracket) assumed.push("format");
+    if (listedTeams <= 0 && teams > 0) assumed.push("teams");
     const config: EventConfig = {
         slug: slugOf(page),
         name: str(row.name) || page,
@@ -414,12 +513,14 @@ export const genericEvent = (row: RawRow, ctx: CatalogContext, info: GenericInfo
         ...(invites ? { invites } : {}),
         assumed,
         stages,
+        ...(live && Object.keys(live.settled).length ? { settled: live.settled } : {}),
     };
     const announcedVia = announcedSlots(ctx.placementRows, page, ctx.pages);
     const publisherTier = str(row.publishertier);
     const base = {
         config,
         generic: true,
+        ...(live ? { live: true } : {}),
         tier,
         prizePool,
         announced,
@@ -429,7 +530,7 @@ export const genericEvent = (row: RawRow, ctx: CatalogContext, info: GenericInfo
         ranked: isRanked(row, ctx.rankedRules ?? NO_RANKED_RULES),
         kind,
         role,
-        ...(info.qualifies ? { qualifies: info.qualifies } : {}),
+        ...(info.qualifies ? { qualifies: { page: info.qualifies.page, slots: bracketSlots || info.qualifies.slots } } : {}),
         ...(str(row.seriespage) ? { series: str(row.seriespage) } : {}),
         ...(organizerOf(row) ? { organizer: organizerOf(row) } : {}),
     };
@@ -437,21 +538,21 @@ export const genericEvent = (row: RawRow, ctx: CatalogContext, info: GenericInfo
         return { ...base, prizes: new Map(), prizeSource: "estimate", simulated: false, reason: teams > 0 ? `no format for ${teams} teams` : "team count unknown" };
     }
 
-    const { prizes, prizeSource, estimated } = resolvePrizes(config, tier, prizePool, teams, ctx);
+    const { estimated, ...prizing } = resolvePrizes(config, tier, prizePool, teams, ctx);
     if (estimated) {
         config.prizeEstimate = estimated;
         assumed.push("prizes");
     }
-    const open = teams - announced.length;
+    const open = live ? 0 : teams - announced.length;
     const unexplained = invites?.qualifiers.find((q) => q.label === "Unspecified")?.count ?? 0;
     const explained = invites ? invites.slots.reduce((n, s) => n + s.count, 0) + invites.qualifiers.reduce((n, q) => n + q.count, 0) - unexplained : 0;
     if (open > 0 && (!invites || unexplained > 0 || explained < teams)) {
-        if (!ctx.learnsFields) return { ...base, prizes, prizeSource, simulated: false, reason: `field unknown: ${open} of ${teams} slots have no invite rule` };
+        if (!ctx.learnsFields) return { ...base, ...prizing, simulated: false, reason: `field unknown: ${open} of ${teams} slots have no invite rule` };
         assumed.push("field");
-        return { ...base, prizes, prizeSource, simulated: true };
+        return { ...base, ...prizing, simulated: true };
     }
-    if (invites?.qualifiers.length) assumed.push("field");
-    return { ...base, prizes, prizeSource, simulated: true };
+    if (open > 0 && invites?.qualifiers.length) assumed.push("field");
+    return { ...base, ...prizing, simulated: true };
 };
 
 const isCandidate = (row: RawRow, today: string, until: string, scope: CatalogScope) =>
@@ -521,7 +622,7 @@ export const catalogParents = (
 };
 
 /** Qualifier page → the event its teams go to and how many, from the target's participant rows (`qualifierpage`), else the nearest listed ancestor page. */
-export const qualifierTargets = (placementRows: RawRow[], tournamentPages: Set<string>): ((page: string) => { page: string; slots: number } | undefined) => {
+export const qualifierTargets = (placementRows: RawRow[], tournamentPages: Set<string>): ((page: string) => QualifierTarget | undefined) => {
     const linked = new Map<string, { page: string; slots: number }>();
     for (const r of placementRows) {
         const from = str(r.qualifierpage);
@@ -537,7 +638,7 @@ export const qualifierTargets = (placementRows: RawRow[], tournamentPages: Set<s
         const parts = page.split("/");
         for (let i = parts.length - 1; i >= 1; i--) {
             const ancestor = parts.slice(0, i).join("/");
-            if (tournamentPages.has(ancestor)) return { page: ancestor, slots: 1 };
+            if (tournamentPages.has(ancestor)) return { page: ancestor, slots: 1, assumedSlots: true };
         }
         return undefined;
     };
@@ -598,7 +699,7 @@ export const buildCatalog = ({ configs, tournamentRows, today, until, ctx, scope
             };
             const prizePool = Number(row?.prizepool) || 0;
             const teams = Number(row?.participantsnumber) || exitLabels(c).flatMap(labelPositions).reduce((a, b) => Math.max(a, b), 0);
-            const { prizes, prizeSource, estimated } = resolvePrizes(config, tier, prizePool, teams, ctx);
+            const { estimated, ...prizing } = resolvePrizes(config, tier, prizePool, teams, ctx);
             if (estimated) {
                 config.prizeEstimate = estimated;
                 config.assumed = [...new Set([...(c.assumed ?? []), "prizes" as const])];
@@ -615,8 +716,7 @@ export const buildCatalog = ({ configs, tournamentRows, today, until, ctx, scope
                 generic: false,
                 tier,
                 prizePool,
-                prizes,
-                prizeSource,
+                ...prizing,
                 announced,
                 announcedVia,
                 teams,

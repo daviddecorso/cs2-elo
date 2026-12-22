@@ -3,7 +3,7 @@ import { useQueries, useQuery } from "@tanstack/react-query";
 import { leagueProtocolsQuery, teamProtocolsQuery } from "../../data/queries.ts";
 import { GRENADE_COLOR, formatMapName } from "../../war/heatmap.ts";
 import type { ProtocolLeagueZone } from "../../war/protocolTypes.ts";
-import { MIN_PLAYER_RATE, pct, playerProtocolZones, seconds, zoneLabel, zoneTooltip } from "../../war/protocols.ts";
+import { pct, playerProtocolZones, seconds, zoneLabel, zoneTooltip } from "../../war/protocols.ts";
 import { Section, Tooltip } from "../ui.tsx";
 
 export const PlayerProtocols = ({ steamid, team }: { steamid: string; team: string }) => {
@@ -20,10 +20,7 @@ export const PlayerProtocols = ({ steamid, team }: { steamid: string; team: stri
     if (zones.length === 0) return null;
 
     return (
-        <Section
-            title="Protocol utility"
-            subtitle={`Gun-round utility ${team} lands in the same zone on ${pct(MIN_PLAYER_RATE)}+ of this player's rounds. Full tables on the team page.`}
-        >
+        <Section title="Protocol utility">
             <div className="text-xs font-mono text-muted">
                 Per zone: share of this player's gun rounds with a throw there · share of the team's rounds there that they
                 threw · team's median first throw.

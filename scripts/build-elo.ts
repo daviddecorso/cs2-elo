@@ -9,6 +9,9 @@ import { buildMatches } from "./lib/elo/matches.ts";
 import type { RawRow } from "./lib/elo/normalize.ts";
 import { DEFAULT_PARAMS } from "./lib/elo/params.ts";
 import { publishRating } from "./lib/elo/publish.ts";
+import { rankRatings, ratingAt, ratingTimelines } from "./lib/elo/rankHistory.ts";
+import { fitRoundMargin, roundMarginSamples } from "./lib/elo/roundMargin.ts";
+import { strengthOfSchedule } from "./lib/elo/schedule.ts";
 import { findVrsRoster, makeNickLookup, readGlobalSnapshots, type VrsRoster } from "./lib/elo/vrsBaseline.ts";
 import { readUpcoming } from "./lib/liquipedia/upcoming.ts";
 import { loadEventConfigs } from "./lib/sim/config.ts";
@@ -20,6 +23,12 @@ import { saveJson, writeJsonIfChanged } from "./lib/writeJson.ts";
 const ACTIVE_DAYS = 90;
 const GAME_LOG_DAYS = 180;
 const MIN_MAPS = 15;
+const MOVE_DAYS = 7;
+const CHANGE_DAYS = 30;
+const HISTORY_WEEKS = 13;
+const SOS_MIN_SERIES = 5;
+const ROUND_MARGIN_DAYS = 365;
+const DAY = 86400;
 const REGIONS: Region[] = ["Europe", "Americas", "Asia"];
 const TEAM_MAP_PATH = path.resolve("data/elo/vrsTeamMap.json");
 
@@ -74,19 +83,38 @@ const departedFrom = (team: string, core: string[]): string[] => {
 };
 
 const pool = engine.activePool(lastT);
+const timelines = ratingTimelines(predictions);
+const daysAgo = (days: number) => lastT - days * DAY + 1;
+const prevRanks = rankRatings(active.map((l) => ratingAt(timelines.get(l.id), daysAgo(MOVE_DAYS))));
+const schedules = strengthOfSchedule(predictions, daysAgo(ACTIVE_DAYS), SOS_MIN_SERIES);
+const sosRanks = rankRatings(active.map((l) => schedules.get(l.id)?.elo ?? null));
 const rosters: EloRoster[] = active.map((l, i) => {
     const vrs = vrsFor(l.team, l.core);
+    const rating = publishRating(ratingWithPrior(l));
+    const timeline = timelines.get(l.id);
+    const schedule = schedules.get(l.id);
+    const monthAgo =ratingAt(timeline, daysAgo(CHANGE_DAYS));
+    const history: number[] = [];
+    for (let week = HISTORY_WEEKS; week > 0; week--) {
+        const past = ratingAt(timeline, daysAgo(week * 7));
+        if (past !== null) history.push(Math.round(past));
+    }
+    history.push(Math.round(rating));
     return {
         rank: i + 1,
         team: l.team,
         players: l.core.map((page) => ({ page, nick: feed.players[page]?.nick ?? page })),
-        rating: publishRating(ratingWithPrior(l)),
+        rating,
         mapOffsets: Object.fromEntries(pool.map((m) => [m, Math.round((l.mapOffsets.get(m) ?? 0) * 10) / 10])),
         maps: l.maps,
         lastMatch: new Date(l.lastT * 1000).toISOString().slice(0, 10),
         region: l.region === null ? null : REGIONS[l.region],
         vrs: vrs ? { rank: vrs.rank, points: vrs.points, teamName: vrs.teamName } : null,
         departed: departedFrom(l.team, l.core),
+        prevRank: prevRanks[i],
+        change: monthAgo === null ? 0 : Math.round((rating - monthAgo) * 10) / 10,
+        history,
+        sos: schedule && sosRanks[i] !== null ? { elo: Math.round(schedule.elo), series: schedule.series, rank: sosRanks[i] } : null,
     };
 });
 
@@ -139,13 +167,34 @@ for (let i = predictions.length - 1; i >= 0 && predictions[i].t >= gamesFrom; i-
     });
 }
 
+const WEEK = 7 * DAY;
+// Earlier series are CS:GO warmup, whose ratings sit on a different scale.
+const HISTORY_FROM = Date.UTC(2023, 9, 1) / 1000;
+const weeklyByTeam = new Map<string, Map<number, number>>();
+for (const s of predictions) {
+    if (s.t < HISTORY_FROM) continue;
+    s.teams.forEach((team, side) => {
+        if (!gamesByTeam.has(team)) return;
+        if (!weeklyByTeam.has(team)) weeklyByTeam.set(team, new Map());
+        weeklyByTeam.get(team)!.set(Math.floor(s.t / WEEK), Math.round(publishRating(s.after[side] + s.regionPriors[side])));
+    });
+}
+const weeklyHistory = (team: string): Array<[string, number]> =>
+    [...(weeklyByTeam.get(team) ?? [])].map(([week, rating]) => [new Date(week * WEEK * 1000).toISOString().slice(0, 10), rating]);
+
 const gamesDir = path.resolve("public/data/elo/games");
 const slugs = new Set<string>();
 let written = 0;
 for (const [team, games] of gamesByTeam) {
     const slug = teamSlug(team);
     slugs.add(slug);
-    const log: EloGameLog = { generatedAt: new Date().toISOString(), team, from: new Date(gamesFrom * 1000).toISOString().slice(0, 10), games };
+    const log: EloGameLog = {
+        generatedAt: new Date().toISOString(),
+        team,
+        from: new Date(gamesFrom * 1000).toISOString().slice(0, 10),
+        games,
+        history: weeklyHistory(team),
+    };
     if (writeJsonIfChanged(path.join(gamesDir, `${slug}.json`), JSON.stringify(log))) written++;
 }
 let removed = 0;
@@ -163,6 +212,8 @@ const readRawRows = (file: string): RawRow[] =>
 const vetoWeights = loadVetoWeights();
 if (!vetoWeights) console.warn(`${VETO_WEIGHTS} is missing; building matches without veto predictions.`);
 const upcoming = readUpcoming();
+const roundMarginSlope = fitRoundMargin(roundMarginSamples(predictions, matchById, lastT - ROUND_MARGIN_DAYS * 86400));
+console.log(`Round margin slope ${roundMarginSlope.toFixed(3)} (trailing ${ROUND_MARGIN_DAYS} days)`);
 const matchesData = buildMatches({
     engine,
     predictions,
@@ -179,6 +230,7 @@ const matchesData = buildMatches({
     forecastVeto: vetoWeights
         ? makeVetoForecaster({ weights: vetoWeights, predictions, pool, t: lastT, eloScale: DEFAULT_PARAMS.scale })
         : undefined,
+    roundMarginSlope,
 });
 saveJson(
     path.resolve("public/data/elo/matches.json"),

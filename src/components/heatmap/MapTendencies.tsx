@@ -212,10 +212,6 @@ export const MapTendencies = ({
         }
     };
 
-    const windowLabel = index.window.months
-        ? `Last ${index.window.months} months (${index.window.from} to ${index.window.to})`
-        : `${index.window.from} to ${index.window.to}`;
-
     const legend = vsAverage ? (
         <div className="flex items-center gap-2 text-[11px] font-mono text-muted">
             <span>Less than avg</span>
@@ -274,10 +270,7 @@ export const MapTendencies = ({
     }${vsAverage ? " vs average" : ""} heatmap`;
 
     return (
-        <Section
-            title="Map tendencies"
-            subtitle={`${windowLabel}. Current team when 3+ maps are available on that map, otherwise all teams in the window.`}
-        >
+        <Section title="Map tendencies">
             {/* Selection by activation because switching maps fetches grids on demand. */}
             <div
                 role="tablist"

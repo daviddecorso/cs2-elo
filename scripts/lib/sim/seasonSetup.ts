@@ -11,8 +11,8 @@ import { isMajorTier } from "../vrs/majorStages.ts";
 import { publishedSnapshotDates, readPriorRegionalRosters, readPublishedSnapshot } from "../vrs/publishedStandings.ts";
 import { loadValveCjs } from "../vrs/valveModel.ts";
 import { lineupKeepsLinks, loadWorld } from "../vrs/valveWorld.ts";
-import { capsFor, fitActivity } from "./activity.ts";
-import { isLowerTier, LOWER_TIER_TOP_RANK, welcomes, type ListEntry, type Subregion } from "./attendance.ts";
+import { capsFor, fitActivity, lanHabit } from "./activity.ts";
+import { canEnterEvent, type ListEntry, type Subregion } from "./attendance.ts";
 import { BANDS, bandOf, fitFieldModel, type EventFieldModel } from "./fieldModel.ts";
 import { categoryOf, HISTORY_FROM, lineupRegion, pastEditions, readAttendance, readHistoryRows, readMatchHistory, type PastEdition } from "./history.ts";
 import { buildCatalog, fitPrizeSplits, kindOf, rankedRules, slotKey, type CatalogEvent, type CatalogScope, type CountryRegion, type RankedRules } from "./catalog.ts";
@@ -20,18 +20,19 @@ import { backtestProjections, projectEditions, projectionCategory, projectionCha
 import { unannouncedEvents } from "./unannounced.ts";
 import { qualifierLinks, type LinkEnd } from "./qualifierLinks.ts";
 import { AffinityIndex, nickCountries } from "./affinity.ts";
-import { acceptanceShift, CHOICE_USE, choiceRow, EloTimeline, fitAcceptance, fitChoice, HABIT_ONLY, valueSamples } from "./value.ts";
+import { acceptanceShift, CHOICE_USE, choiceRow, EloTimeline, fitAcceptance, fitChoice, fitTripWeight, HABIT_ONLY, pickSamples, valueSamples } from "./value.ts";
+import { BaseIndex, daysBetween, tripCost } from "./travel.ts";
 import { EVENTS_DIR, loadEventConfigs, type EventConfig } from "./config.ts";
 import { readJson, readSquadRows, squadSets, squadsByTeamId, teamIdResolver } from "./inputs.ts";
 import { loadInviteConfigs, makeIntactCheck, makeRegionEligibleCheck, REGIONS, type InviteConfig } from "./invites.ts";
 import { knownMatches } from "./locks.ts";
-import { qualifyPaths, teamUniverse, type OptimizeRunContext, type OptimizerSetup, type OptimizerTeam } from "./optimizer.ts";
+import { teamUniverse, type OptimizeRunContext, type OptimizerSetup, type OptimizerTeam } from "./optimizer.ts";
 import { resolveParticipants, templatePages } from "./participants.ts";
 import { DRIFT_PER_DAY, Predictor } from "./predict.ts";
 import { volumeBaselines, type Caps, type VolumeBaselines } from "./schedule.ts";
 import type { TeamId } from "./types.ts";
 import { entryStages, publicationDates, type SeasonEvent, type SeasonFields, type SeasonInput } from "./season.ts";
-import { canonicalEventId, canonicalTeamId, latestLineups, preferSquads, simulationDelta, type ProjectedRoster } from "./vrsProjection.ts";
+import { addAnnouncedLineups, canonicalEventId, canonicalTeamId,latestLineups, preferSquads, simulationDelta, type ProjectedRoster } from "./vrsProjection.ts";
 
 const VALVE_ROOT = path.resolve("vendor/counter-strike_regional_standings");
 /** Rosters mapped to team pages and checked for a page; deep enough to fill every slot on the calendar. */
@@ -39,8 +40,6 @@ const LIST_DEPTH = 80;
 /** Rosters the optimizer plans schedules for, by today's global rank. */
 const OPTIMIZER_TOP = 60;
 const MIN_SHARED_PLAYERS = 3;
-/** An event drawing less than this share of its field from other regions isn't an option for a team from one. */
-const MIN_CROSS_REGION = 0.1;
 /** An unranked team is drawable into open slots when it played this many matches in the last `ACTIVE_DAYS`. */
 const MIN_ACTIVE_MATCHES = 5;
 const ACTIVE_DAYS = 120;
@@ -78,7 +77,6 @@ const playedTeams = (matchdata: Matchdata, rows: RawRow[], eventIdOf: (page: str
     }
     return out;
 };
-const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86400000);
 
 export interface CalendarEntry {
     catalog: CatalogEvent;
@@ -105,6 +103,8 @@ export interface SeasonSetup {
     optimizer: OptimizeRunContext;
     /** Per optimizer team, whether it could plausibly be invited to an event's open slots. */
     canEnterFor: Map<TeamId, (e: SeasonEvent) => boolean>;
+    /** `weight` as in `TripFit`, and an estimated trip in USD for a lineup, null when its base or the venue is unknown. */
+    trips: { weight: number; costOf: (nicks: string[], e: SeasonEvent) => number | null } | null;
 }
 
 export interface SeasonSetupOptions {
@@ -127,6 +127,8 @@ export interface SeasonSetupOptions {
     value?: boolean;
     /** Plan for these teams only (team page or roster name, any case, `_` for spaces) instead of the top 60; the season runs don't depend on them. */
     focal?: string | string[];
+    /** Skip focal rosters with no team page or lineup instead of failing; for batch hindcasts picking teams off a list. */
+    skipUnplannable?: boolean;
 }
 
 /** "calendar" lists every real ranked event to the last checkpoint (no projections or stand-ins); "attendance" also announces their real participants; "results" replays the real matches with winners redrawn from the run's ratings instead of simulating events; "matches" replays them as played, which should reproduce Valve's lists. */
@@ -149,6 +151,7 @@ export const loadSeasonSetup = ({
     oracle,
     value = true,
     focal,
+    skipUnplannable = false,
 }: SeasonSetupOptions): SeasonSetup => {
     const hindcast = hindcastAsOf !== undefined;
     if (oracle && !hindcast) throw new Error("An oracle needs a hindcast as-of date");
@@ -240,11 +243,13 @@ export const loadSeasonSetup = ({
         until: addDays(asOf, UPCOMING_DAYS),
         ctx: {
             placementRows,
+            matchRows,
             pages,
             countryRegion: valveRegion.getCountryRegion,
             prizeSplits: fitPrizeSplits(finishedPlacements),
             rankedRules: rankedRules(overrides),
             learnsFields: learned,
+            ...(hindcast ? {} : { asOf }),
         },
         scope,
         projected,
@@ -255,7 +260,7 @@ export const loadSeasonSetup = ({
     const live = hindcast ? null : readJson<Standings | null>("public/data/vrs/live.json", null);
     const today = live ?? readPublishedSnapshot(VALVE_ROOT, publishedDates.at(-1)!);
     const lineups = latestLineups(base);
-    const resolveTeamId = teamIdResolver(canonicalTeamId(overrides), lineups, previousNames);
+    const resolveTeamId = teamIdResolver(canonicalTeamId(overrides, pages), lineups, previousNames);
     const nickOf = (link: string) => feed.players[link]?.nick ?? feed.players[link.replace(/_/g, " ")]?.nick;
     // A swapped lineup is a new Valve roster, and relinking it costs a full reload, so only rosters near the top get their current squad.
     const topNicks = new Set(today.rosters.filter((r) => r.globalRank !== null && r.globalRank <= LIST_DEPTH).flatMap((r) => r.players.map((p) => p.toLowerCase())));
@@ -278,11 +283,15 @@ export const loadSeasonSetup = ({
         });
     if (relinking.length) console.warn(`Kept the last-played lineup for ${relinking.join(", ")}: the current squad relinks Valve rosters.`);
 
+    if (!hindcast) addAnnouncedLineups(base, lineups, placementRows, pages, resolveTeamId, overrides.playerAliases);
+
     // --- Rosters as team pages
 
     const aliasPages = new Map<string, string[]>();
-    for (const [page, { targetTeamId }] of Object.entries(overrides.teamAliases ?? {})) {
-        if (!/^\d+$/.test(page)) aliasPages.set(targetTeamId, [...(aliasPages.get(targetTeamId) ?? []), page]);
+    for (const [key, { targetTeamId }] of Object.entries(overrides.teamAliases ?? {})) {
+        if (/^\d+$/.test(key)) continue;
+        const page = pages.get(key.toLowerCase()) ?? key;
+        aliasPages.set(targetTeamId, [...(aliasPages.get(targetTeamId) ?? []), page]);
     }
     const renamed = new Map<string, string>();
     for (const [page, names] of previousNames) for (const prev of names) renamed.set(resolveTeamId(prev), page);
@@ -393,17 +402,22 @@ export const loadSeasonSetup = ({
         const config: EventConfig = {
             ...entry.config,
             stages: entry.config.stages.map((s) => (s.invited ? { ...s, invited: s.invited.map(canonical) } : s)),
+            ...(entry.config.settled
+                ? { settled: Object.fromEntries(Object.entries(entry.config.settled).map(([team, label]) => [canonical(team), label])) }
+                : {}),
         };
         if (!entry.simulated) return { catalog: entry, reason: entry.reason };
         if (config.startDate >= end) return { catalog: entry, reason: "starts after the target snapshot" };
         // Its played matches are already in matchdata, and a generic bracket can't pick up the real one's pairings.
-        if (entry.generic && config.startDate <= asOf) return { catalog: entry, reason: "under way in a format the simulator doesn't know" };
+        if (entry.generic && !entry.live && config.startDate <= asOf) return { catalog: entry, reason: "under way in a format the simulator doesn't know" };
         const waiting = config.stages.filter((s) => s.vrsStage && s.invited?.length === 0);
         if (waiting.length) return { catalog: entry, reason: "Major stages wait on Valve's invite snapshot" };
         const entries = config.stages.filter((s) => s.invited !== undefined);
         const filled = entries.filter((s) => s.invited!.length > 0);
         const fixed = entries.length > 0 && filled.length === entries.length;
         if (!fixed && filled.length > 0) return { catalog: entry, reason: "some entry stages are drawn and others aren't" };
+        const drawn = entries.flatMap((s) => s.invited!);
+        if (entry.live && new Set(drawn).size < drawn.length) return { catalog: entry, reason: "two entrants resolve to one team" };
         const stages = fixed ? [] : entryStages(config, entry.teams);
         if (typeof stages === "string") return { catalog: entry, reason: stages };
         let announced = [...new Set(entry.announced.map(canonical))];
@@ -524,7 +538,7 @@ export const loadSeasonSetup = ({
     const predictor = new Predictor(engine, DEFAULT_PARAMS, lastT, {
         driftPerDay: DRIFT_PER_DAY,
         horizons: [...events.map((e) => e.horizon), ...replayed.map((m) => replayHorizon(m.matchStartTime))],
-        fallbackRating: engine.tierMean(2, lastT),
+        fallbackRating: engine.populatedTierMean(2, lastT),
         previousNames,
     });
 
@@ -594,10 +608,21 @@ export const loadSeasonSetup = ({
     }
     const affinity = new Map<string, (team: string) => number>();
     const acceptance = new Map<string, (team: string, band: number) => number>();
+    let trips: SeasonSetup["trips"] = null;
     if (learned) {
         const index = new AffinityIndex(editions);
+        const countries = nickCountries(editions);
+        const bases = new BaseIndex(editions, countries);
+        const tomorrow = addDays(asOf, 1);
+        trips = {
+            weight: fitTripWeight(pickSamples(editions, index, bases, { from: addDays(asOf, -730), to: tomorrow }), tomorrow).weight,
+            costOf: (nicks, e) => {
+                const venue = e.config.location?.country;
+                return venue ? tripCost(bases.profile(nicks, asOf).base, venue, daysBetween(e.config.startDate, e.config.endDate) + 1) : null;
+            },
+        };
         const timeline = new EloTimeline(predictions, (link) => nickOf(link) ?? link);
-        const samples = valueSamples(editions, allLists, index, nickCountries(editions), timeline, { from: addDays(asOf, -365), to: addDays(asOf, 1) });
+        const samples = valueSamples(editions, allLists, index, countries, timeline, { from: addDays(asOf, -365), to: tomorrow });
         const beta = fitChoice(samples.choices, value ? CHOICE_USE : HABIT_ONLY);
         const offers = value ? fitAcceptance(samples.offers) : null;
         timeline.advanceTo(addDays(asOf, 1));
@@ -684,27 +709,21 @@ export const loadSeasonSetup = ({
         const lineup = team ? lineups.get(resolveTeamId(team)) : undefined;
         if (!team || !lineup || r.globalRank === null) return null;
         const latestPublishedMonth = publishedDates.at(-1)?.slice(0, 7) ?? "";
-        // Without a known rule an open slot is an assumed invitation: only where it would plausibly be given, and the rules allow it.
-        const canEnter = (e: SeasonEvent) => {
-            const model = models.get(e.config.slug);
-            if (e.field.invites || !model) return true;
-            const future = e.config.startDate > asOf && (e.listMonth === null || e.listMonth > latestPublishedMonth);
-            if (isLowerTier(e.field) && r.globalRank! <= (future ? 7 : LOWER_TIER_TOP_RANK)) return false;
-            if (model.region && model.sameRegion !== null && model.region !== r.region && 1 - model.sameRegion < MIN_CROSS_REGION) return false;
-            const band = bandOf(r.globalRank);
-            return welcomes(model.open, future ? Math.max(0, band - 1) : band);
-        };
+        const entry = { region: r.region, subregion: r.region === "Americas" ? subregionOf(team) : null, globalRank: r.globalRank };
+        const canEnter = (e: SeasonEvent) =>
+            canEnterEvent(e.field, models.get(e.config.slug), entry, e.config.startDate > asOf && (e.listMonth === null || e.listMonth > latestPublishedMonth));
+        const habit = lanHabit(activity, resolveTeamId(team), horizonDays);
         const optimizerTeam: OptimizerTeam = {
             team,
             teamId: resolveTeamId(team),
             rosterKey: r.rosterKey,
             teamName: r.teamName,
             region: r.region,
-            subregion: r.region === "Americas" ? subregionOf(team) : null,
+            subregion: entry.subregion,
             playerIds: lineup.players.map((p) => String(p.playerId)),
             nicks: lineup.players.map((p) => p.nick),
-            ...teamUniverse(events, team, asOf, volume, canEnter),
-            paths: qualifyPaths(events, team, r.region, asOf),
+            habit,
+            ...teamUniverse(events, team, asOf, { ...volume, high: Math.max(volume.high, habit.high) }, canEnter, r.region),
         };
         return { team: optimizerTeam, canEnter };
     };
@@ -722,7 +741,8 @@ export const loadSeasonSetup = ({
     for (const r of focalRosters ?? ranked.filter((x) => x.globalRank! <= OPTIMIZER_TOP)) {
         const built = optimizerTeamFor(r);
         if (!built) {
-            if (focalRosters) throw new Error(`"${r.teamName}" has no team page or lineup`);
+            if (focalRosters && !skipUnplannable) throw new Error(`"${r.teamName}" has no team page or lineup`);
+            if (focalRosters) console.warn(`Skipping "${r.teamName}": no team page or lineup.`);
             continue;
         }
         if (seenTeams.has(built.team.team)) continue;
@@ -784,5 +804,6 @@ export const loadSeasonSetup = ({
         unmatchedRosters,
         optimizer: { input, opt: optimizer, asOf, previousSlug, regionOf },
         canEnterFor,
+        trips,
     };
 };

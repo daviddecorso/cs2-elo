@@ -36,6 +36,19 @@ describe("tier temperature", () => {
     });
 });
 
+describe("horizon", () => {
+    it("gives undrifted odds at day 0 without registering it", () => {
+        const p = new Predictor(makeEngine(), DEFAULT_PARAMS, 0, { driftPerDay: 100, horizons: [30], fallbackRating: 1500 });
+        let draw = 0;
+        p.resample(["A", "B"], () => (draw += 0.13));
+        p.setHorizon(30);
+        expect(p.seriesProbability("A", "B", 3)).not.toBe(predictor().seriesProbability("A", "B", 3));
+        p.setHorizon(0);
+        expect(p.seriesProbability("A", "B", 3)).toBe(predictor().seriesProbability("A", "B", 3));
+        expect(() => p.setHorizon(7)).toThrow("wasn't registered");
+    });
+});
+
 describe("pair temperature", () => {
     it("sharpens odds when the engine's map temperature is above 1", () => {
         const base = predictor().seriesProbability("A", "B", 3);

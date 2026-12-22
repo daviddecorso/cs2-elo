@@ -4,7 +4,7 @@ import { freeze, type FrozenWorld } from "../vrs/oneTeam.ts";
 import { loadWorld, rerun, type RerunResult } from "../vrs/valveWorld.ts";
 import { exactChronologicalRescore, type CheckpointSnapshot, type ExactChoice } from "./dynamicInvites.ts";
 import { eventImpact, impactCheckpoint, tallyImpact, type ImpactSample } from "./impact.ts";
-import { emptyOptimizerTally, optimizeRun, type OptimizerTally, type RescoreJob, type RescoreResult, type RescoreRun } from "./optimizer.ts";
+import { emptyOptimizerTally, feederBlocked, optimizeRun, type OptimizerTally, type RescoreJob, type RescoreResult, type RescoreRun } from "./optimizer.ts";
 import { makeRng, runSeed, subSeed } from "./rng.ts";
 import { emptySeasonTally, runSeason, tallyRun, type RunResult, type SeasonInput, type SeasonTally } from "./season.ts";
 import type { SeasonSetup } from "./seasonSetup.ts";
@@ -168,18 +168,22 @@ export const createShard = (setup: SeasonSetup, rescoreN: number, impactCheckN =
                 const team = ctx.opt.teams[job.team];
                 const held = team.universe.map((ei) => input.events[ei].config.slug);
                 const isTeam = (m: ValveMatch) => String(m.team1Id) === team.teamId || String(m.team2Id) === team.teamId;
-                const choices: ExactChoice[] = indicesOf(team.masks[job.mask]).map((u) => {
+                const mask = team.masks[job.mask];
+                const choices: ExactChoice[] = indicesOf(mask).map((u) => {
                     const e = input.events[team.universe[u]];
                     const slug = e.config.slug;
                     const ids = new Set(data.eventIds.get(slug) ?? []);
                     const attended = ids.size > 0 && data.delta.matches.some((m) => ids.has(String(m.eventId)) && isTeam(m));
                     const replayed = !attended ? data.replays.get(`${slug}|${team.team}`) : undefined;
                     const directSteps = attended ? [{ slug }] : replayed ? [{ slug, replay: replayed }] : null;
+                    const gates = data.gates.get(`${slug}|${team.team}`) ?? [];
+                    // A place no gate explains (a qualifier the simulation doesn't link) still counts, as in the one-team scores.
+                    const ungated = !team.linked?.has(u) && gates.length === 0 ? directSteps : null;
                     return {
                         startDate: e.config.startDate,
-                        gates: data.gates.get(`${slug}|${team.team}`) ?? [],
+                        gates,
                         directSteps,
-                        qualifySteps: null,
+                        qualifySteps: feederBlocked(team, u, mask) ? null : (data.qualifySteps.get(`${slug}|${team.team}`) ?? ungated),
                     };
                 });
                 const res = exactChronologicalRescore(input, data.delta, data.eventIds, held, choices, team, data.slots, ctx.opt, data.habitualScores.get(team.team));

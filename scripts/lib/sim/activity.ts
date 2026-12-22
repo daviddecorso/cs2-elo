@@ -126,6 +126,13 @@ export const capsFor = (model: ActivityModel, teamId: string, horizonDays: numbe
     };
 };
 
+/** LANs the team itself plays over `horizonDays` on habit: 10th percentile, rounded mean and 90th percentile, at least 1. */
+export const lanHabit = (model: ActivityModel, teamId: string, horizonDays: number) => {
+    const expected = sumOf(model.rates(teamId), LAN_CATEGORIES) * horizonDays;
+    const [low, average, high] = [poissonQuantile(expected, 0.1), Math.round(expected), poissonQuantile(expected, 0.9)].map((lans) => Math.max(1, lans));
+    return { low, average, high };
+};
+
 export const PACE_FLOOR = 0.1;
 const PACE_CEILING = 2;
 

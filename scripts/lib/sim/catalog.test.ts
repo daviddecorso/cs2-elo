@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { RawRow } from "../elo/normalize.ts";
 import {
+    announcedTeams,
     buildCatalog,
     catalogExclusions,
     catalogParents,
@@ -120,6 +121,19 @@ describe("inviteRuleFromPlacements", () => {
         expect(rule.qualifiers).toEqual([{ label: "Unspecified", count: 1 }]);
         expect(inviteRuleFromPlacements([prizeRow(p, "1", 100)], p)).toBeNull();
     });
+
+    it("keeps teams already placed in a running event, once, and ignores the TBD prize slots", () => {
+        const p = "Some/Cup";
+        const rows = [
+            { ...slot(p, "", "Astralis"), placement: "5-6" },
+            slot(p, "", "Heroic"),
+            { ...slot(p, "VRS Europe (Jan. 2026)", "Vitality"), placement: "" },
+            { ...slot(p, "", "Vitality"), placement: "3" },
+            prizeRow(p, "1", 100),
+        ];
+        expect(announcedTeams(rows, p, new Map())).toEqual(["Heroic", "Vitality", "Astralis"]);
+        expect(inviteRuleFromPlacements(rows, p)!.slots).toEqual([{ list: "Europe", month: "2026-01", count: 1 }]);
+    });
 });
 
 describe("locationOf", () => {
@@ -138,6 +152,16 @@ describe("locationOf", () => {
         expect(online("ESL/Challenger_League/Season_52/Asia-Pacific")).toBe("Asia");
         expect(online("Fiesta_Series/4")).toBeNull();
         expect(regionFromName("Some Cup", "RES Showdown Nordics")).toBe("Europe");
+    });
+
+    it("falls back to Liquipedia's region1 when there's no country", () => {
+        const at = (region1: string, type = "Online") => locationOf(tournament("Cup/Qualifier/1", { type, locations: { region1 } }), countryRegion)?.region;
+        expect(at("Europe")).toBe("Europe");
+        expect(at("CIS", "Offline")).toBe("Europe");
+        expect(at("South America")).toBe("Americas");
+        expect(at("Oceania")).toBe("Asia");
+        expect(at("Central Asia")).toBeNull();
+        expect(locationOf(tournament("A", { locations: { country1: "za", region1: "Africa" } }), countryRegion)?.region).toBeNull();
     });
 });
 
@@ -241,6 +265,85 @@ describe("genericEvent", () => {
         expect(event.prizes.get("3-4")).toBe(8000);
         expect(event.config.assumed).toEqual(["format"]);
     });
+
+    it("reads the club's part of each prize, re-cut with the prizes, and leaves it out when a split is unknown", () => {
+        const eventWith = (extra: (prize: number) => RawRow) =>
+            genericEvent(
+                tournament("X"),
+                ctxOf([
+                    ...repeat(8, (i) => slot("X", "", `T${i}`)),
+                    ...([["1", 50000], ["2", 20000], ["3", 10000], ["4", 6000], ["5-8", 0]] as const).map(([label, prize]) => prizeRow("X", label, prize, extra(prize))),
+                ])
+            );
+        const split = eventWith((prize) => ({ extradata: { playershare: prize * 0.4 }, individualprizemoney: (prize * 0.4) / 5 }));
+        expect(Object.fromEntries(split.clubShares!)).toEqual({ "1": 30000, "2": 12000, "3-4": 4800, "5-8": 0 });
+        const allToPlayers = eventWith((prize) => ({ individualprizemoney: prize / 5 }));
+        expect([...allToPlayers.clubShares!.values()]).toEqual([0, 0, 0, 0]);
+        const unknown = eventWith((prize) => (prize === 6000 ? {} : { extradata: { playershare: prize / 2 } }));
+        expect(unknown.prizeSource).toBe("table");
+        expect(unknown.clubShares).toBeUndefined();
+        expect(genericEvent(tournament("X"), ctxOf(repeat(8, (i) => slot("X", "", `T${i}`)))).clubShares).toBeUndefined();
+    });
+
+    it("uses the announced count when participantsnumber is inflated above a complete participant list and prize table", () => {
+        const rows = [
+            ...repeat(4, (i) => slot("X", `Open Qualifier #${i + 1}`, `T${i}`)),
+            prizeRow("X", "1", 12000),
+            prizeRow("X", "2", 6000),
+            prizeRow("X", "3", 3600),
+            prizeRow("X", "4", 2400),
+        ];
+        const event = genericEvent(tournament("X", { liquipediatier: "4", participantsnumber: 8, prizepool: 24000 }), ctxOf(rows));
+        expect(event.teams).toBe(4);
+        expect(event.prizeSource).toBe("table");
+        expect(event.prizes.get("1")).toBe(12000);
+        expect(event.prizes.get("4")).toBe(2400);
+        expect(event.config.assumed).toEqual(["format"]);
+
+        const bracketMatch: RawRow = {
+            pagename: "X",
+            match2id: "b1_R01-M001",
+            match2bracketid: "b1",
+            bestof: 3,
+            match2bracketdata: { type: "bracket", bracketType: "Bracket/4U2L1D", upperMatchId: "b1_R02-M001", coordinates: { roundIndex: 0 } },
+        };
+        const withBracket = genericEvent(tournament("X", { liquipediatier: "4", participantsnumber: 8, prizepool: 24000 }), { ...ctxOf(rows), matchRows: [bracketMatch] });
+        expect(withBracket.config.stages[0].format).toBe("double_elim");
+        expect(withBracket.config.assumed).toEqual([]);
+    });
+
+    it("keeps participantsnumber when TBD slots remain or the prize table spans the larger field", () => {
+        const withTbd = [
+            ...repeat(4, (i) => slot("X", `Open Qualifier #${i + 1}`, `T${i}`)),
+            ...repeat(4, () => slot("X", "Closed Qualifier")),
+            prizeRow("X", "1", 12000),
+            prizeRow("X", "2", 6000),
+            prizeRow("X", "3", 3600),
+            prizeRow("X", "4", 2400),
+        ];
+        expect(genericEvent(tournament("X", { liquipediatier: "4", participantsnumber: 8 }), ctxOf(withTbd)).teams).toBe(8);
+
+        const withZeroRows = [
+            ...repeat(4, (i) => slot("X", `Open Qualifier #${i + 1}`, `T${i}`)),
+            prizeRow("X", "1", 12000),
+            prizeRow("X", "2", 6000),
+            prizeRow("X", "3", 3600),
+            prizeRow("X", "4", 2400),
+            ...repeat(4, () => prizeRow("X", "5-8", 0)),
+        ];
+        expect(genericEvent(tournament("X", { liquipediatier: "4", participantsnumber: 8 }), ctxOf(withZeroRows)).teams).toBe(8);
+    });
+
+    it("doesn't count TBD prize rows as participants while qualifier slots are still TBD", () => {
+        const rows = [
+            ...repeat(4, (i) => slot("X", `Open Qualifier #${i + 1}`)),
+            prizeRow("X", "1", 12000),
+            prizeRow("X", "2", 6000),
+            prizeRow("X", "3", 3600),
+            prizeRow("X", "4", 2400),
+        ];
+        expect(genericEvent(tournament("X", { liquipediatier: "4", participantsnumber: 8 }), ctxOf(rows)).teams).toBe(4);
+    });
 });
 
 describe("generic formats and metadata", () => {
@@ -282,8 +385,23 @@ describe("generic formats and metadata", () => {
         const rows = [slot("Main", "Closed Qualifier"), slot("Main", "Closed Qualifier")].map((r) => ({ ...r, qualifierpage: "Elsewhere/Quali" }));
         const targetOf = qualifierTargets(rows, new Set(["Main", "Main/Qualifier"]));
         expect(targetOf("Elsewhere/Quali")).toEqual({ page: "Main", slots: 2 });
-        expect(targetOf("Main/Qualifier/Open/1")).toEqual({ page: "Main/Qualifier", slots: 1 });
+        expect(targetOf("Main/Qualifier/Open/1")).toEqual({ page: "Main/Qualifier", slots: 1, assumedSlots: true });
         expect(targetOf("Lonely")).toBeUndefined();
+    });
+
+    it("takes an assumed slot count from the qualifier's own bracket, but keeps a listed one", () => {
+        const row = tournament("Q", { type: "Online", liquipediatiertype: "Qualifier", participantsnumber: 8 });
+        const bracket: RawRow = {
+            pagename: "Q",
+            match2id: "b1_R01-M001",
+            match2bracketid: "b1",
+            bestof: 3,
+            match2bracketdata: { type: "bracket", bracketType: "Bracket/8-1Q-U-4L2DSL1D-1Q", bracketindex: 0, coordinates: { roundIndex: 0, matchIndexInRound: 0 } },
+        };
+        const ctx = { ...ctxOf([]), matchRows: [bracket] };
+        expect(genericEvent(row, ctx, { qualifies: { page: "Cup", slots: 1, assumedSlots: true } }).qualifies).toEqual({ page: "Cup", slots: 2 });
+        expect(genericEvent(row, ctx, { qualifies: { page: "Cup", slots: 1 } }).qualifies).toEqual({ page: "Cup", slots: 1 });
+        expect(genericEvent(row, ctxOf([]), { qualifies: { page: "Cup", slots: 1, assumedSlots: true } }).qualifies).toEqual({ page: "Cup", slots: 1 });
     });
 });
 

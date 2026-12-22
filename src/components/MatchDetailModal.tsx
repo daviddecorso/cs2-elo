@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import type { MatchSide, ScheduledMatch } from "../elo/types.ts";
 import { useEventPages } from "../hooks/useEventPages.ts";
 import { liquipediaUrl } from "../utils/liquipedia.ts";
-import { formatMatchTime, isUpset } from "../utils/matches.ts";
+import { formatMatchTime, isUpset, likeliestSeriesScore, projectedScore } from "../utils/matches.ts";
 import { teamPath } from "../utils/teams.ts";
 import { DataTable, ProbabilityBar, Row, TableBody, TableHead, Td, Th } from "./DataTable.tsx";
 import { LiquipediaCredit } from "./LiquipediaCredit.tsx";
@@ -67,6 +67,43 @@ const SideHeader = ({
     );
 };
 
+const SeriesScores = ({ scores, likeliest }: { scores: NonNullable<ScheduledMatch["seriesScores"]>; likeliest: [number, number] | null }) => (
+    <div className="space-y-2">
+        <Label>Series score</Label>
+        <Inset className="grid gap-3 text-center font-mono" style={{ gridTemplateColumns: `repeat(${scores.length}, minmax(0, 1fr))` }}>
+            {scores.map(({ score, p }) => {
+                const top = likeliest !== null && score[0] === likeliest[0] && score[1] === likeliest[1];
+                return (
+                    <div key={score.join("-")} className={top ? "text-fg" : "text-muted"}>
+                        <div className={`text-xs tabular-nums ${top ? "font-semibold" : ""}`}>
+                            {score[0]}–{score[1]}
+                        </div>
+                        <div className="text-[10px] tabular-nums mt-0.5">{Math.round(p * 100)}%</div>
+                    </div>
+                );
+            })}
+        </Inset>
+    </div>
+);
+
+const ProjectedScoreCell = ({ margin }: { margin?: number }) => {
+    if (margin === undefined) return <Td align="center">—</Td>;
+    const score = projectedScore(margin);
+    return (
+        <Td align="center" className="tabular-nums whitespace-nowrap" title={`Expected round margin ${signed(margin)}`}>
+            {score ? (
+                <>
+                    <span className={score[0] > score[1] ? "text-fg" : "text-muted"}>{score[0]}</span>
+                    <span className="text-muted mx-1">–</span>
+                    <span className={score[1] > score[0] ? "text-fg" : "text-muted"}>{score[1]}</span>
+                </>
+            ) : (
+                <span className="text-muted">Even</span>
+            )}
+        </Td>
+    );
+};
+
 export interface MatchDetailModalProps {
     match: ScheduledMatch;
     onClose: () => void;
@@ -109,6 +146,7 @@ export const MatchDetailModal = ({ match, onClose, onPrev, onNext }: MatchDetail
     const hasEventPage = eventPages.has(match.eventSlug);
     const sortedMaps =
         isCompleted ? match.maps : [...match.maps].sort((x, y) => y.p - x.p || x.map.localeCompare(y.map));
+    const hasMargins = !isCompleted && match.maps.some((m) => m.margin !== undefined);
 
     const navButtonClass =
         "min-w-7 min-h-7 inline-flex items-center justify-center rounded-sm border border-line bg-surface hover:bg-surface-2 text-muted hover:text-fg text-xs font-mono transition-colors cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed focus-visible:outline-2 focus-visible:outline-accent";
@@ -221,6 +259,10 @@ export const MatchDetailModal = ({ match, onClose, onPrev, onNext }: MatchDetail
                     </Inset>
                 )}
 
+                {!isCompleted && match.seriesScores && match.seriesScores.length > 2 && (
+                    <SeriesScores scores={match.seriesScores} likeliest={likeliestSeriesScore(match)} />
+                )}
+
                 {!isCompleted && match.veto && <VetoForecast veto={match.veto} sides={match.sides} />}
 
                 {sortedMaps.length > 0 && (
@@ -235,6 +277,7 @@ export const MatchDetailModal = ({ match, onClose, onPrev, onNext }: MatchDetail
                                     <>
                                         <Th>{a.team}</Th>
                                         <Th>{b.team}</Th>
+                                        {hasMargins && <Th align="center">Proj.</Th>}
                                     </>
                                 )}
                                 <Th>{isCompleted ? "Pre-map Win %" : `${a.team} Win %`}</Th>
@@ -285,6 +328,7 @@ export const MatchDetailModal = ({ match, onClose, onPrev, onNext }: MatchDetail
                                                 >
                                                     {signed(m.offsets?.[1] ?? 0, 0)}
                                                 </Td>
+                                                {hasMargins && <ProjectedScoreCell margin={m.margin} />}
                                             </>
                                         )}
                                         <Td align="right">

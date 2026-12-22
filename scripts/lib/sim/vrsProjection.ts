@@ -1,6 +1,6 @@
 import type { Region } from "../../../src/vrs/types.ts";
 import type { RawRow } from "../elo/normalize.ts";
-import type { Matchdata, Overrides, ValveEvent, ValveMatch, ValvePlayer } from "../vrs/buildMatchdata.ts";
+import { normalizeCountryIso, type Matchdata, type Overrides, type ValveEvent, type ValveMatch, type ValvePlayer } from "../vrs/buildMatchdata.ts";
 import { isSplitStagePage, splitMajorStages } from "../vrs/majorStages.ts";
 import type { EventConfig } from "./config.ts";
 import { LARGE_ROUND } from "./formats/elimination.ts";
@@ -48,8 +48,15 @@ export const missingPrizeLabels = (config: EventConfig, prizes: Map<string, numb
     ...new Set(config.stages.flatMap((s) => Object.values(s.exits)).filter((label) => !prizes.has(label))),
 ];
 
-export const canonicalTeamId = (overrides: Overrides) => (page: TeamId): string =>
-    overrides.teamAliases?.[page]?.targetTeamId ?? page;
+/** `teamAliases` may be keyed by a template ("33 2025"), so `templatePages` (lower-cased template → page) lets the page resolve too. */
+export const canonicalTeamId = (overrides: Overrides, templatePages?: Map<string, string>) => {
+    const byPage = new Map<string, string>();
+    for (const [key, { targetTeamId }] of Object.entries(overrides.teamAliases ?? {})) {
+        const page = templatePages?.get(key.toLowerCase());
+        if (page && page !== key && !overrides.teamAliases?.[page]) byPage.set(page, targetTeamId);
+    }
+    return (page: TeamId): string => overrides.teamAliases?.[page]?.targetTeamId ?? byPage.get(page) ?? page;
+};
 
 export const canonicalEventId = (overrides: Overrides, page: string): string =>
     overrides.eventRollups?.[page]?.parentEventId ?? page;
@@ -112,7 +119,38 @@ export const preferSquads = (
     return swapped;
 };
 
-const dayStart =(date: string) => Date.parse(`${date}T12:00:00Z`) / 1000;
+/** Gives a team with no match history the five players Liquipedia announces for it, so it can still be simulated. */
+export const addAnnouncedLineups = (
+    matchdata: Matchdata,
+    lineups: Map<string, { name: string; players: ValvePlayer[] }>,
+    placementRows: RawRow[],
+    pages: Map<string, string>,
+    teamIdOf: (page: TeamId) => string,
+    aliases: Overrides["playerAliases"] = {}
+): void => {
+    const known = new Map(matchdata.matches.flatMap((m) => [...m.team1Players, ...m.team2Players]).map((p) => [playerKey(p.playerId), p]));
+    for (const row of placementRows) {
+        if (row.opponenttype !== "team" || !row.opponentname || row.opponentname === "TBD") continue;
+        const team = pages.get(String(row.opponenttemplate ?? "").toLowerCase()) ?? String(row.opponentname);
+        const id = teamIdOf(team);
+        if (lineups.has(id)) continue;
+        const listed = (row.opponentplayers ?? {}) as Record<string, string | undefined>;
+        const players = [1, 2, 3, 4, 5].flatMap((i): ValvePlayer[] => {
+            const name = listed[`p${i}`];
+            if (!name) return [];
+            const nick = listed[`p${i}dn`] ?? name;
+            const alias = aliases[name] ?? aliases[nick];
+            const playerId = alias?.targetPlayerId ?? name;
+            const existing = known.get(playerKey(playerId));
+            if (existing) return [existing];
+            const countryIso = alias?.countryIso ?? normalizeCountryIso(listed[`p${i}flag`] ?? "");
+            return countryIso ? [{ playerId, nick: alias?.nick ?? nick, countryIso }] : [];
+        });
+        if (players.length === 5) lineups.set(id, { name: team, players });
+    }
+};
+
+const dayStart = (date: string) => Date.parse(`${date}T12:00:00Z`) / 1000;
 
 const ELIMINATION = new Set(["single_elim", "double_elim", "bracket"]);
 

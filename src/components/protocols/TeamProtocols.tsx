@@ -49,8 +49,7 @@ const arrowFor = (flag: Outlier | null | undefined): string => (flag ? OUTLIER_A
 const vsLeagueText = (row: ProtocolRow, classRounds: number): string => {
     const base = `Team ${pct(row.rate)} (${row.hits} of ${classRounds} rounds), league ${pct(row.league)}`;
     if (row.diff === null) return base;
-    const interval = row.lo !== null && row.hi !== null ? `, 90% interval ${pp(row.lo)} to ${pp(row.hi)} (resampling series)` : "";
-    return `${base}. ${pp(row.diff)} points${interval}.`;
+    return `${base}. ${pp(row.diff)} points.`;
 };
 
 /** Team rate (dot) and league rate (tick) on one 0–100% scale, joined by a line coloured only for outliers. */
@@ -351,7 +350,7 @@ export const TeamProtocols = ({ team }: { team: string }) => {
                                 its grenades landing in the zone. League (tick): every team in the last 6 months on the same map,
                                 side and round type. The line is blue (▲) when the team uses the zone more than the league and
                                 orange (▼) when less, only if the gap is at least {Math.round(MIN_OUTLIER_DIFF * 100)} points, its
-                                90% interval (resampling series, in the tooltip) excludes zero, and the team has{" "}
+                                90% interval (resampling series) excludes zero, and the team has{" "}
                                 {MIN_OUTLIER_ROUNDS}+ rounds of this type. When: median time from freeze end to the round's first throw into the zone. Thrown by: share of the
                                 team's rounds in the zone each player threw into it.
                             </div>

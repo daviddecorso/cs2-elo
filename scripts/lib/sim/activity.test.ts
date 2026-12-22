@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { capsFor, fitActivity, Pacer, PACE_FLOOR, poisson, poissonQuantile, type ActivityTeam } from "./activity.ts";
+import { capsFor, fitActivity, lanHabit, Pacer, PACE_FLOOR, poisson, poissonQuantile, type ActivityTeam } from "./activity.ts";
 import type { PastEdition } from "./history.ts";
 import { seriesKey } from "./series.ts";
 import { makeRng } from "./rng.ts";
@@ -46,6 +46,18 @@ describe("capsFor", () => {
     it("takes the team's own p90 over the horizon, at least the LAN floor and two online events", () => {
         expect(capsFor(model, "idle", 120, 6)).toEqual({ lan: 6, online: 2 });
         expect(capsFor(model, "busy", 120, 6).online).toBeGreaterThan(2);
+    });
+});
+
+describe("lanHabit", () => {
+    it("takes the team's own p10, mean and p90 LANs over the horizon, at least one of each", () => {
+        const lans = Array.from({ length: 24 }, (_, k) => edition(`Lan/${k}`, `2026-${String((k % 12) + 1).padStart(2, "0")}-10`, k % 12 === 0 ? ["busy", "mid"] : ["busy"], "lan1"));
+        const lanModel = fitActivity(lans, population, { asOf: "2026-12-31" });
+        const busy = lanHabit(lanModel, "busy", 120);
+        const expected = 120 * lanModel.rates("busy").lan1;
+        expect(busy).toEqual({ low: poissonQuantile(expected, 0.1), average: Math.round(expected), high: poissonQuantile(expected, 0.9) });
+        expect(busy.low).toBeLessThan(busy.high);
+        expect(lanHabit(lanModel, "idle", 1)).toEqual({ low: 1, average: 1, high: 1 });
     });
 });
 

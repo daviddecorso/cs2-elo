@@ -16,30 +16,21 @@ import { allocateInvites, previousMajorSlots, totalSlots, type StageSlots } from
 import {
     compose,
     cutFragment,
-    feedersFor,
     ledgerFragment,
-    MAX_PATH_DEPTH,
-    replayEvent,
     type Delta,
     type Fragment,
     type OptimizeRunContext,
     type OptimizerTeam,
 } from "../optimizer.ts";
 import { eventGain, GAIN_PARTS, NOT_QUALIFIED } from "../gain.ts";
-import { positionOf, runSeason, type RunResult, type SeasonEvent, type SeasonInput } from "../season.ts";
+import { qualifyWalk, type PlanStep } from "../qualifyWalk.ts";
+import { positionOf, runSeason, type RunResult, type SeasonInput } from "../season.ts";
 import type { SeasonSetup } from "../seasonSetup.ts";
-import type { TeamId } from "../types.ts";
 import { applyDelta } from "../vrsProjection.ts";
 import type { OptionSet } from "./options.ts";
 
 /** Points over the cutoff that move the smoothed invite from 0.5 to about 0.73. */
 export const SMOOTH_POINTS = 10;
-
-/** One event an option puts the team in: as the run played it, or replayed with the team in the field. */
-export interface PlanStep {
-    slug: string;
-    replay?: Delta;
-}
 
 /** What one run says about the team and its options, sent back to the main thread. */
 export interface PlanRunInfo {
@@ -199,52 +190,7 @@ export const planRun = (
 
     const ledger = frozen.ledgers[self];
     const inField = (slug: string) => result.events.get(slug)?.field?.some((f) => f.team === team.team) ?? false;
-    const replay = (e: SeasonEvent, field: TeamId[]) => {
-        info.replays++;
-        return replayEvent(ctx, run, e, field);
-    };
-
-    type Walk = { position: number; steps: PlanStep[] } | null;
-    type Through = { qualified: boolean; steps: PlanStep[]; field?: TeamId[] } | null;
-    /** The team's finish at `e`: as played, through its own place, or by qualifying through `e`'s feeders. */
-    const place = (e: SeasonEvent, depth: number): Walk => {
-        const slug = e.config.slug;
-        const played = result.events.get(slug);
-        if (!played || played.field === null) return null;
-        if (inField(slug)) return { position: positionOf(played.outcome.placements.get(team.team)), steps: [{ slug }] };
-        const reached = result.reach.get(slug)?.(team.team);
-        if (reached) {
-            const r = replay(e, reached.map((f) => f.team));
-            return { position: positionOf(r.outcome.placements.get(team.team)), steps: [{ slug, replay: r.part }] };
-        }
-        if (depth >= MAX_PATH_DEPTH) return null;
-        const q = through(e, depth);
-        if (!q) return null;
-        if (!q.qualified) return { position: Infinity, steps: q.steps };
-        const r = replay(e, q.field!);
-        return { position: positionOf(r.outcome.placements.get(team.team)), steps: [...q.steps, { slug, replay: r.part }] };
-    };
-    /** Enters `target`'s feeders in date order until one sends the team; it then takes the place of the team that feeder really sent. */
-    const through = (target: SeasonEvent, depth: number): Through => {
-        const played = result.events.get(target.config.slug);
-        if (!played || played.field === null) return null;
-        const steps: PlanStep[] = [];
-        let entered = false;
-        for (const feeder of feedersFor(events, target.config.slug, team.region)) {
-            const w = place(feeder, depth + 1);
-            if (!w) continue;
-            entered = true;
-            steps.push(...w.steps);
-            if (w.position > feeder.feeds!.count) continue;
-            const sent = result.qualifiedFrom.get(target.config.slug)?.find((q) => q.from === feeder.config.slug)?.team;
-            if (sent === undefined || !played.field.some((f) => f.team === sent)) {
-                info.noSlot++;
-                continue;
-            }
-            return { qualified: true, steps, field: played.field.map((f) => (f.team === sent ? team.team : f.team)) };
-        }
-        return entered ? { qualified: false, steps } : null;
-    };
+    const { through, replay } = qualifyWalk(ctx, run, result, team, { replay: () => info.replays++, noSlot: () => info.noSlot++ });
 
     const habitualAt = (cp: number): CheckpointScore => {
         const snap = checkpoints?.[cp];
@@ -316,7 +262,7 @@ export const planRun = (
                 qualifyPosition = playedAt(slug);
                 qualifySteps = [{ slug }];
             } else {
-                const q = through(e, 0);
+                const q = through(e);
                 if (q) {
                     qEntered = true;
                     if (info.reached[o] === 0) info.entered[o] = 1;

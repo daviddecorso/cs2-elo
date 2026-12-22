@@ -1,9 +1,20 @@
-import { useMemo } from "react";
-import type { BracketSlot, StageBracket } from "../sim/types.ts";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { BracketSlot, LiveBracketMap, LiveBracketMatch, LiveBracketOpponent, LiveBracketStage, StageBracket } from "../sim/types.ts";
 import { TeamLogo } from "./TeamLogo.tsx";
 import { Tooltip } from "./ui.tsx";
 import { percent } from "../utils/format.ts";
-import { byRound, FIXED, record, swissRoundModel, type DestinationCarrier, type DestinationInfo, type TeamRoundStatus } from "./bracketModel.ts";
+import {
+    byRound,
+    FIXED,
+    liveByRound,
+    liveRoundHeader,
+    matchHasTeam,
+    record,
+    swissRoundModel,
+    type DestinationCarrier,
+    type DestinationInfo,
+    type TeamRoundStatus,
+} from "./bracketModel.ts";
 
 const CANDIDATES = 4;
 
@@ -481,6 +492,240 @@ export const Bracket = ({ stage, ...sel }: { stage: StageBracket } & Selection) 
     return (
         <div className="overflow-x-auto pb-2">
             {stage.format === "swiss" ? <Swiss stage={stage} {...sel} /> : <Elimination stage={stage} {...sel} />}
+        </div>
+    );
+};
+
+interface ConnectorSegment {
+    key: string;
+    d: string;
+    highlighted: boolean;
+}
+
+const MapScoresTooltip = ({ maps, opponents }: { maps: LiveBracketMap[]; opponents: [LiveBracketOpponent, LiveBracketOpponent] }) => (
+    <div className="space-y-1 text-xs font-mono">
+        <div className="font-semibold text-fg border-b border-line pb-1">
+            {opponents[0].team ?? opponents[0].label ?? "TBD"} vs {opponents[1].team ?? opponents[1].label ?? "TBD"}
+        </div>
+        {maps.map((m, i) => (
+            <div key={`${m.map}-${i}`} className="flex items-center justify-between gap-4">
+                <span className="text-muted">{m.map}</span>
+                <span className="tabular-nums">
+                    <span className={m.winner === 0 ? "text-up font-medium" : "text-fg"}>{m.scores[0]}</span>
+                    <span className="text-muted/60 mx-0.5">–</span>
+                    <span className={m.winner === 1 ? "text-up font-medium" : "text-fg"}>{m.scores[1]}</span>
+                </span>
+            </div>
+        ))}
+    </div>
+);
+
+const LiveOpponentRow = ({
+    opponent,
+    index,
+    match,
+    ...sel
+}: {
+    opponent: LiveBracketOpponent;
+    index: 0 | 1;
+    match: LiveBracketMatch;
+} & Selection) => {
+    const isWinner = match.finished && match.winner === index;
+    const isLoser = match.finished && match.winner !== null && match.winner !== index;
+
+    let rightText: string | null = null;
+    let rightClass = "text-muted";
+    if (match.finished) {
+        if (opponent.status && opponent.score === null) {
+            rightText = opponent.status;
+            rightClass = isWinner ? "text-up font-medium" : "text-muted/60";
+        } else if (opponent.score !== null) {
+            rightText = String(opponent.score);
+            rightClass = isWinner ? "text-up font-semibold" : "text-muted/60";
+        }
+    } else if (match.odds) {
+        rightText = percent(match.odds[index]);
+        rightClass = "text-muted";
+    }
+
+    return (
+        <div data-slot={`${match.id}:${index}`} className="flex items-center justify-between gap-2 min-h-[20px]">
+            {opponent.team ? (
+                <TeamName
+                    team={opponent.team}
+                    {...sel}
+                    title={opponent.team}
+                    className={isWinner ? "font-medium text-fg" : isLoser ? "text-muted" : "text-fg"}
+                />
+            ) : (
+                <span className="min-w-0 truncate text-muted/60 italic">{opponent.label ?? "TBD"}</span>
+            )}
+            {rightText !== null && <span className={`tabular-nums shrink-0 ${rightClass}`}>{rightText}</span>}
+        </div>
+    );
+};
+
+const shortDate = (date: string) => {
+    const parts = date.split(" ");
+    const day = parts[0]?.slice(5) ?? date;
+    const time = parts[1];
+    return time ? `${day} ${time}` : day;
+};
+
+const LiveMatchCard = ({ match, ...sel }: { match: LiveBracketMatch } & Selection) => {
+    const highlighted = matchHasTeam(match, sel.selected);
+    const body = (
+        <div className="space-y-0.5">
+            <LiveOpponentRow opponent={match.opponents[0]} index={0} match={match} {...sel} />
+            <LiveOpponentRow opponent={match.opponents[1]} index={1} match={match} {...sel} />
+        </div>
+    );
+
+    return (
+        <div data-match-id={match.id} className={`w-56 relative z-10 ${cardClass(highlighted)}`}>
+            <div className="flex justify-between text-[10px] uppercase tracking-wider text-muted/70">
+                <span>Bo{match.bestOf}</span>
+                {match.walkover ? (
+                    <span>FF</span>
+                ) : match.finished && match.maps ? (
+                    <Tooltip content={<MapScoresTooltip maps={match.maps} opponents={match.opponents} />} hoverOnly>
+                        <span className="cursor-default underline decoration-dotted underline-offset-2">
+                            {match.maps.length} {match.maps.length === 1 ? "map" : "maps"}
+                        </span>
+                    </Tooltip>
+                ) : !match.finished && match.date ? (
+                    <span className="tabular-nums">{shortDate(match.date)} UTC</span>
+                ) : null}
+            </div>
+            {body}
+        </div>
+    );
+};
+
+const LiveLane = ({
+    stage,
+    lane,
+    title,
+    matches,
+    ...sel
+}: {
+    stage: LiveBracketStage;
+    lane: "upper" | "lower";
+    title?: string;
+    matches: LiveBracketMatch[];
+} & Selection) => {
+    const containerRef = useRef<HTMLDivElement>(null);
+    const [connectors, setConnectors] = useState<ConnectorSegment[]>([]);
+    const rounds = useMemo(() => liveByRound(matches), [matches]);
+    const byId = useMemo(() => new Map(matches.map((m) => [m.id, m])), [matches]);
+
+    useLayoutEffect(() => {
+        const container = containerRef.current;
+        if (!container) return;
+
+        const compute = () => {
+            const root = container.getBoundingClientRect();
+            const next: ConnectorSegment[] = [];
+            for (const target of matches) {
+                if (!target.feeds) continue;
+                for (const feed of target.feeds) {
+                    const source = byId.get(feed.from);
+                    if (!source) continue;
+                    const fromEl = container.querySelector<HTMLElement>(`[data-match-id="${CSS.escape(source.id)}"]`);
+                    const toEl = container.querySelector<HTMLElement>(`[data-slot="${CSS.escape(`${target.id}:${feed.slot}`)}"]`);
+                    if (!fromEl || !toEl) continue;
+                    const a = fromEl.getBoundingClientRect();
+                    const b = toEl.getBoundingClientRect();
+                    const x1 = a.right - root.left;
+                    const y1 = a.top + a.height / 2 - root.top;
+                    const x2 = b.left - root.left - 8;
+                    const y2 = b.top + b.height / 2 - root.top;
+                    if (x2 <= x1) continue;
+                    const midX = x1 + (x2 - x1) / 2;
+                    const highlighted = Boolean(sel.selected && matchHasTeam(source, sel.selected) && matchHasTeam(target, sel.selected));
+                    next.push({
+                        key: `${source.id}->${target.id}:${feed.slot}`,
+                        d: `M ${x1} ${y1} H ${midX} V ${y2} H ${x2 + 8}`,
+                        highlighted,
+                    });
+                }
+            }
+            setConnectors(next);
+        };
+
+        compute();
+        if (typeof ResizeObserver === "undefined") return;
+        const ro = new ResizeObserver(compute);
+        ro.observe(container);
+        return () => ro.disconnect();
+    }, [matches, byId, sel.selected]);
+
+    return (
+        <div className="space-y-2">
+            {title && <div className="text-[11px] font-mono uppercase tracking-wider text-muted">{title}</div>}
+            <div ref={containerRef} className="relative flex gap-8 w-max">
+                {connectors.length > 0 && (
+                    <svg aria-hidden="true" className="pointer-events-none absolute inset-0 w-full h-full overflow-visible">
+                        {connectors.map((c) => (
+                            <path
+                                key={c.key}
+                                d={c.d}
+                                fill="none"
+                                strokeWidth={c.highlighted ? 1.5 : 1}
+                                className={c.highlighted ? "stroke-accent" : "stroke-line"}
+                            />
+                        ))}
+                    </svg>
+                )}
+                {rounds.map(([round, roundMatches]) => (
+                    <div key={round} className="flex flex-col gap-2">
+                        <div className="text-[10px] font-mono uppercase tracking-wider text-muted/70">
+                            {liveRoundHeader(stage, lane, round, rounds.length)}
+                        </div>
+                        <div className="flex-1 flex flex-col justify-around gap-3">
+                            {roundMatches.map((m) => (
+                                <LiveMatchCard key={m.id} match={m} {...sel} />
+                            ))}
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+};
+
+export const LiveBracket = ({ stage, ...sel }: { stage: LiveBracketStage } & Selection) => {
+    const upper = useMemo(() => stage.matches.filter((m) => m.lane === "upper"), [stage.matches]);
+    const lower = useMemo(() => stage.matches.filter((m) => m.lane === "lower"), [stage.matches]);
+    const third = useMemo(() => stage.matches.filter((m) => m.lane === "third"), [stage.matches]);
+    const hasLower = lower.length > 0;
+
+    return (
+        <div className="overflow-x-auto pb-2">
+            <div className="space-y-6 w-max">
+                {upper.length > 0 && (
+                    <LiveLane
+                        stage={stage}
+                        lane="upper"
+                        title={hasLower ? "Upper bracket" : undefined}
+                        matches={upper}
+                        {...sel}
+                    />
+                )}
+                {hasLower && (
+                    <LiveLane stage={stage} lane="lower" title="Lower bracket" matches={lower} {...sel} />
+                )}
+                {third.length > 0 && (
+                    <div className="space-y-2">
+                        <div className="text-[11px] font-mono uppercase tracking-wider text-muted">3rd place match</div>
+                        <div className="flex gap-4">
+                            {third.map((m) => (
+                                <LiveMatchCard key={m.id} match={m} {...sel} />
+                            ))}
+                        </div>
+                    </div>
+                )}
+            </div>
         </div>
     );
 };

@@ -425,6 +425,7 @@ describe("dynamic invites end-to-end (focal planner, nightly optimizer, chronolo
             nicks: lineup.players.map((p) => p.nick),
             ...teamUniverse(events, focalTeam, day(0), { low: 4, average: 4, high: 4 }),
             paths: [],
+            habit: { low: 4, average: 4, high: 4 },
         };
         const opt: OptimizerSetup = {
             teams: [baseTeam],

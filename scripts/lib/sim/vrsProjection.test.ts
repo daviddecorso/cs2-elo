@@ -4,7 +4,33 @@ import type { EventConfig } from "./config.ts";
 import { genericStages } from "./formats/genericFormat.ts";
 import { makeRng } from "./rng.ts";
 import { runEvent } from "./simulate.ts";
-import { simulationDelta, type ProjectionEvent } from "./vrsProjection.ts";
+import { addAnnouncedLineups, canonicalTeamId, simulationDelta, type ProjectionEvent } from "./vrsProjection.ts";
+
+describe("addAnnouncedLineups", () => {
+    const five = Object.fromEntries([1, 2, 3, 4, 5].flatMap((i) => [[`p${i}`, `Player${i}`], [`p${i}flag`, "China"]]));
+    const row = (name: string, opponentplayers: Record<string, string>) => ({ opponenttype: "team", opponentname: name, opponentplayers });
+
+    it("adds only new teams with all five players listed", () => {
+        const existing = { name: "Old", players: [] as ValvePlayer[] };
+        const added = new Map([["Old", existing]]);
+        addAnnouncedLineups({ matches: [], events: [] }, added, [row("Old", five), row("New", five), row("Short", { p1: "Solo", p1flag: "China" })], new Map(), (page) => page);
+        expect([...added.keys()]).toEqual(["Old", "New"]);
+        expect(added.get("Old")).toBe(existing);
+        expect(added.get("New")!.players[0]).toEqual({ playerId: "Player1", nick: "Player1", countryIso: "cn" });
+    });
+});
+
+describe("canonicalTeamId", () => {
+    it("resolves a page through an alias keyed by one of its templates", () => {
+        const overrides = { teamAliases: { "33 2025": { targetTeamId: "BET-M", reason: "" }, "Team Vitality": { targetTeamId: "Vitality", reason: "" } } };
+        const pages = new Map([["33 2025", "33"], ["33 2026", "33"]]);
+        const teamIdOf = canonicalTeamId(overrides, pages);
+        expect(teamIdOf("33")).toBe("BET-M");
+        expect(teamIdOf("33 2025")).toBe("BET-M");
+        expect(teamIdOf("Team Vitality")).toBe("Vitality");
+        expect(canonicalTeamId(overrides)("33")).toBe("33");
+    });
+});
 
 const teams = Array.from({ length: 64 }, (_, i) => `T${i + 1}`);
 const lineups = new Map(teams.map((t) => [t, { name: t, players: [] as ValvePlayer[] }]));

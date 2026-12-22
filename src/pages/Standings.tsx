@@ -15,7 +15,6 @@ import {
 } from "../components/DataTable.tsx";
 import {
     Button,
-    DataFreshness,
     EmptyState,
     HeaderHint,
     LoadingBar,
@@ -201,24 +200,8 @@ export const Standings = () => {
         <div className="space-y-10">
             <PageHeader
                 title="VRS"
-                subtitle={
-                    <>
-                        Valve Regional Standings /{" "}
-                        <DataFreshness
-                            date={(liveQuery.data ?? data).generatedAt.slice(0, 10)}
-                            items={[
-                                ...(liveQuery.data?.asOf ? [{ label: "Live", value: `matches through ${liveQuery.data.asOf}` }] : []),
-                                ...(published.data ? [{ label: "Published", value: `Valve snapshot ${published.data.snapshotDate}` }] : []),
-                                { label: "Model", value: `Valve's code at ${data.modelCommit.slice(0, 7)}` },
-                                ...(hasLive
-                                    ? [{ label: "Note", value: "Live runs Valve's model on Liquipedia results. It places about 45 of Valve's top 50 within two ranks." }]
-                                    : []),
-                            ]}
-                        />
-                    </>
-                }
                 actions={
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap items-end gap-2">
                         <TextInput
                             value={query}
                             onChange={(e) => handleQueryChange(e.target.value)}

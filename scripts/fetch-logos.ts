@@ -1,7 +1,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import sharp from "sharp";
-import { isDefaultLogo, teamSlug, type LogoManifest, type RawTemplate } from "./lib/logos.ts";
+import {
+    iconFileName,
+    isDefaultLogo,
+    teamSlug,
+    type EventIcon,
+    type EventLogoManifest,
+    type LogoManifest,
+    type RawTemplate,
+} from "./lib/logos.ts";
 
 const USER_AGENT = "cs2-elo (github.com/daviddecorso/cs2-elo)";
 const LOGOS_DIR = path.resolve(process.cwd(), "public/logos");
@@ -12,6 +20,11 @@ const VRS_PATH = path.resolve(process.cwd(), "public/data/vrs/latest.json");
 const VRS_MAP_PATH = path.resolve(process.cwd(), "data/elo/vrsTeamMap.json");
 const OVERRIDES_PATH = path.resolve(process.cwd(), "data/overrides.json");
 const SIM_EVENTS_DIR = path.resolve(process.cwd(), "public/data/sim/events");
+const SEASON_INDEX_PATH = path.resolve(process.cwd(), "public/data/sim/season/index.json");
+const EVENT_LOGOS_DIR = path.join(LOGOS_DIR, "events");
+const EVENT_MANIFEST_PATH = path.resolve(process.cwd(), "public/data/event-logos.json");
+const TOURNAMENTS_PATH = path.resolve(process.cwd(), "data/raw/tournaments.json");
+const UPCOMING_PATH = path.resolve(process.cwd(), "data/raw/upcoming.json");
 
 const parseArgs = () => {
     const args = process.argv.slice(2);
@@ -43,6 +56,57 @@ const fetchAndSave = async (url: string, outPath: string): Promise<boolean> => {
     }
 };
 
+type DownloadTask = { url: string; outPath: string };
+
+const readJson = <T>(file: string, fallback: T): T =>
+    fs.existsSync(file) ? (JSON.parse(fs.readFileSync(file, "utf8")) as T) : fallback;
+
+/** Site event slug → Liquipedia page; a projected edition borrows its series' last one. */
+const eventPages = (): Map<string, string> => {
+    const pages = new Map<string, string>();
+    const season = readJson<{ events?: Array<{ slug: string; liquipedia: string; projection?: { lastPage: string } }> }>(
+        SEASON_INDEX_PATH,
+        {}
+    );
+    for (const e of season.events ?? []) pages.set(e.slug, e.projection?.lastPage ?? e.liquipedia);
+    for (const { slug } of readJson<Array<{ slug: string }>>(path.join(SIM_EVENTS_DIR, "index.json"), [])) {
+        const { liquipedia } = readJson<{ liquipedia?: string }>(path.join(SIM_EVENTS_DIR, `${slug}.json`), {});
+        if (liquipedia) pages.set(slug, liquipedia);
+    }
+    return pages;
+};
+
+const collectEventLogos = (): { manifest: EventLogoManifest; tasks: DownloadTask[] } => {
+    const toPage = (page: string) => page.replace(/ /g, "_");
+    const icons = new Map<string, EventIcon>();
+    const rows = [
+        ...readJson<EventIcon[]>(TOURNAMENTS_PATH, []),
+        ...readJson<{ tournaments?: EventIcon[] }>(UPCOMING_PATH, {}).tournaments ?? [],
+    ];
+    for (const row of rows) {
+        if (row.pagename && row.iconurl && !isDefaultLogo({ image: row.icon, imageurl: row.iconurl })) {
+            icons.set(toPage(row.pagename), row);
+        }
+    }
+
+    const manifest = readJson<EventLogoManifest>(EVENT_MANIFEST_PATH, {});
+    const tasks: DownloadTask[] = [];
+    const queue = (image: string, url: string): string => {
+        const name = iconFileName(image);
+        tasks.push({ url, outPath: path.join(EVENT_LOGOS_DIR, `${name}.webp`) });
+        return name;
+    };
+    for (const [slug, page] of eventPages()) {
+        const row = icons.get(toPage(page));
+        if (!row?.icon || !row.iconurl) continue;
+        const light = queue(row.icon, row.iconurl);
+        const dark =
+            row.icondark && row.icondarkurl && row.icondarkurl !== row.iconurl ? queue(row.icondark, row.icondarkurl) : undefined;
+        manifest[slug] = dark && dark !== light ? { light, dark } : { light };
+    }
+    return { manifest, tasks: tasks.filter((t) => !fs.existsSync(t.outPath)) };
+};
+
 const main = async () => {
     const { dryRun, limit } = parseArgs();
 
@@ -51,7 +115,7 @@ const main = async () => {
         process.exit(1);
     }
 
-    fs.mkdirSync(LOGOS_DIR, { recursive: true });
+    fs.mkdirSync(EVENT_LOGOS_DIR, { recursive: true });
     fs.mkdirSync(path.dirname(MANIFEST_PATH), { recursive: true });
 
     // Invert VRS team mappings to map VRS teamName <-> Liquipedia team page
@@ -134,7 +198,6 @@ const main = async () => {
         ? (JSON.parse(fs.readFileSync(MANIFEST_PATH, "utf8")) as LogoManifest)
         : {};
 
-    type DownloadTask = { url: string; outPath: string };
     const downloadQueue: DownloadTask[] = [];
 
     const assignAlias = (name: string, entry: { slug: string; hasDark: boolean }) => {
@@ -185,6 +248,9 @@ const main = async () => {
         }
     }
 
+    const events = collectEventLogos();
+    downloadQueue.push(...events.tasks);
+
     // Deduplicate download queue by outPath
     const uniqueTasks = new Map<string, DownloadTask>();
     for (const task of downloadQueue) {
@@ -192,7 +258,7 @@ const main = async () => {
     }
     const tasks = Array.from(uniqueTasks.values());
 
-    console.log(`Found ${Object.keys(manifest).length} team mappings. ${tasks.length} new logo files to download.`);
+    console.log(`Found ${Object.keys(manifest).length} team and ${Object.keys(events.manifest).length} event mappings. ${tasks.length} new logo files to download.`);
 
     if (dryRun) {
         console.log("Dry run: skipping downloads and manifest save.");
@@ -220,6 +286,10 @@ const main = async () => {
     const sortedManifest = Object.fromEntries(Object.entries(manifest).sort(([a], [b]) => a.localeCompare(b)));
     fs.writeFileSync(MANIFEST_PATH, `${JSON.stringify(sortedManifest, null, 2)}\n`);
     console.log(`Wrote ${Object.keys(sortedManifest).length} team logo entries to ${MANIFEST_PATH}`);
+
+    const sortedEvents = Object.fromEntries(Object.entries(events.manifest).sort(([a], [b]) => a.localeCompare(b)));
+    fs.writeFileSync(EVENT_MANIFEST_PATH, `${JSON.stringify(sortedEvents, null, 2)}\n`);
+    console.log(`Wrote ${Object.keys(sortedEvents).length} event logo entries to ${EVENT_MANIFEST_PATH}`);
 };
 
 main().catch((err) => {

@@ -1,5 +1,5 @@
 import type { EloRankings as EloRankingsData } from "../elo/types.ts";
-import type { PlayerWarData, TacticsData, TeamDuelsData, TeamStatsData } from "../war/types.ts";
+import type { ClutchData, PlayerWarData, TacticsData, TeamDuelsData, TeamStatsData } from "../war/types.ts";
 
 export const eloData: EloRankingsData = {
     generatedAt: "2026-10-20T12:00:00Z",
@@ -21,6 +21,10 @@ export const eloData: EloRankingsData = {
             departed: [],
             mapOffsets: { mirage: 12, nuke: -8 },
             vrs: { rank: 1, teamName: "Team Vitality", points: 2000 },
+            prevRank: 2,
+            change: 14,
+            history: [1930, 1936, 1950],
+            sos: { elo: 1890, series: 24, rank: 3 },
         },
         {
             rank: 2,
@@ -36,6 +40,10 @@ export const eloData: EloRankingsData = {
             departed: [],
             mapOffsets: {},
             vrs: { rank: 2, teamName: "Team Spirit", points: 1980 },
+            prevRank: null,
+            change: 0,
+            history: [1920],
+            sos: null,
         },
     ],
 };
@@ -73,6 +81,10 @@ export const teamDuels: TeamDuelsData = {
         { stint_id: "a", label: "FURIA (FalleN)", lp_team: "FURIA", igl_player: "FalleN", maps: 363, rounds: 7857, duels: 50111, exec: duelRate(1.4), quality: duelRate(0.36), q_pos: duelRate(0.12) },
         { stint_id: "b", label: "Team Spirit (Chopper)", lp_team: "Team Spirit", igl_player: "Chopper", maps: 140, rounds: 3000, duels: 20430, exec: duelRate(2.32), quality: duelRate(0.1), q_pos: duelRate(0.05) },
     ],
+    team_estimates: [
+        { team_id: "FURIA", label: "FURIA", lp_team: "FURIA", igl_player: null, maps: 500, rounds: 10000, duels: 60000, exec: duelRate(2.2), quality: duelRate(0.5), q_pos: duelRate(0.2) },
+        { team_id: "Team Spirit", label: "Team Spirit", lp_team: "Team Spirit", igl_player: null, maps: 200, rounds: 4000, duels: 25000, exec: duelRate(6.66), quality: duelRate(0.4), q_pos: duelRate(0.15) },
+    ],
 };
 
 const rate = (per100: number) => ({ per100, p5: per100 - 0.5, p95: per100 + 0.5 });
@@ -95,6 +107,10 @@ export const teamStats: TeamStatsData = {
         { stint_id: "a", label: "FURIA (FalleN)", lp_team: "FURIA", igl_player: "FalleN", maps: 363, rounds: 7857, rwoe_econ: rate(3.51), ct_def: rate(1.2) },
         { stint_id: "b", label: "Team Vitality (apEX)", lp_team: "Team Vitality", igl_player: "apEX", maps: 341, rounds: 7272, rwoe_econ: rate(7.19), ct_def: rate(8.24) },
     ],
+    team_estimates: [
+        { team_id: "FURIA", label: "FURIA", lp_team: "FURIA", igl_player: null, maps: 500, rounds: 10000, rwoe_econ: rate(4.4), ct_def: rate(2.2) },
+        { team_id: "Team Vitality", label: "Team Vitality", lp_team: "Team Vitality", igl_player: null, maps: 450, rounds: 9000, rwoe_econ: rate(12), ct_def: rate(10) },
+    ],
 };
 
 export const tactics: TacticsData = {
@@ -109,6 +125,28 @@ export const tactics: TacticsData = {
         { stint_id: "a", label: "FURIA (FalleN)", lp_team: "FURIA", igl_player: "FalleN", maps: 363, contact: rate(1.1), post_t_off: rate(2.2), post_ct_def: rate(-0.4) },
         { stint_id: "b", label: "Team Vitality (apEX)", lp_team: "Team Vitality", igl_player: "apEX", maps: 341, contact: rate(4.4), post_t_off: rate(6.6), post_ct_def: rate(3.3) },
     ],
+    team_estimates: [
+        { team_id: "FURIA", label: "FURIA", lp_team: "FURIA", igl_player: null, maps: 500, rounds: 10000, contact: rate(2.2), post_t_off: rate(3.3), post_ct_def: rate(-1.1) },
+        { team_id: "Team Vitality", label: "Team Vitality", lp_team: "Team Vitality", igl_player: null, maps: 450, rounds: 9000, contact: rate(5.5), post_t_off: rate(9.9), post_ct_def: rate(5.5) },
+    ],
+};
+
+export const clutch: ClutchData = {
+    generated_at: "2026-11-14T00:00:00Z",
+    min_entries: { stint: 60, player: 100 },
+    team_stats: { clutch: { label: "Clutch conversion", year_r: 0.6, year_r_ci: [0.4, 0.7], split_half_r: 0.5,
+        split_half_r_ci: [0.3, 0.6], r_elo: 0.2, entries: 200 } },
+    player_stats: {},
+    source,
+    teams: [
+        { stint_id: "a", label: "Team Vitality (apEX)", lp_team: "Team Vitality", igl_player: "apEX", maps: 341,
+            clutch: { per100: 2, p5: 1.5, p95: 2.5, entries: 130 } },
+    ],
+    team_estimates: [
+        { team_id: "Team Vitality", label: "Team Vitality", lp_team: "Team Vitality", igl_player: null, maps: 450,
+            clutch: { per100: 4, p5: 3, p95: 5, entries: 260 } },
+    ],
+    players: [],
 };
 
 const metrics = (per100: number) => {

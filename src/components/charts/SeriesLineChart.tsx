@@ -99,6 +99,7 @@ export const SeriesLineChart = ({
                                 stroke="var(--color-line)"
                                 tick={AXIS_TICK}
                                 tickLine={{ stroke: "var(--color-line)" }}
+                                minTickGap={16}
                                 ticks={ticks}
                                 tickFormatter={tickFormatter}
                             />
@@ -110,7 +111,7 @@ export const SeriesLineChart = ({
                                 tickFormatter={format}
                             />
                             {dividers.map((d) => (
-                                <ReferenceLine key={d} x={d} stroke="var(--color-line)" strokeDasharray="3 3" />
+                                <ReferenceLine key={d} x={d} stroke="var(--color-line)" />
                             ))}
                             <Tooltip
                                 content={<TooltipContent series={series} format={format} />}
@@ -119,28 +120,32 @@ export const SeriesLineChart = ({
                             {series.map((s) => (
                                 <Line
                                     key={s.key}
-                                    type="monotone"
+                                    type="linear"
                                     dataKey={s.key}
-                                    name={s.label}
                                     stroke={s.color}
-                                    strokeWidth={s.width ?? 2}
-                                    strokeDasharray={s.dashed ? "4 4" : undefined}
-                                    dot={{ fill: s.color, r: 2 }}
+                                    strokeWidth={s.width ?? (s.key === "elo" ? 2.5 : 1.5)}
+                                    strokeDasharray={s.dashed ? "4 3" : undefined}
+                                    dot={false}
                                     activeDot={{ r: 4 }}
                                     connectNulls
+                                    isAnimationActive={false}
                                 />
                             ))}
                         </LineChart>
                     </ResponsiveContainer>
                 </div>
-                <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs font-mono text-muted pt-2">
+                <div className="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-[11px] font-mono text-muted">
                     {series
                         .filter((s) => !s.hideFromLegend)
                         .map((s) => (
                             <span key={s.key} className="inline-flex items-center gap-1.5">
                                 <span
-                                    className="inline-block w-2.5 h-0.5 rounded-full"
-                                    style={{ background: s.color }}
+                                    className="inline-block w-3 h-0.5"
+                                    style={{
+                                        background: s.dashed
+                                            ? `repeating-linear-gradient(90deg, ${s.color} 0 4px, transparent 4px 7px)`
+                                            : s.color,
+                                    }}
                                 />
                                 {s.label}
                             </span>

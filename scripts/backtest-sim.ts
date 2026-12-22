@@ -34,7 +34,7 @@ const start = Date.parse(`${config.startDate}T00:00:00Z`) / 1000;
 const feed = loadFeed();
 const engine = liveEngine(DEFAULT_PARAMS, feed.players);
 engine.run(feed.matches.filter((m) => m.t < start));
-const predictor = new Predictor(engine, DEFAULT_PARAMS, start, { driftPerDay: 0, horizons: [0], fallbackRating: engine.tierMean(2, start) });
+const predictor = new Predictor(engine, DEFAULT_PARAMS, start, { driftPerDay: 0, horizons: [0], fallbackRating: engine.populatedTierMean(2, start) });
 const coinFlip: SeriesModel = { resample: () => {}, setHorizon: () => {}, seriesProbability: () => 0.5 };
 
 const replayInput: EventInput = { config, known, horizon: 0 };

@@ -45,7 +45,7 @@ export const runEvent = (input: EventInput, predictor: SeriesModel, rng: Rng): E
     const { config } = input;
     predictor.setTier?.(config.tier ?? null);
     const results = new Map<string, StageResult>();
-    const placements = new Map<TeamId, string>();
+    const placements = new Map<TeamId, string>(Object.entries(config.settled ?? {}));
     const reached = new Map<TeamId, string[]>();
     const entrants = new Map<string, TeamId[]>();
     const matches: SimMatch[] = [];

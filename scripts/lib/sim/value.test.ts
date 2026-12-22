@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { SeriesPrediction } from "../elo/engine.ts";
+import { AffinityIndex } from "./affinity.ts";
+import type { PastEdition } from "./history.ts";
 import { makeRng } from "./rng.ts";
+import { BaseIndex } from "./travel.ts";
 import {
     acceptanceLogLikelihood,
     acceptanceShift,
@@ -9,7 +12,9 @@ import {
     EloTimeline,
     fitAcceptance,
     fitChoice,
+    fitTripWeight,
     HABIT_ONLY,
+    pickSamples,
     type ChoiceSample,
     type OfferSample,
 } from "./value.ts";
@@ -23,7 +28,7 @@ const draw = (weights: number[], u: number) => {
 describe("fitChoice", () => {
     it("recovers a planted repeat effect and a preference for fields near a team's level", () => {
         const rng = makeRng(5);
-        const planted = [1.2, 0, 0, 0, -0.4, 0];
+        const planted = [1.2, 0, 0, 0, -0.4, 0, 0, 0, 0];
         const samples: ChoiceSample[] = Array.from({ length: 2500 }, () => {
             const rows = Array.from({ length: 15 }, () => choiceRow(Math.floor(rng() * 8), 1500 + (rng() - 0.5) * 600, 1500));
             return { date: "2026-01-01", chosen: draw(rows.map((r) => Math.exp(r.reduce((s, x, i) => s + x * planted[i], 0))), rng()), rows };
@@ -33,7 +38,67 @@ describe("fitChoice", () => {
         expect(beta[4]).toBeCloseTo(-0.4, 0);
         expect(Math.abs(beta[3])).toBeLessThan(0.15);
         expect(choiceLogLikelihood(beta, samples)).toBeGreaterThan(choiceLogLikelihood(fitChoice(samples, HABIT_ONLY), samples));
-        expect(fitChoice(samples, HABIT_ONLY).slice(3)).toEqual([0, 0, 0]);
+        expect(fitChoice(samples, HABIT_ONLY).slice(3)).toEqual([0, 0, 0, 0, 0, 0]);
+    });
+});
+
+describe("pickSamples", () => {
+    const players = ["p1", "p2", "p3", "p4", "p5"].map((nick) => ({ nick, country: "dk" }));
+    const attendee = (teamId: string, extra = {}) => ({ teamId, label: "invite", globalRank: 5, region: "Europe", players, ...extra });
+    const lan = (page: string, startDate: string, country: string, attendees: unknown[]) =>
+        ({ page, series: page, organizer: "", kind: "lan", listDate: "2026-01-01", labeled: true, region: "Europe", country, startDate, endDate: startDate, attendees }) as unknown as PastEdition;
+    const other = attendee("other", { players: [] });
+    const samplesOf = (editions: PastEdition[]) =>
+        pickSamples(editions, new AffinityIndex(editions), new BaseIndex(editions, new Map(players.map((p) => [p.nick, p.country]))), { from: "2026-01-01", to: "2027-01-01" });
+
+    it("sets the LAN a team played against others within 10 days that took a team of its band", () => {
+        const played = lan("played", "2026-03-10", "dk", [attendee("t")]);
+        const [sample, ...rest] = samplesOf([
+            played,
+            lan("near", "2026-03-20", "br", [other]),
+            lan("late", "2026-03-21", "br", [other]),
+            lan("deeper", "2026-03-12", "br", [{ ...other, globalRank: 140 }]),
+            lan("vrs only", "2026-03-12", "br", [{ ...other, label: "vrs" }]),
+        ]);
+        expect(rest).toEqual([]);
+        expect(sample).toMatchObject({ date: "2026-03-10", chosen: 0 });
+        expect(sample.rows).toHaveLength(2);
+        expect(sample.rows[1][6]).toBeGreaterThan(sample.rows[0][6]);
+    });
+
+    it("leaves out tier 1, as the pick and as an alternative", () => {
+        const tiered = (e: PastEdition, tier: number) => ({ ...e, tier });
+        const played = lan("a", "2026-03-10", "dk", [attendee("t")]);
+        const near = lan("near", "2026-03-12", "br", [other]);
+        expect(samplesOf([tiered(played, 2), tiered(near, 2)])).toHaveLength(1);
+        expect(samplesOf([tiered(played, 1), tiered(near, 2)])).toEqual([]);
+        expect(samplesOf([tiered(played, 2), tiered(near, 1)])).toEqual([]);
+    });
+
+    it("leaves out VRS invites and teams past rank 150", () => {
+        const near = lan("near", "2026-03-12", "br", [other]);
+        expect(samplesOf([lan("a", "2026-03-10", "dk", [attendee("t", { label: "vrs" })]), near])).toEqual([]);
+        expect(samplesOf([lan("a", "2026-03-10", "dk", [attendee("t", { globalRank: 151 })]), near])).toEqual([]);
+    });
+});
+
+describe("fitTripWeight", () => {
+    const samples = (cheapest: number): ChoiceSample[] => {
+        const rng = makeRng(3);
+        return Array.from({ length: 2400 }, (_, i) => {
+            const rows = [0.5, 1, 1.5].map((cost) => choiceRow(0, 0, null, { cost: cost * 10000, travelled: 0 }));
+            const date = new Date(Date.UTC(2025, i % 24, 1 + (i % 28))).toISOString().slice(0, 10);
+            return { date, chosen: draw([cheapest, 1, 1 / cheapest], rng()), rows };
+        });
+    };
+
+    it("weighs a held-out taste for cheap trips, and returns 0 when there is none", () => {
+        const fit = fitTripWeight(samples(3), "2027-01-01");
+        expect(fit.months).toBe(12);
+        expect(fit.weight).toBeLessThan(-1.5);
+        expect(fitTripWeight(samples(1), "2027-01-01").weight).toBe(0);
+        expect(fitTripWeight(samples(1 / 3), "2027-01-01").weight).toBe(0);
+        expect(fitTripWeight([], "2027-01-01")).toMatchObject({ weight: 0, months: 0 });
     });
 });
 

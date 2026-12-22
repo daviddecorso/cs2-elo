@@ -364,16 +364,14 @@ describe("Players page", () => {
 });
 
 describe("Player page", () => {
-    it("shows one WAA rating with its rank, the profile, clutch, teammates and view toggle", () => {
+    it("shows one WAA rating with its rank, the profile and clutch", () => {
         const html = renderWith(
-            { ...warData, players: [...warData.players, { ...warData.players[1], steamid: "4", name: "zont1x", lpTeam: "Team Spirit", isIgl: false }] },
+            { ...warData, players: [...warData.players, { ...warData.players[1], steamid: "4", name: "zont1x", isIgl: false }] },
             "/players/donk",
             clutchData
         );
         expect(html).toContain("donk");
-        expect(html).toContain("Overview");
-        expect(html).toContain("Style");
-        expect(html).toContain("Map tendencies");
+        expect(html).not.toContain("Overview");
         expect(html).toContain("+1.62");
         expect(html).not.toContain("(+1.58, +2.82)");
         expect(html).not.toContain("(+8.20, +14.60)");
@@ -383,20 +381,15 @@ describe("Player page", () => {
         expect(html).toContain("Profile");
         expect(html).toContain("Mirage");
         expect(html).toContain("(28m)");
-        expect(html).toContain("Clutch conversion");
-        expect(html).toContain("Teammates");
-        expect(html).toContain('href="/players/zont1x"');
+        expect(html).toContain("Clutch / 100");
+        expect(html).not.toContain("Teammates");
         expect(html).toContain('href="/teams/Team_Spirit"');
         expect(html).toContain("Liquipedia");
     });
 
-    it("shows archetype summary on overview and full percentile bars and comps on the style view", () => {
-        const overview = renderWith(warData, "/players/donk", undefined, styleData);
-        expect(overview).toContain("Archetype");
-        expect(overview).toContain("Star Entry");
-        expect(overview).not.toContain("Production comps");
-
-        const html = renderWith(warData, "/players/donk?view=style", undefined, styleData);
+    it("shows the archetype summary, percentile bars and comps on the one page", () => {
+        const html = renderWith(warData, "/players/donk", undefined, styleData);
+        expect(html).toContain("Archetype");
         expect(html).toContain("Style");
         expect(html).toContain("Star Entry");
         expect(html).toContain("Next closest");
@@ -408,19 +401,11 @@ describe("Player page", () => {
         expect(html).toContain("Production comps");
         expect(html).toContain("Style comps");
         expect(html).toContain('href="/players/apEX"');
-        expect(html).toContain("Similarity is 100 minus the RMS percentile gap; a random pair scores about 59.");
         expect(html).not.toContain(">73<");
-        expect(html).not.toContain("Profile");
+        expect(html).toContain("Profile");
 
         expect(renderWith(warData, "/players/apEX", undefined, styleData)).not.toContain("Archetype");
         expect(render("/players/donk")).not.toContain("Archetype");
-        expect(renderWith(warData, "/players/apEX?view=style", undefined, styleData)).toContain("No style profile available for apEX.");
-    });
-
-    it("switches to the map tendencies view and omits overview sections", () => {
-        const html = renderWith(warData, "/players/donk?view=maps");
-        expect(html).not.toContain("Profile");
-        expect(html).not.toContain("WAA breakdown");
     });
 
     it("renders live generated public/data/war/style.json", () => {
@@ -430,7 +415,7 @@ describe("Player page", () => {
         const live = JSON.parse(fs.readFileSync(playersPath, "utf-8")) as PlayerWarData;
         const style = JSON.parse(fs.readFileSync(filePath, "utf-8")) as StyleData;
         expect(renderWith(live, "/players/ZywOo", undefined, style)).toContain("Archetype");
-        expect(renderWith(live, "/players/ZywOo?view=style", undefined, style)).toContain("Production comps");
+        expect(renderWith(live, "/players/ZywOo", undefined, style)).toContain("Production comps");
         const byId = new Map(live.players.map((p) => [p.steamid, p]));
         const zywoo = live.players.find((p) => p.name === "ZywOo")!;
         const zywooStyle = style.players.find((p) => p.steamid === zywoo.steamid)!;

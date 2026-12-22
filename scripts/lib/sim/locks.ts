@@ -59,8 +59,14 @@ export class StageLocks {
         return hit;
     }
 
+    /** Each team's first match of the round: a double elimination numbers lower-bracket matches into the same rounds as upper ones. */
     pairings(round: number): Array<[TeamId, TeamId]> {
-        return this.known.filter((k) => k.round === round).map((k) => k.teams);
+        const seen = new Set<TeamId>();
+        return this.known.flatMap((k) => {
+            if (k.round !== round || k.teams.some((t) => seen.has(t))) return [];
+            k.teams.forEach((t) => seen.add(t));
+            return [k.teams];
+        });
     }
 
     /** Played matches this simulation never reached, meaning its pairings diverged from what happened. */

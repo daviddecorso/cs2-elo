@@ -418,3 +418,21 @@ describe("EloEngine", () => {
         expect(upcoming.maps[0].p).toBeCloseTo(expectedScore(blended.playerGap(a, b, 1), params.scale), 10);
     });
 });
+
+describe("populatedTierMean", () => {
+    it("interpolates a thin tier from its populated neighbours instead of the absolute base", () => {
+        const engine = new EloEngine({ ...params, tierGap: 800 }, players);
+        const pair = (tier: number, i: number) => {
+            const teams: [string, string] = [`T${tier}x${i}`, `T${tier}y${i}`];
+            return { ...match(i * DAY, teams, [roster(`t${tier}x${i}_`), roster(`t${tier}y${i}_`)], 0), tier };
+        };
+        engine.run([1, 3].flatMap((tier) => [0, 1, 2].map((i) => pair(tier, i))));
+        for (const [tier, rating] of [[1, 100], [3, -300]])
+            for (const i of [0, 1, 2]) for (const side of ["x", "y"]) engine.teamLineageOf(`T${tier}${side}${i}`)!.rating = rating;
+        const t = 10 * DAY;
+        expect(engine.tierMean(2, t)).toBe(700);
+        expect(engine.populatedTierMean(2, t)).toBeCloseTo(-100, 6);
+        expect(engine.populatedTierMean(4, t)).toBeCloseTo(-300, 6);
+        expect(engine.populatedTierMean(1, t)).toBeCloseTo(100, 6);
+    });
+});

@@ -70,6 +70,10 @@ describe("summarizeWhy", () => {
             ["4", 0.33, 6],
         ]);
         expect(why.prize).toBe(Math.round((1000 + 200) / 3));
+        expect(why).not.toHaveProperty("clubShare");
+        const clubOf = (first: number) => summarizeWhy(place, gain, 0, [0, 1, 2, 3], prizes, new Map([["1", first], ["2", 0], ["3-4", 0]]))!.clubShare;
+        expect(clubOf(600)).toBe(200);
+        expect(clubOf(0)).toBeUndefined();
         expect(summarizeWhy([0, 0], gain, 0, [0, 1], prizes)).toBeUndefined();
     });
 });

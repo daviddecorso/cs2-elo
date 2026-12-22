@@ -6,6 +6,7 @@ import type { VetoForecaster } from "../sim/vetoForecast.ts";
 import type { EloEngine, Lineage, SeriesPrediction } from "./engine.ts";
 import { parseTime, teamPage, type RawRow } from "./normalize.ts";
 import { publishRating } from "./publish.ts";
+import { projectMargin } from "./roundMargin.ts";
 import type { EloMatch, EloPlayers } from "./types.ts";
 
 const DEFAULT_RECENT_DAYS = 14;
@@ -80,6 +81,8 @@ export interface BuildMatchesArgs {
     finishedRawRows: RawRow[];
     configuredEvents: Array<{ slug: string; name: string; liquipedia: string; vetoOrder?: Record<number, string> }>;
     forecastVeto?: VetoForecaster;
+    /** `fitRoundMargin` slope; upcoming maps get a projected round margin only when it's set. */
+    roundMarginSlope?: number;
     recentDays?: number;
 }
 
@@ -97,6 +100,7 @@ export const buildMatches = ({
     finishedRawRows,
     configuredEvents,
     forecastVeto,
+    roundMarginSlope,
     recentDays = DEFAULT_RECENT_DAYS,
 }: BuildMatchesArgs): EloMatchesData => {
     const rosterByTeam = new Map(rosters.map((r) => [r.team, r]));
@@ -214,10 +218,12 @@ export const buildMatches = ({
                 bo3: round4(pred.seriesOdds.bo3),
                 bo5: round4(pred.seriesOdds.bo5),
             },
+            seriesScores: pred.seriesScores.map((s) => ({ score: s.score, p: round4(s.p) })),
             maps: pred.maps.map((mp) => ({
                 map: mp.map,
                 p: round4(mp.p),
                 offsets: [round1(mp.offsets[0]), round1(mp.offsets[1])],
+                ...(roundMarginSlope !== undefined ? { margin: round1(projectMargin(mp.p, roundMarginSlope)) } : {}),
             })),
             ...(veto ? { veto } : {}),
         });

@@ -1,27 +1,45 @@
 import type { Roster } from "../../../src/vrs/types.ts";
 import type { SeriesPrediction } from "../elo/engine.ts";
+import { addDays } from "../liquipedia/rawStore.ts";
 import { AffinityIndex, busyAt, type AffinityEvent } from "./affinity.ts";
 import { LOWER_TIER_TOP_RANK } from "./attendance.ts";
 import { bandOf, BANDS } from "./fieldModel.ts";
 import type { PastEdition } from "./history.ts";
+import { daysBetween, tripCost, type BaseIndex } from "./travel.ts";
 
 /** Strength against an event's field joins habit in who attends and who accepts a VRS invite; see `docs/vrs-simulator.md`, "Value in attendance". */
 
-/** Per candidate: affinity's repeat, organizer and home bits, strength against the field (hundreds of Elo, clipped to ±4), its square, and no Elo lineage. */
-export const CHOICE_FEATURES = ["repeat", "organizer", "home", "strength", "strength2", "unrated"] as const;
+/** Per candidate: affinity's repeat, organizer and home bits, strength against the field (hundreds of Elo, clipped to ±4), its square, no Elo lineage, trip cost ($10k), trip cost times long-trip experience, and whether the event is in the team's own region (`pickSamples` only). */
+export const CHOICE_FEATURES = ["repeat", "organizer", "home", "strength", "strength2", "unrated", "travel", "travelHabit", "ownRegion"] as const;
 export const HABIT_ONLY = [0, 1, 2];
 /** Habit plus *unrated*: what free choices use, since strength adds under 0.01 held out once an attendee is left out of its own field. */
 export const CHOICE_USE = [0, 1, 2, 5];
 export const ALL_FEATURES = [0, 1, 2, 3, 4, 5];
+export const TRAVEL_FEATURES = [6, 7];
 const PRIOR_SD = 2;
 const MIN_SHARED_PLAYERS = 3;
 
 export const strengthGap = (rating: number, fieldMean: number) => Math.max(-4, Math.min(4, (rating - fieldMean) / 100));
 
-/** A candidate's feature row from its affinity pattern and as-of rating; no field rating leaves strength at 0. */
-export const choiceRow = (pattern: number, rating: number | null, fieldMean: number | null): number[] => {
+export interface TripFeature {
+    /** USD; null when the base or venue is unknown. */
+    cost: number | null;
+    /** `BaseIndex.profile`'s long-trip experience. */
+    travelled: number;
+}
+
+/** A candidate's feature row from its affinity pattern, as-of rating and trip; no field rating leaves strength at 0, and an unknown trip leaves travel at 0. */
+export const choiceRow = (pattern: number, rating: number | null, fieldMean: number | null, trip?: TripFeature, ownRegion = false): number[] => {
     const v = rating !== null && fieldMean !== null ? strengthGap(rating, fieldMean) : 0;
-    return [pattern & 1, (pattern >> 1) & 1, (pattern >> 2) & 1, v, v * v, rating === null ? 1 : 0];
+    const t = (trip?.cost ?? 0) / 10000;
+    return [pattern & 1, (pattern >> 1) & 1, (pattern >> 2) & 1, v, v * v, rating === null ? 1 : 0, t, t * (trip?.travelled ?? 0), ownRegion ? 1 : 0];
+};
+
+/** A lineup's trip to a past edition from where it was based when the edition started. */
+export const tripOf = (bases: BaseIndex, nicks: string[], e: Pick<PastEdition, "kind" | "country" | "startDate" | "endDate">): TripFeature => {
+    const { base, travelled } = bases.profile(nicks, e.startDate);
+    const venue = e.kind === "lan" ? (e.country ?? "") : "";
+    return { cost: venue && !base ? null : tripCost(base, venue, daysBetween(e.startDate, e.endDate) + 1), travelled };
 };
 
 /** Each Elo team's rating and lineup after its latest series, swept forward in time; querying an earlier date restarts the sweep. */
@@ -80,6 +98,9 @@ export interface OfferSample {
     band: number;
     accepted: boolean;
     row: number[];
+    /** The edition and the invited lineup. */
+    page?: string;
+    players?: string[];
 }
 
 /** Free choices within band and region cells (as `affinitySamples`) and VRS offers (as `fitFieldModel` derives them) of labelled editions in [from, to), with strength from `timeline`. */
@@ -89,7 +110,8 @@ export const valueSamples = (
     index: AffinityIndex,
     countries: Map<string, string>,
     timeline: EloTimeline,
-    range: { from: string; to: string }
+    range: { from: string; to: string },
+    bases?: BaseIndex
 ): { choices: ChoiceSample[]; offers: OfferSample[] } => {
     const listByDate = new Map(lists.map((l) => [l.date, l.rosters]));
     const busy = busyAt(editions);
@@ -127,7 +149,7 @@ export const valueSamples = (
                     r.players.map((nick) => ({ nick, country: countries.get(nick.toLowerCase()) ?? "" })),
                     event
                 );
-                rows.set(r, (row = choiceRow(pattern, timeline.ratingOf(r.players), fieldMeanFor(r))));
+                rows.set(r, (row = choiceRow(pattern, timeline.ratingOf(r.players), fieldMeanFor(r), bases && tripOf(bases, r.players, e))));
             }
             return row;
         };
@@ -162,7 +184,7 @@ export const valueSamples = (
                 const accepted = attending.has(r.globalRank);
                 if (accepted && !ranks.includes(rank)) continue;
                 if (!accepted && ((lowerTier && r.globalRank <= LOWER_TIER_TOP_RANK) || isBusy(r))) continue;
-                offers.push({ date: e.startDate, band: bandOf(r.globalRank), accepted, row: rowOf(r) });
+                offers.push({ date: e.startDate, band: bandOf(r.globalRank), accepted, row: rowOf(r), page: e.page, players: r.players });
             }
         }
     }
@@ -230,7 +252,72 @@ export const choiceLogLikelihood = (beta: number[], samples: ChoiceSample[]) => 
     return samples.length ? ll / samples.length : 0;
 };
 
-/** Logistic acceptance with an intercept per rank band; `center` is the mean of β·row over each band's training offers. */
+/** LANs starting this close together are alternatives for a team that plays one of them. */
+const PICK_WINDOW_DAYS = 10;
+/** Deepest global rank whose picks count. */
+const PICK_TOP_RANK = 150;
+const PICK_USE = [...HABIT_ONLY, CHOICE_FEATURES.indexOf("ownRegion")];
+const TRIP = CHOICE_FEATURES.indexOf("travel");
+/** Held-out log-likelihood a month must gain, and the share of months that must gain it. */
+export const PICK_GAIN = 0.01;
+const PICK_MONTHS = 2 / 3;
+const MIN_TRAIN_PICKS = 50;
+
+/** One sample per attendee that chose to play a labelled LAN below tier 1: that LAN (index 0) against the others starting within `PICK_WINDOW_DAYS` that took a team of its band without a VRS invite. */
+export const pickSamples = (editions: PastEdition[], index: AffinityIndex, bases: BaseIndex, range: { from: string; to: string }): ChoiceSample[] => {
+    const lans = editions.filter((e) => e.kind === "lan" && e.tier !== 1 && e.listDate && e.labeled && e.startDate >= range.from && e.startDate < range.to);
+    const freeBands = new Map(lans.map((e) => [e, new Set(e.attendees.flatMap((a) => (a.label !== "vrs" && a.globalRank !== null ? [bandOf(a.globalRank)] : [])))]));
+    return lans.flatMap((e) => {
+        const near = lans.filter((x) => x !== e && Math.abs(daysBetween(x.startDate, e.startDate)) <= PICK_WINDOW_DAYS);
+        return e.attendees.flatMap((a): ChoiceSample[] => {
+            const players = a.players ?? [];
+            if (a.label === "vrs" || a.globalRank === null || a.globalRank > PICK_TOP_RANK || players.length < MIN_SHARED_PLAYERS) return [];
+            const band = bandOf(a.globalRank);
+            const others = near.filter((x) => freeBands.get(x)!.has(band) && !x.attendees.some((b) => b.teamId === a.teamId));
+            if (others.length === 0) return [];
+            const nicks = players.map((p) => p.nick);
+            const rowOf = (x: PastEdition) => {
+                const pattern = index.pattern(players, { series: x.series, organizer: x.organizer ?? "", country: x.country ?? "", startDate: x.startDate });
+                return choiceRow(pattern, 0, null, tripOf(bases, nicks, x), x.region !== null && x.region === a.region);
+            };
+            return [{ date: e.startDate, chosen: 0, rows: [e, ...others].map(rowOf) }];
+        });
+    });
+};
+
+export interface TripFit {
+    /** Log-odds per $10k of trip cost; 0 when the held-out gate fails. */
+    weight: number;
+    /** The same coefficient whether or not it passes. */
+    fitted: number;
+    picks: number;
+    habit: number;
+    withTrip: number;
+    up: number;
+    months: number;
+}
+
+/** What trip cost adds to habit and region in `pickSamples`, held out over each full month of the year before `until` and refit on that year. */
+export const fitTripWeight = (samples: ChoiceSample[], until: string): TripFit => {
+    const yearBefore = (day: string) => samples.filter((s) => s.date >= addDays(day, -365) && s.date < day);
+    const lastYear = yearBefore(until);
+    const months = [...new Set(lastYear.map((s) => s.date.slice(0, 7)))].filter((m) => `${m}-01` >= addDays(until, -365));
+    const tests = months.flatMap((month) => {
+        const train = yearBefore(`${month}-01`);
+        if (train.length < MIN_TRAIN_PICKS) return [];
+        const test = lastYear.filter((s) => s.date.startsWith(month));
+        const [habit, withTrip] = [PICK_USE, [...PICK_USE, TRIP]].map((use) => choiceLogLikelihood(fitChoice(train, use), test));
+        return [{ n: test.length, habit, withTrip }];
+    });
+    const picks = tests.reduce((s, m) => s + m.n, 0);
+    const pooled = (k: "habit" | "withTrip") => tests.reduce((s, m) => s + m[k] * m.n, 0) / Math.max(1, picks);
+    const up = tests.filter((m) => m.withTrip - m.habit >= PICK_GAIN).length;
+    const fitted = fitChoice(lastYear, [...PICK_USE, TRIP])[TRIP];
+    const passes = tests.length > 0 && up >= tests.length * PICK_MONTHS && fitted < 0;
+    return { weight: passes ? fitted : 0, fitted, picks, habit: pooled("habit"), withTrip: pooled("withTrip"), up, months: tests.length };
+};
+
+/** Logistic acceptance with an intercept per rank band;`center` is the mean of β·row over each band's training offers. */
 export interface AcceptanceModel {
     intercepts: number[];
     beta: number[];

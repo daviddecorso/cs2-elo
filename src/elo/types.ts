@@ -15,6 +15,14 @@ export interface EloRoster {
     vrs: { rank: number; points: number; teamName: string } | null;
     /** Core players no longer on the team's active Liquipedia squad; empty when squads weren't fetched. */
     departed: string[];
+    /** Rank 7 days before `asOf` among today's ranked rosters; null if it hadn't played by then. */
+    prevRank: number | null;
+    /** Published rating change over the last 30 days; 0 for rosters with no rating 30 days ago. */
+    change: number;
+    /** Weekly published ratings over the last 13 weeks, oldest first, ending at the current rating. */
+    history: number[];
+    /** Mean pre-series opponent Elo over the last 90 days, ranked among today's rosters; null under 5 series. */
+    sos: { elo: number; series: number; rank: number } | null;
 }
 
 export interface EloRankings {
@@ -54,6 +62,8 @@ export interface EloGameLog {
     team: string;
     from: string;
     games: EloGame[];
+    /** Published rating after the team's last series of each week since the feed began, as [week start `YYYY-MM-DD` (UTC, Thursdays), rating], oldest first. */
+    history: Array<[string, number]>;
 }
 
 export interface EloScore {
@@ -136,6 +146,8 @@ export interface MatchMapBreakdown {
     p: number;
     /** Active-pool map offsets [sides[0], sides[1]] for upcoming matches. */
     offsets?: [number, number];
+    /** Expected signed round difference for sides[0] on this map, for upcoming matches. */
+    margin?: number;
     /** Round score [sides[0], sides[1]] for completed matches. */
     rounds?: [number, number];
     winner?: 0 | 1;
@@ -173,6 +185,8 @@ export interface ScheduledMatch {
     /** Pre-series Elo win probability for sides[0]. */
     p: number;
     seriesOdds?: { bo1: number; bo3: number; bo5: number };
+    /** Final-score odds [sides[0], sides[1]] at the scheduled length (Bo3 when unspecified), for upcoming matches. */
+    seriesScores?: Array<{ score: [number, number]; p: number }>;
     winner?: 0 | 1;
     maps: MatchMapBreakdown[];
     /** Upcoming Bo1, Bo3 and Bo5 between rated sides only; the odds don't use it. */

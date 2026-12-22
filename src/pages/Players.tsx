@@ -8,11 +8,10 @@ import { textMatches } from "../utils/search.ts";
 import { DataTable, Row, SortHeader, TableBody, TableHead, Td } from "../components/DataTable.tsx";
 import { Badge, EmptyState, HeaderHint, LoadingBar, PageHeader, Section, Segmented, TextInput } from "../components/ui.tsx";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
-import { TeamLogo } from "../components/TeamLogo.tsx";
 import { TeamLink } from "../components/TeamLink.tsx";
 import { HltvGapValue, MapWinsValue, PlayerLink, RateValue, WaaRateValue } from "../components/WarValues.tsx";
 import { WAA_CREDIT, rankPlayers, signed, type RankedPlayer } from "../war/players.ts";
-import { teamPath } from "../utils/teams.ts";
+import { STAT_HINTS } from "../war/statHints.ts";
 import { playerWarQuery } from "../data/queries.ts";
 import { PlayerClutch } from "./PlayerClutch.tsx";
 import type { PlayerWarData, WarPlayer } from "../war/types.ts";
@@ -126,13 +125,13 @@ const LeaderboardTable = ({
 }) => (
     <DataTable stickyHeader>
         <TableHead>
-            <SortHeader sortKey="rank" sort={sort} onSort={onSort} ascending className="w-px">
+            <SortHeader sortKey="rank" sort={sort} onSort={onSort} ascending className="hidden sm:table-cell w-px">
                 #
             </SortHeader>
-            <SortHeader sortKey="player" sort={sort} onSort={onSort} ascending align="left">
+            <SortHeader sortKey="player" sort={sort} onSort={onSort} ascending align="left" sticky>
                 Player
             </SortHeader>
-            <SortHeader sortKey="team" sort={sort} onSort={onSort} ascending align="left" className="hidden md:table-cell">
+            <SortHeader sortKey="team" sort={sort} onSort={onSort} ascending align="left">
                 Team
             </SortHeader>
             <SortHeader sortKey="tRole" sort={sort} onSort={onSort} ascending align="left" className="hidden sm:table-cell">
@@ -145,9 +144,7 @@ const LeaderboardTable = ({
                 <HeaderHint hint="Rounds played in the window.">Rds</HeaderHint>
             </SortHeader>
             <SortHeader sortKey="per100" sort={sort} onSort={onSort}>
-                <HeaderHint hint="Round wins added over an average player in the same role per 100 rounds, adjusted for sample size.">
-                    {metric} / 100
-                </HeaderHint>
+                <HeaderHint hint={STAT_HINTS.perHundred}>{metric} / 100</HeaderHint>
             </SortHeader>
             <SortHeader sortKey="waa" sort={sort} onSort={onSort} className="hidden md:table-cell">
                 <HeaderHint hint="Total map wins added over an average player across the window.">Map wins</HeaderHint>
@@ -182,22 +179,23 @@ const LeaderboardTable = ({
                     const est = p.metrics[WAA_CREDIT];
                     return (
                         <Row key={p.steamid}>
-                            <Td align="right" className="text-muted">
+                            <Td align="right" className="hidden sm:table-cell text-muted">
                                 {rank}
                             </Td>
-                            <Td className="font-sans">
-                                <div className="inline-flex items-center gap-1.5">
-                                    <span className="md:hidden">{p.lpTeam && <TeamLogo team={p.lpTeam} size={16} />}</span>
-                                    <PlayerLink name={p.name} />
-                                    {p.isIgl && <Badge tone="accent">IGL</Badge>}
-                                </div>
-                                {p.lpTeam && (
-                                    <Link to={teamPath(p.lpTeam)} className="md:hidden block text-[10px] font-mono text-muted hover:text-accent">
-                                        {p.lpTeam}
-                                    </Link>
+                            <Td sticky className="font-sans">
+                                <span className="sm:hidden inline-block w-6 text-right font-mono text-xs text-muted font-normal mr-1.5">
+                                    {rank}
+                                </span>
+                                <PlayerLink name={p.name} />
+                                {p.isIgl && (
+                                    <Badge tone="accent" className="ml-1.5">
+                                        IGL
+                                    </Badge>
                                 )}
                             </Td>
-                            <Td className="hidden md:table-cell font-sans text-muted">{p.lpTeam ? <TeamLink team={p.lpTeam} /> : "–"}</Td>
+                            <Td className="font-sans">
+                                {p.lpTeam ? <TeamLink team={p.lpTeam} logoSize={16} /> : <span className="text-muted">–</span>}
+                            </Td>
                             <Td className="hidden sm:table-cell text-muted">{p.tRole}</Td>
                             <Td className="hidden sm:table-cell text-muted">{p.ctRole}</Td>
                             <Td align="right" className="text-muted tabular-nums">
@@ -248,21 +246,24 @@ const WarTables = ({ data, role, query }: { data: PlayerWarData; role: RoleFilte
 
     return (
         <>
-            <Section
-                title="Players"
-                subtitle="Round wins a player adds over an average player in the same role, per 100 rounds."
-                actions={
-                    <span className="text-xs font-mono text-muted">
-                        {query.trim() || role !== "all" ? `${rows.length} of ${ranked.nonIgls.length} players` : `${rows.length} players`}
-                    </span>
-                }
-            >
+            <Section>
                 <LeaderboardTable
                     rows={rows}
                     emptyMessage={query.trim() ? `No players match “${query.trim()}”` : "No players match filter"}
                     {...table}
                 />
             </Section>
+
+            <p className="text-xs text-muted">
+                <span className="font-mono">
+                    {query.trim() || role !== "all" ? `${rows.length} of ${ranked.nonIgls.length} players` : `${rows.length} players`}.
+                </span>{" "}
+                {data.metric} / 100 is the round wins a player adds over an average player in the same role, per 100 rounds and adjusted
+                for sample size.{" "}
+                <Link to="/methodology#player-war" className="text-accent hover:underline">
+                    Methodology
+                </Link>
+            </p>
 
             <Section
                 title="IGLs"

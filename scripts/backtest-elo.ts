@@ -5,6 +5,7 @@ import { liveEngine } from "./lib/elo/adjustments.ts";
 import { clusterCi, clusterWeights, lambdaCi, lcg } from "./lib/elo/encompassing.ts";
 import { loadFeed } from "./lib/elo/history.ts";
 import { countryRegion } from "./lib/elo/region.ts";
+import { fitRoundMargin, projectMargin, roundMarginSamples } from "./lib/elo/roundMargin.ts";
 import { seriesWinProbability } from "./lib/elo/series.ts";
 import {
     fitBeta,
@@ -361,6 +362,14 @@ if (flag("h2h")) {
 }
 if (flag("region-residual")) {
     regionResidual();
+    process.exit(0);
+}
+if (flag("round-margin")) {
+    roundMarginReport();
+    process.exit(0);
+}
+if (flag("map-reliability")) {
+    mapReliability();
     process.exit(0);
 }
 if (flag("region-walk")) {
@@ -1148,6 +1157,184 @@ function adjustmentExperiment(key: "luckWeight" | "skillWeight"): void {
         const g = mean(marginGains);
         console.log(`  ${labelOf.get(w)}  mse=${mean(errors.map((e) => e.se)).toFixed(4)}  gain ${g.toFixed(4)} (${((100 * g) / baseMse).toFixed(2)}%), ` +
             `90% CI (${mLo.toFixed(4)}, ${mHi.toFixed(4)})`);
+    }
+}
+
+// `--round-margin`: fit the round-difference slope on train maps, then check it by favourite p bin on test maps.
+function roundMarginReport(): void {
+    const matchById = new Map(feed.matches.map((m) => [m.id, m]));
+    const dayStart = (d: string) => Date.parse(`${d}T00:00:00Z`) / 1000;
+    const dayEnd = (d: string) => Date.parse(`${d}T23:59:59Z`) / 1000;
+    const train = roundMarginSamples(predictions, matchById, dayStart(trainFrom), dayEnd(trainTo));
+    const test = roundMarginSamples(predictions.filter(isTest), matchById, 0);
+    const slope = fitRoundMargin(train);
+    console.log(`\nRound margin: diff = 13·tanh(β·logit(p)/13), β = ${slope.toFixed(3)} (fit on ${train.length} CS2 maps, ${trainFrom} to ${trainTo})`);
+
+    const bins = new Map<number, { n: number; pred: number; actual: number }>();
+    let absErr = 0;
+    let absZero = 0;
+    for (const { p, diff } of test) {
+        const fav = p >= 0.5 ? { p, diff } : { p: 1 - p, diff: -diff };
+        const pred = projectMargin(fav.p, slope);
+        absErr += Math.abs(fav.diff - pred);
+        absZero += Math.abs(fav.diff);
+        const bin = Math.min(9, Math.floor((fav.p - 0.5) / 0.05));
+        const b = bins.get(bin) ?? { n: 0, pred: 0, actual: 0 };
+        b.n++;
+        b.pred += pred;
+        b.actual += fav.diff;
+        bins.set(bin, b);
+    }
+    console.log(`Test: ${test.length} maps. MAE ${(absErr / test.length).toFixed(2)} rounds (predicting 0: ${(absZero / test.length).toFixed(2)})`);
+    console.log(`  ${"fav p".padEnd(12)}${"n".padStart(7)}${"pred".padStart(8)}${"actual".padStart(8)}${"miss".padStart(8)}`);
+    for (const [bin, b] of [...bins].sort((x, y) => x[0] - y[0])) {
+        const lo = 0.5 + bin * 0.05;
+        const label = `${lo.toFixed(2)}–${(lo + 0.05).toFixed(2)}`;
+        const pred = b.pred / b.n;
+        const actual = b.actual / b.n;
+        const flagged = b.n >= 200 && Math.abs(actual - pred) > 0.5 ? "  !" : "";
+        console.log(`  ${label.padEnd(12)}${String(b.n).padStart(7)}${pred.toFixed(2).padStart(8)}${actual.toFixed(2).padStart(8)}${(actual - pred).toFixed(2).padStart(8)}${flagged}`);
+    }
+}
+
+// `--map-reliability`: does a lineage's centred map round residual against map-free Elo repeat across disjoint halves
+// of its maps? Noise is independent across halves, so their covariance estimates the true team-map variance in rounds².
+function mapReliability(): void {
+    const MIN_PER_HALF = Number(option("min-maps", "5"));
+    const DRAWS = Number(option("draws", "1000"));
+    const PLACEBO_DRAWS = 200;
+    const matchById = new Map(feed.matches.map((m) => [m.id, m]));
+    const cs2 = (s: SeriesPrediction) => matchById.get(s.id)?.game !== "csgo";
+    const mapFree = run({ ...params, kMap: 0 }).filter(cs2);
+    const live = predictions.filter(cs2);
+    const marginSamples = (ps: SeriesPrediction[]) => ps.flatMap((s) => s.maps.map((m) => ({ p: m.p, diff: m.margin })));
+
+    type Obs = { lineage: number; map: string; t: number; r: number };
+    const observations = (ps: SeriesPrediction[], slope: number): Obs[] =>
+        ps.flatMap((s) =>
+            s.maps.flatMap((m) => {
+                const r = m.margin - projectMargin(m.p, slope);
+                return [
+                    { lineage: s.lineages[0], map: m.map, t: s.t, r },
+                    { lineage: s.lineages[1], map: m.map, t: s.t, r: -r },
+                ];
+            })
+        );
+
+    type Cell = { lineage: number; a: number; b: number };
+    /** Centred team-map means for each half; `split` assigns an observation to half 0 or 1. */
+    const cells = (obs: Obs[], split: "alternate" | "time", rand?: () => number): Cell[] => {
+        const byLineage = new Map<number, Obs[]>();
+        for (const o of obs) byLineage.set(o.lineage, [...(byLineage.get(o.lineage) ?? []), o]);
+        const out: Cell[] = [];
+        for (const [lineage, list] of byLineage) {
+            list.sort((x, y) => x.t - y.t);
+            const maps = list.map((o) => o.map);
+            if (rand) {
+                for (let i = maps.length - 1; i > 0; i--) {
+                    const j = Math.floor(rand() * (i + 1));
+                    [maps[i], maps[j]] = [maps[j], maps[i]];
+                }
+            }
+            const seen = new Map<string, number>();
+            const half = list.map((o, i) => {
+                if (split === "time") return i < list.length / 2 ? 0 : 1;
+                const k = seen.get(maps[i]) ?? 0;
+                seen.set(maps[i], k + 1);
+                return k % 2;
+            });
+            const sums = [new Map<string, { s: number; n: number }>(), new Map<string, { s: number; n: number }>()];
+            const totals = [
+                { s: 0, n: 0 },
+                { s: 0, n: 0 },
+            ];
+            list.forEach((o, i) => {
+                const h = half[i];
+                const c = sums[h].get(maps[i]) ?? { s: 0, n: 0 };
+                c.s += o.r;
+                c.n++;
+                sums[h].set(maps[i], c);
+                totals[h].s += o.r;
+                totals[h].n++;
+            });
+            for (const [map, c0] of sums[0]) {
+                const c1 = sums[1].get(map);
+                if (!c1 || c0.n < MIN_PER_HALF || c1.n < MIN_PER_HALF) continue;
+                out.push({ lineage, a: c0.s / c0.n - totals[0].s / totals[0].n, b: c1.s / c1.n - totals[1].s / totals[1].n });
+            }
+        }
+        return out;
+    };
+
+    const stats = (cs: Cell[]) => {
+        const n = cs.length;
+        const ma = cs.reduce((s, c) => s + c.a, 0) / n;
+        const mb = cs.reduce((s, c) => s + c.b, 0) / n;
+        let cov = 0;
+        let va = 0;
+        let vb = 0;
+        for (const c of cs) {
+            cov += (c.a - ma) * (c.b - mb);
+            va += (c.a - ma) ** 2;
+            vb += (c.b - mb) ** 2;
+        }
+        return { cov: cov / (n - 1), r: cov / Math.sqrt(va * vb) };
+    };
+    const bootstrap = (cs: Cell[]) => {
+        const byLineage = new Map<number, Cell[]>();
+        for (const c of cs) byLineage.set(c.lineage, [...(byLineage.get(c.lineage) ?? []), c]);
+        const groups = [...byLineage.values()];
+        const rand = lcg(7);
+        const covs: number[] = [];
+        const rs: number[] = [];
+        for (let d = 0; d < DRAWS; d++) {
+            const sample: Cell[] = [];
+            for (let i = 0; i < groups.length; i++) sample.push(...groups[Math.floor(rand() * groups.length)]);
+            const s = stats(sample);
+            covs.push(s.cov);
+            rs.push(s.r);
+        }
+        const q = (xs: number[], p: number) => [...xs].sort((x, y) => x - y)[Math.floor(p * (xs.length - 1))];
+        return { cov: [q(covs, 0.05), q(covs, 0.95)], r: [q(rs, 0.05), q(rs, 0.95)] };
+    };
+    const sdOf = (cov: number) => (cov > 0 ? Math.sqrt(cov) : -Math.sqrt(-cov));
+
+    const periods: Array<[string, (s: SeriesPrediction) => boolean]> = [
+        ["2024", (s) => dayOf(s.t).startsWith("2024")],
+        ["2025", (s) => dayOf(s.t).startsWith("2025")],
+        ["2026", (s) => dayOf(s.t).startsWith("2026")],
+        ["2024–26", (s) => dayOf(s.t) >= "2024-01-01"],
+        ["2024–26 tier 1", (s) => dayOf(s.t) >= "2024-01-01" && s.tier === 1],
+    ];
+    const slopeFree = fitRoundMargin(marginSamples(mapFree));
+    const slopeLive = fitRoundMargin(marginSamples(live));
+    console.log(`\nMap reliability: centred team-map round residual, half A vs half B (min ${MIN_PER_HALF} maps per half)`);
+    console.log(`Round margin slope ${slopeFree.toFixed(3)} (map-free), ${slopeLive.toFixed(3)} (live). True SD = signed √cov, rounds per map.`);
+    console.log(`90% CIs resample lineages (${DRAWS} draws). Placebo shuffles map labels within each lineage (${PLACEBO_DRAWS} draws).`);
+    for (const split of ["alternate", "time"] as const) {
+        console.log(`\nSplit: ${split === "alternate" ? "alternate maps (stable effect)" : "first vs second half of each lineage's maps (persistence)"}`);
+        console.log(`  ${"period".padEnd(16)}${"cells".padStart(6)}${"teams".padStart(6)}  ${"r (90% CI)".padEnd(24)}${"true SD (90% CI)".padEnd(26)}${"placebo SD".padEnd(12)}live-model SD`);
+        for (const [label, keep] of periods) {
+            const freeObs = observations(mapFree.filter(keep), slopeFree);
+            const cs = cells(freeObs, split);
+            if (cs.length < 20) {
+                console.log(`  ${label.padEnd(16)}${String(cs.length).padStart(6)}  too few cells`);
+                continue;
+            }
+            const s = stats(cs);
+            const ci = bootstrap(cs);
+            const rand = lcg(11);
+            const placebo: number[] = [];
+            for (let d = 0; d < PLACEBO_DRAWS; d++) placebo.push(stats(cells(freeObs, split, rand)).cov);
+            const placeboMean = placebo.reduce((a, x) => a + x, 0) / placebo.length;
+            const liveCov = stats(cells(observations(live.filter(keep), slopeLive), split)).cov;
+            const teams = new Set(cs.map((c) => c.lineage)).size;
+            const rText = `${s.r.toFixed(3)} (${ci.r[0].toFixed(3)}, ${ci.r[1].toFixed(3)})`;
+            const sdText = `${sdOf(s.cov).toFixed(2)} (${sdOf(ci.cov[0]).toFixed(2)}, ${sdOf(ci.cov[1]).toFixed(2)})`;
+            console.log(
+                `  ${label.padEnd(16)}${String(cs.length).padStart(6)}${String(teams).padStart(6)}  ${rText.padEnd(24)}${sdText.padEnd(26)}${sdOf(placeboMean).toFixed(2).padEnd(12)}${sdOf(liveCov).toFixed(2)}`
+            );
+        }
     }
 }
 

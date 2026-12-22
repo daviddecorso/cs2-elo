@@ -238,12 +238,20 @@ def export_public(est: pl.DataFrame, res: dict, labels: dict[str, str], residual
               .agg(pl.col("stint_label").first().alias("label"), pl.col("lp_team").first(),
                    pl.col("igl_player").first(), pl.col("key").n_unique().alias("maps")))
     records: dict[str, dict] = {}
+    team_records: dict[str, dict] = {}
+    team_maps = residuals.group_by("lp_team").agg(pl.col("key").n_unique().alias("maps"))
     for cls in team_classes:
         q = est.filter((pl.col("cls") == cls) & (pl.col("unit_type") == "stint")
                        & (pl.col("n") >= 2 * MIN_YEAR["stint"]))
         for x in q.join(stints, left_on="unit_id", right_on="stint_id").iter_rows(named=True):
             records.setdefault(x["unit_id"], {
                 "stint_id": x["unit_id"], "label": x["label"], "lp_team": x["lp_team"], "igl_player": x["igl_player"],
+                "maps": int(x["maps"])})[cls] = {**_rate(x), "entries": int(x["n"])}
+        q_team = est.filter((pl.col("cls") == cls) & (pl.col("unit_type") == "team")
+                            & (pl.col("n") >= 2 * MIN_YEAR["team"]))
+        for x in q_team.join(team_maps, left_on="unit_id", right_on="lp_team").iter_rows(named=True):
+            team_records.setdefault(x["unit_id"], {
+                "team_id": x["unit_id"], "label": x["unit_id"], "lp_team": x["unit_id"], "igl_player": None,
                 "maps": int(x["maps"])})[cls] = {**_rate(x), "entries": int(x["n"])}
     players = []
     if players_pass:
@@ -255,7 +263,8 @@ def export_public(est: pl.DataFrame, res: dict, labels: dict[str, str], residual
                "min_entries": {"stint": 2 * MIN_YEAR["stint"], "player": 2 * MIN_YEAR["player"]},
                "team_stats": {c: _meta(c, res[c]["stint"]) for c in team_classes},
                "player_stats": {"clutch": _meta("clutch", res["clutch"]["player"])} if players_pass else {},
-               "source": SOURCE, "teams": sorted(records.values(), key=lambda x: -x["maps"]), "players": players}
+               "source": SOURCE, "teams": sorted(records.values(), key=lambda x: -x["maps"]),
+               "team_estimates": sorted(team_records.values(), key=lambda x: -x["maps"]), "players": players}
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "clutch.json").write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8")
     print(f"wrote {out_dir / 'clutch.json'}")

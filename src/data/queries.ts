@@ -1,10 +1,10 @@
 import type { EloGameLog, EloMatchesData, EloRankings } from "../elo/types.ts";
 import { teamSlug } from "../utils/teams.ts";
 import { fetchSimJson } from "../sim/fetch.ts";
-import type { EventIndexEntry, PlanEvents, PlanIndex, PlanTeamFile, SeasonEventFile, SeasonIndex } from "../sim/types.ts";
+import type { EventBracketFile, EventIndexEntry, PlanEvents, SeasonEventFile, SeasonIndex } from "../sim/types.ts";
 import type { HeatmapAverageData, HeatmapIndex, HeatmapMapData } from "../war/heatmapTypes.ts";
 import type { ProtocolLeagueMap, ProtocolTeam } from "../war/protocolTypes.ts";
-import type { ClutchData, PlayerWarData, StyleData, TacticsData, TeamDuelsData, TeamStatsData } from "../war/types.ts";
+import type { ClutchData, PlayerWarData, PositionsData, StyleData, TacticsData, TeamDuelsData, TeamSideEventsData, TeamStatsData } from "../war/types.ts";
 
 const fetchJson = async <T>(file: string, what: string): Promise<T> => {
     const res = await fetch(`${import.meta.env.BASE_URL}data/${file}`);
@@ -54,6 +54,11 @@ export const playerWarQuery = {
     queryFn: () => fetchJson<PlayerWarData>("war/players.json", "player WAR"),
 };
 
+export const positionsQuery = {
+    queryKey: ["war", "positions"],
+    queryFn: () => fetchJson<PositionsData>("war/positions.json", "positional adjustments"),
+};
+
 export const teamDuelsQuery = {
     queryKey: ["war", "team-duels"],
     queryFn: () => fetchOptionalJson<TeamDuelsData>("war/team-duels.json", "team duels"),
@@ -64,20 +69,15 @@ export const teamStatsQuery = {
     queryFn: () => fetchOptionalJson<TeamStatsData>("war/team-stats.json", "team round stats"),
 };
 
+export const teamSideEventsQuery = {
+    queryKey: ["war", "team-side-events"],
+    queryFn: () => fetchOptionalJson<TeamSideEventsData>("war/team-side-events.json", "T and CT ratings by event"),
+};
+
 export const tacticsQuery = {
     queryKey: ["war", "tactics"],
     queryFn: () => fetchOptionalJson<TacticsData>("war/tactics.json", "tactics stats"),
 };
-
-export const planIndexQuery = {
-    queryKey: ["sim", "plan", "index"],
-    queryFn: () => fetchSimJson<PlanIndex>("plan/index.json"),
-};
-
-export const planTeamQuery = (file: string) => ({
-    queryKey: ["sim", "plan", "team", file],
-    queryFn: () => fetchSimJson<PlanTeamFile>(`plan/${encodeURIComponent(file)}`),
-});
 
 export const planEventsQuery = {
     queryKey: ["sim", "plan", "events"],
@@ -97,6 +97,11 @@ export const seasonIndexQuery = {
 export const seasonEventQuery = (slug: string) => ({
     queryKey: ["sim", "season", "field", slug],
     queryFn: () => fetchSimJson<SeasonEventFile>(`season/fields/${encodeURIComponent(slug)}.json`),
+});
+
+export const eventBracketQuery = (slug: string) => ({
+    queryKey: ["sim", "bracket", slug],
+    queryFn: () => fetchSimJson<EventBracketFile>(`brackets/${encodeURIComponent(slug)}.json`),
 });
 
 export const clutchQuery = {
@@ -134,3 +139,9 @@ export const leagueProtocolsQuery = (map: string) => ({
     queryKey: ["war", "protocols", "league", map],
     queryFn: () => fetchOptionalJson<ProtocolLeagueMap>(`v1/_league/${map}.json`, `${map} league protocols`, PROTOCOLS_BASE),
 });
+
+/** Keyed by event slug; file names (without extension) under `logos/events/`. */
+export const eventLogosQuery = {
+    queryKey: ["event-logos"],
+    queryFn: () => fetchOptionalJson<Record<string, { light: string; dark?: string }>>("event-logos.json", "event logos"),
+};

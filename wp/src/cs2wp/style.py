@@ -49,7 +49,7 @@ METRICS = [
     Metric("openingWin", "Opening duels", "production", "opening duel wins above expected per 100"),
     Metric("tradeKills", "Trading", "production", "trade kills per 100 rounds"),
     Metric("utilityDamage", "Utility damage", "production", "HE and fire damage per round"),
-    Metric("flashAssists", "Flash assists", "production", "flash assists per 100 rounds"),
+    Metric("flashAssists", "Flash assists", "production", "flash assists created per 100 rounds"),
     Metric("survival", "Survival", "production", "% of rounds survived"),
     Metric("clutch", "Clutch", "production", "1vN wins above expected per 100", own=False),
     Metric("rating", "Rating", "overall", "WAA per 100 rounds", own=False),

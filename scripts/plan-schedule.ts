@@ -13,6 +13,9 @@ import type { PlanRunInfo } from "./lib/sim/plan/planShard.ts";
 import { feasibleSchedules, keyOf, ScoreCache, searchSchedules, type SearchProblem } from "./lib/sim/plan/search.ts";
 import type { Caps } from "./lib/sim/schedule.ts";
 import { loadSeasonSetup } from "./lib/sim/seasonSetup.ts";
+import { nickCountries } from "./lib/sim/affinity.ts";
+import { BaseIndex } from "./lib/sim/travel.ts";
+import { COST_MODELS, DEFAULT_COST, objectiveFor, optionCosts, teamLambda, type CostModel, type CostParams } from "./lib/sim/plan/travelCost.ts";
 import { saveJson } from "./lib/writeJson.ts";
 
 const args = process.argv.slice(2);
@@ -29,7 +32,7 @@ const focal = [
 ];
 if (focal.length === 0) {
     console.error(
-        'Usage: npm run plan-schedule -- --team "100 Thieves" [--team …] [--teams a,b,c] [--n 300] [--holdout-n 300] [--exact-n 100] [--seed 1] [--workers N] [--lan-cap a,b,c] [--online-cap a,b,c] [--beam 16] [--restarts 4] [--check-exhaustive] [--out <dir>]'
+        'Usage: npm run plan-schedule -- --team "100 Thieves" [--team …] [--teams a,b,c] [--n 300] [--holdout-n 300] [--exact-n 100] [--seed 1] [--workers N] [--lan-cap a,b,c] [--online-cap a,b,c] [--beam 16] [--restarts 4] [--check-exhaustive] [--out <dir>] [--as-of YYYY-MM-DD] [--cost-model bandTeam] [--lambda 200000] [--cost-cap 60000] [--covered | --no-covered] [--variants-out <file> --lambdas a,b,c --caps a,b,c]'
     );
     process.exit(1);
 }
@@ -52,6 +55,18 @@ const HOLDOUT_TOP = 50;
 const MAX_SCHEDULES = 8;
 const EXHAUSTIVE_MAX_OPTIONS = 14;
 const total = searchN + holdoutN;
+const costModel = option("cost-model", DEFAULT_COST.model) as CostModel;
+if (!COST_MODELS.includes(costModel)) throw new Error(`--cost-model must be one of ${COST_MODELS.join(", ")}`);
+const costParams: CostParams = {
+    model: costModel,
+    lambda: Number(option("lambda", String(DEFAULT_COST.lambda))),
+    cap: Number(option("cost-cap", String(DEFAULT_COST.cap))),
+    covered: args.includes("--covered") || (DEFAULT_COST.covered && !args.includes("--no-covered")),
+};
+/** Backtest mode (`backtest-travel`): search every cost model at average volume, write the picks, and skip the hold-out and output. */
+const variantsOut = option("variants-out", "");
+const grid = (name: string, fallback: number) => (option(name, "") ? option(name, "").split(",").map(Number) : [fallback]);
+const hindcastAsOf = option("as-of", "") || undefined;
 const range = (from: number, to: number) => Array.from({ length: Math.max(0, to - from) }, (_, i) => from + i);
 const seconds = (since: number) => Math.round((Date.now() - since) / 1000);
 const round = (x: number, digits = 3) => Number(x.toFixed(digits));
@@ -59,7 +74,9 @@ const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.l
 const pct = (x: number) => `${(100 * x).toFixed(1)}%`;
 
 let started = Date.now();
-const setup = loadSeasonSetup({ n: total, seed, focal });
+const setup = loadSeasonSetup({ n: total, seed, focal, asOf: hindcastAsOf, skipUnplannable: !!variantsOut });
+const bases = new BaseIndex(setup.editions, nickCountries(setup.editions));
+const variantResults: unknown[] = [];
 const calibration = readCalibration();
 const { input, asOf, target } = setup;
 const teams = setup.optimizer.opt.teams;
@@ -87,7 +104,7 @@ started = Date.now();
 const searchRuns = range(0, searchN);
 const holdoutRuns = range(searchN, total);
 const exactRuns = range(searchN, searchN + exactN);
-const shared = await playPlan(setup, sets, { n: total, seed, focal, exactRuns, workers }, (done) => {
+const shared = await playPlan(setup, sets, { n: total, seed, focal, exactRuns, workers, asOf: hindcastAsOf, skipUnplannable: !!variantsOut }, (done) => {
     if (done % 50 === 0) console.log(`  ${done}/${total} runs (${seconds(started)} s)`);
 });
 const runSeconds = seconds(started);
@@ -119,6 +136,15 @@ const planTeam = async (team: OptimizerTeam, set: OptionSet, pool: PlanPool) => 
         };
     });
     const reachable = set.options.flatMap((_, k) => (optionStats[k].usable ? [k] : []));
+
+    const { base, travelled } = bases.profile(team.nicks, asOf);
+    const nicks = new Set(team.nicks.map((n) => n.toLowerCase()));
+    const globalRank = setup.today.rosters.find((r) => r.players.filter((p) => nicks.has(p.toLowerCase())).length >= 3)?.globalRank ?? null;
+    const costsFor = (covered: boolean) => optionCosts(set.options, input.events, base, infos, seenSearch, covered);
+    const costs = costsFor(costParams.covered);
+    const objective = objectiveFor(costParams, costs, globalRank, travelled);
+    const netOf = (options: number[]) => options.reduce((s, o) => s + costs[o].net, 0);
+    console.log(`  Based in ${base || "?"} (long-trip experience ${travelled.toFixed(2)}, rank ${globalRank ?? "?"}); cost model ${costParams.model}, $${Math.round(teamLambda(costParams, globalRank, travelled))} per invite point.`);
 
     // --- Search
 
@@ -160,6 +186,7 @@ const planTeam = async (team: OptimizerTeam, set: OptionSet, pool: PlanPool) => 
     });
     const usable = gains
         .filter((g) => g.rankSmooth > 0 || g.rankPoints > 0)
+        .filter((g) => objective.allowed(g.k, g.rankSmooth))
         .sort((a, b) => b.rankSmooth - a.rankSmooth || b.rankPoints - a.rankPoints || a.k - b.k)
         .slice(0, maxOptions)
         .map((g) => g.k)
@@ -170,22 +197,77 @@ const planTeam = async (team: OptimizerTeam, set: OptionSet, pool: PlanPool) => 
     );
 
     const searchOdds = new Map<string, { smooth: number; invite: number }>();
-    const evaluate = async (schedules: number[][]) => {
+    const rawSmooth = new ScoreCache(async (schedules: number[][]) => {
         const values = await scoreOn(schedules.map(toOptions), searchRuns);
         return values.map((v, s) => {
             const o = odds(searchRuns, v);
             searchOdds.set(keyOf(schedules[s]), { smooth: o.smooth, invite: o.invite });
             return o.smooth;
         });
-    };
+    });
+    const evaluateWith = (value: (smooth: number, options: number[]) => number) => async (schedules: number[][]) =>
+        (await rawSmooth.score(schedules)).map((s) => value(s.value, toOptions(s.chosen)));
+    const evaluate = evaluateWith(objective.value);
     const cache = new ScoreCache(evaluate);
-    const problem = (v: PlanVolume): SearchProblem => ({ size: usable.length, feasible: (chosen) => feasible(input.events, set, toOptions(chosen), caps[v]), evaluate });
+    const problem = (v: PlanVolume, evaluateIt = evaluate): SearchProblem => ({
+        size: usable.length,
+        feasible: (chosen) => feasible(input.events, set, toOptions(chosen), caps[v]),
+        evaluate: evaluateIt,
+    });
+
+    if (variantsOut) {
+        started = Date.now();
+        const rankSmoothOf = new Map(gains.map((g) => [g.k, g.rankSmooth]));
+        const lanEvents = (options: number[]) => [
+            ...new Set(options.flatMap((o) => set.options[o].holds.filter((i) => input.events[i].config.lan).map((i) => input.events[i].config.liquipedia))),
+        ];
+        const optionEvents = (options: number[]) =>
+            options.map((o) => ({ kind: set.options[o].kind, event: input.events[set.options[o].event].config.liquipedia, holds: set.options[o].holds.map((i) => input.events[i].config.liquipedia) }));
+        const picks: unknown[] = [];
+        const coveredCosts = { true: costs, false: costsFor(false) };
+        for (const model of COST_MODELS) {
+            const lambdas = model === "none" || model === "cap" ? [0] : grid("lambdas", costParams.lambda);
+            const capsGrid = model === "cap" || model === "penaltyCap" ? grid("caps", costParams.cap) : [0];
+            for (const covered of model === "bandTeam" ? [true, false] : [true]) {
+                for (const lambda of lambdas) {
+                    for (const cap of capsGrid) {
+                        const params: CostParams = { model, lambda, cap, covered };
+                        const obj = objectiveFor(params, coveredCosts[`${covered}`], globalRank, travelled);
+                        const blocked = new Set(usable.flatMap((k, p) => (obj.allowed(k, rankSmoothOf.get(k) ?? 0) ? [] : [p])));
+                        const variantProblem: SearchProblem = {
+                            ...problem("average", evaluateWith(obj.value)),
+                            feasible: (chosen) => !chosen.some((p) => blocked.has(p)) && feasible(input.events, set, toOptions(chosen), caps.average),
+                        };
+                        const top = await searchSchedules(variantProblem, new ScoreCache(variantProblem.evaluate), { beam, restarts, seed: seed * 31 + 1 });
+                        const options = toOptions(top.chosen);
+                        const raw = searchOdds.get(keyOf(top.chosen)) ?? { smooth: 0, invite: 0 };
+                        picks.push({ model, lambda, cap, covered, options: optionEvents(options), lan: lanEvents(options), smooth: raw.smooth, invite: raw.invite, net: options.reduce((s, o) => s + coveredCosts[`${covered}`][o].net, 0) });
+                    }
+                }
+            }
+        }
+        variantResults.push({
+            team: team.team,
+            teamName: team.teamName,
+            region: team.region,
+            nicks: team.nicks,
+            globalRank,
+            base,
+            travelled,
+            locked: set.locked.map((i) => input.events[i].config.liquipedia),
+            committed: set.committed.map((i) => input.events[i].config.liquipedia),
+            offered: lanEvents(usable),
+            picks,
+        });
+        console.log(`  ${picks.length} cost variants searched in ${seconds(started)} s.`);
+        return;
+    }
 
     started = Date.now();
     const best = {} as Record<PlanVolume, { chosen: number[]; value: number }>;
     for (const [i, v] of VOLUMES.entries()) {
         best[v] = await searchSchedules(problem(v), cache, { beam, restarts, seed: seed * 31 + i });
-        console.log(`  ${v}: best search smooth ${best[v].value.toFixed(3)} with ${best[v].chosen.length} options (${cache.size} schedules scored so far, ${seconds(started)} s)`);
+        console.log(`  ${v}: best search objective ${best[v].value.toFixed(3)} with ${best[v].chosen.length} options (${cache.size} schedules scored so far, ${seconds(started)} s)`);
     }
     let exhaustiveRegret: Record<PlanVolume, number> | null = null;
     if (checkExhaustive) {
@@ -214,8 +296,9 @@ const planTeam = async (team: OptimizerTeam, set: OptionSet, pool: PlanPool) => 
     for (const v of VOLUMES) if (!candidates.some((c) => keyOf(c.chosen) === keyOf(best[v].chosen))) candidates.push(best[v]);
     const [lockedOnlyValues, ...holdoutValues] = await scoreOn([[], ...candidates.map((c) => toOptions(c.chosen))], holdoutRuns);
     const holdout = candidates.map((c, k) => ({ ...c, values: holdoutValues[k], odds: odds(holdoutRuns, holdoutValues[k]) }));
+    const holdoutValue = (h: (typeof holdout)[number]) => objective.value(h.odds.smooth, toOptions(h.chosen));
     const byHoldout = (a: (typeof holdout)[number], b: (typeof holdout)[number]) =>
-        b.odds.smooth - a.odds.smooth || b.odds.invite - a.odds.invite || b.odds.points.mean - a.odds.points.mean || keyOf(a.chosen).localeCompare(keyOf(b.chosen));
+        holdoutValue(b) - holdoutValue(a) || b.odds.invite - a.odds.invite || b.odds.points.mean - a.odds.points.mean || keyOf(a.chosen).localeCompare(keyOf(b.chosen));
     const bestFor = new Map<string, PlanVolume[]>();
     for (const v of VOLUMES) {
         const top = holdout.filter((h) => problem(v).feasible(h.chosen)).sort(byHoldout)[0];
@@ -357,11 +440,30 @@ const planTeam = async (team: OptimizerTeam, set: OptionSet, pool: PlanPool) => 
                 qualified: optionStats[i].qualified === null ? null : round(optionStats[i].qualified!),
                 ...(g ? { alone: { invite: gain(g.invite), smooth: round(g.smooth), points: round(g.points, 1) } } : {}),
                 ...(why ? { why } : {}),
+                ...(searched.has(i)
+                    ? {
+                          travel: {
+                              trip: Math.round(costs[i].trip),
+                              prize: Math.round(costs[i].prize),
+                              net: Math.round(costs[i].net),
+                              mainTrip: costs[i].mainTrip === null ? null : Math.round(costs[i].mainTrip!),
+                              km: costs[i].km === null ? null : Math.round(costs[i].km!),
+                              covered: costs[i].covered,
+                          },
+                      }
+                    : {}),
             };
         }),
         minReach: MIN_REACH,
         searched: usable,
         baselines: { habitual: roundOdds(habitualOdds), lockedOnly: roundOdds(odds(holdoutRuns, lockedOnlyValues)) },
+        cost: {
+            model: costParams.model,
+            base,
+            lambda: Math.round(teamLambda(costParams, globalRank, travelled)),
+            cap: costParams.model === "cap" || costParams.model === "penaltyCap" ? costParams.cap : null,
+            covered: costParams.covered,
+        },
         schedules: schedules.map((s) => ({
             ...s,
             search: { smooth: round(s.search.smooth), invite: inviteShare(s.search.invite) },
@@ -373,6 +475,7 @@ const planTeam = async (team: OptimizerTeam, set: OptionSet, pool: PlanPool) => 
             exact: s.exact && { n: s.exact.n, invite: inviteShare(s.exact.invite), points: round(s.exact.points, 1), estimatePoints: round(s.exact.estimatePoints, 1) },
             marginal: s.marginal.map((m) => ({ option: m.option, smooth: round(m.smooth), invite: gain(m.invite) })),
             branches: s.branches.map((b) => ({ option: b.option, invited: round(b.invited), entered: round(b.entered), qualified: round(b.qualified) })),
+            net: Math.round(netOf(s.options)),
         })),
         check: {
             estimateError,
@@ -404,7 +507,7 @@ const planTeam = async (team: OptimizerTeam, set: OptionSet, pool: PlanPool) => 
     console.log(`  Habitual: invite ${pct(habitualOdds.invite)}, smooth ${habitualOdds.smooth.toFixed(3)}, points ${habitualOdds.points.mean.toFixed(0)} (hold-out).`);
     for (const s of schedules.filter((x) => x.bestFor.length)) {
         console.log(
-            `  Best for ${s.bestFor.join(", ")}: invite ${pct(s.holdout.invite)} (${s.vsHabitual.invite.mean >= 0 ? "+" : ""}${pct(s.vsHabitual.invite.mean)} vs habitual, 95% ${pct(s.vsHabitual.invite.low)} to ${pct(s.vsHabitual.invite.high)})${s.exact ? `, exact ${pct(s.exact.invite)} on ${s.exact.n} runs` : ""}, points ${s.holdout.points.mean.toFixed(0)}`
+            `  Best for ${s.bestFor.join(", ")}: invite ${pct(s.holdout.invite)} (${s.vsHabitual.invite.mean >= 0 ? "+" : ""}${pct(s.vsHabitual.invite.mean)} vs habitual, 95% ${pct(s.vsHabitual.invite.low)} to ${pct(s.vsHabitual.invite.high)})${s.exact ? `, exact ${pct(s.exact.invite)} on ${s.exact.n} runs` : ""}, points ${s.holdout.points.mean.toFixed(0)}, net cost $${Math.round(netOf(s.options))}`
         );
         for (const o of s.options) {
             const branch = s.branches.find((b) => b.option === o);
@@ -431,6 +534,7 @@ try {
 } finally {
     await shared.close();
 }
+if (variantsOut) saveJson(path.resolve(variantsOut), JSON.stringify({ asOf, target: target.snapshotDate, horizonEnd: fields.horizonEnd, teams: variantResults }), `${variantResults.length} teams`);
 if (failed.length) {
     console.error(`Failed: ${failed.join(", ")}`);
     process.exit(1);

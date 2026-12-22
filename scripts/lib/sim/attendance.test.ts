@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Region } from "../../../src/vrs/types.ts";
-import { qualifierList, resolveField, shiftedAcceptance, welcomes, type FieldEvent, type FieldSampler, type ListEntry } from "./attendance.ts";
+import { canEnterEvent, qualifierList, resolveField, shiftedAcceptance, welcomes, type FieldEvent, type FieldSampler, type ListEntry } from "./attendance.ts";
 import { BANDS, bandOf, type EventFieldModel } from "./fieldModel.ts";
 
 const entry = (team: string, globalRank: number, region: Region = "Europe", regionalRank = globalRank, subregion: ListEntry["subregion"] = null): ListEntry => ({
@@ -206,6 +206,51 @@ describe("resolveField with a sampler", () => {
         expect(welcomes(lower, bandOf(110))).toBe(false);
         const full = event({ invites: { slots: [], qualifiers: [{ label: "Closed Qualifier", count: 8 }], verified: false }, teams: 8, tier: 3 });
         expect(resolve(full, sampler(model({ open: lower }), { forced: "T30" }), wide).field.find((f) => f.team === "T30")?.source).toBe("qualifier");
+    });
+
+    it("doesn't force a team into a regional event that rarely takes teams from its region", () => {
+        const wide = [...Array.from({ length: 60 }, (_, i) => entry(`T${i + 1}`, i + 1)), entry("SA", 35, "Americas")];
+        const e = event({ invites: { slots: [], qualifiers: [{ label: "Open Qualifier", count: 4 }], verified: false }, teams: 8, tier: 3 });
+        const placed = (sameRegion: number) =>
+            resolve(e, sampler(model({ region: "Europe", sameRegion }), { forced: "SA" }), wide).field.some((f) => f.team === "SA");
+        expect(placed(0.975)).toBe(false);
+        expect(placed(0.7)).toBe(true);
+    });
+});
+
+describe("canEnterEvent", () => {
+    const flat = new Array<number>(BANDS).fill(1 / BANDS);
+    const model = (overrides: Partial<EventFieldModel> = {}): EventFieldModel => ({
+        open: flat,
+        qualifier: flat,
+        region: "Europe",
+        subregion: null,
+        sameRegion: 0.975,
+        acceptance: new Array<number>(BANDS).fill(1),
+        learnedRule: null,
+        seriesWeight: 0,
+        ...overrides,
+    });
+    const qualifiersOnly = event({ tier: 3, teams: 8, invites: { slots: [], qualifiers: [{ label: "Open Qualifier #1", count: 4 }], verified: false } });
+    const sa = { region: "Americas" as const, subregion: "South America" as const, globalRank: 35 };
+
+    it("keeps a known invite rule from bypassing the cross-region gate", () => {
+        expect(canEnterEvent(qualifiersOnly, model(), sa, false)).toBe(false);
+        expect(canEnterEvent(qualifiersOnly, model(), { ...sa, region: "Europe", subregion: null }, false)).toBe(true);
+        expect(canEnterEvent(qualifiersOnly, model({ sameRegion: 0.7 }), sa, false)).toBe(true);
+    });
+
+    it("lets a VRS slot whose list holds the team reach it, whatever the region", () => {
+        const global = event({ tier: 3, teams: 8, invites: { slots: [{ list: "Global", month: "2026-12", count: 2 }], qualifiers: [], verified: false } });
+        const europe = event({ tier: 3, teams: 8, invites: { slots: [{ list: "Europe", month: "2026-12", count: 2 }], qualifiers: [], verified: false } });
+        expect(canEnterEvent(global, model(), sa, false)).toBe(true);
+        expect(canEnterEvent(europe, model(), sa, false)).toBe(false);
+    });
+
+    it("bars the top of the list from lower-tier events, a band kinder for future ones", () => {
+        const top = { region: "Europe" as const, subregion: null, globalRank: 10 };
+        expect(canEnterEvent(qualifiersOnly, model(), top, false)).toBe(false);
+        expect(canEnterEvent(qualifiersOnly, model(), top, true)).toBe(true);
     });
 });
 

@@ -44,6 +44,7 @@ const catalog = buildCatalog({
     until,
     ctx: {
         placementRows,
+        matchRows,
         pages,
         countryRegion: valveRegion.getCountryRegion,
         prizeSplits: fitPrizeSplits(finishedPlacements),

@@ -3,8 +3,15 @@ import { loadSeasonSetup } from "../seasonSetup.ts";
 import { focalOptions } from "./options.ts";
 import { createPlanShard, type ExactJob } from "./planShard.ts";
 
-const { n, seed, focal, exactRuns } = workerData as { n: number; seed: number; focal: string[]; exactRuns: number[] };
-const setup = loadSeasonSetup({ n, seed, focal });
+const { n, seed, focal, exactRuns, asOf, skipUnplannable } = workerData as {
+    n: number;
+    seed: number;
+    focal: string[];
+    exactRuns: number[];
+    asOf?: string;
+    skipUnplannable?: boolean;
+};
+const setup = loadSeasonSetup({ n, seed, focal, asOf, skipUnplannable });
 const shard = createPlanShard(setup, focalOptions(setup), new Set(exactRuns));
 
 type Request =

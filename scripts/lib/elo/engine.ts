@@ -2,7 +2,7 @@ import { makeLineupResolver } from "../lineups.ts";
 import type { EloParams } from "./params.ts";
 import { PlayerRatings } from "./playerElo.ts";
 import { lineupRegion } from "./region.ts";
-import { ActivePool, seriesLength, seriesWinProbability } from "./series.ts";
+import { ActivePool, seriesLength, seriesScoreDistribution, seriesWinProbability } from "./series.ts";
 import type { EloMatch, EloPlayers } from "./types.ts";
 
 export interface Lineage {
@@ -431,6 +431,19 @@ export class EloEngine {
         return this.tierMeanCache.means[tier] ?? BASE_RATING - this.params.tierGap * (tier - 1);
     }
 
+    /** `tierMean`, but a tier too thin to average is interpolated from its populated neighbours, keeping it on the live rating scale. */
+    populatedTierMean(tier: number, t: number): number {
+        this.tierMean(tier, t);
+        const { means } = this.tierMeanCache;
+        if (means[tier] != null) return means[tier]!;
+        const populated = means.flatMap((m, i) => (i > 0 && m != null ? [{ i, m }] : []));
+        const below = populated.filter((p) => p.i < tier).at(-1);
+        const above = populated.find((p) => p.i > tier);
+        if (below && above) return below.m + ((above.m - below.m) * (tier - below.i)) / (above.i - below.i);
+        const nearest = below ?? above;
+        return nearest ? nearest.m : this.tierMean(tier, t);
+    }
+
     private regionOf(core: string[]): number | null {
         return lineupRegion(core.map((p) => this.players[p]?.country ?? ""));
     }
@@ -504,6 +517,8 @@ export class EloEngine {
     ): {
         p: number;
         seriesOdds: { bo1: number; bo3: number; bo5: number };
+        /** Final-score odds for the scheduled length (Bo3 when unspecified), from sides[0]'s view. */
+        seriesScores: Array<{ score: [number, number]; p: number }>;
         lineages: [Lineage | null, Lineage | null];
         ratings: [number | null, number | null];
         maps: Array<{ map: string; p: number; offsets: [number, number] }>;
@@ -564,6 +579,7 @@ export class EloEngine {
         return {
             p,
             seriesOdds: { bo1, bo3, bo5 },
+            seriesScores: seriesScoreDistribution(pMap, len, seriesTemp),
             lineages: [la, lb],
             ratings: [la ? la.rating + this.regionPrior(la) : null, lb ? lb.rating + this.regionPrior(lb) : null],
             maps,

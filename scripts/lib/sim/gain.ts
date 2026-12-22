@@ -39,7 +39,14 @@ export const wilson = (k: number, n: number, z = 1.96): [number, number] => {
 };
 
 /** `place[offset + run]` is a finishing position (0 = not played or reached), with its gain parts at `gain[(offset + run) × parts + p]`. */
-export const summarizeWhy = (place: ArrayLike<number>, gain: ArrayLike<number>, offset: number, runs: number[], prizes: Map<string, number>): EventWhy | undefined => {
+export const summarizeWhy = (
+    place: ArrayLike<number>,
+    gain: ArrayLike<number>,
+    offset: number,
+    runs: number[],
+    prizes: Map<string, number>,
+    clubShares?: Map<string, number>
+): EventWhy | undefined => {
     const labelAt = new Map<number, string>();
     for (const label of prizes.keys()) labelAt.set(Number(/^(\d+)/.exec(label)?.[1] ?? NaN), label);
     labelAt.set(NOT_QUALIFIED, NOT_QUALIFIED_LABEL);
@@ -48,6 +55,7 @@ export const summarizeWhy = (place: ArrayLike<number>, gain: ArrayLike<number>, 
     const byPlace = new Map<number, { count: number; points: number }>();
     let count = 0;
     let prize = 0;
+    let clubShare = 0;
     for (const run of runs) {
         const cell = offset + run;
         const position = place[cell];
@@ -62,7 +70,9 @@ export const summarizeWhy = (place: ArrayLike<number>, gain: ArrayLike<number>, 
         at.count++;
         at.points += points;
         byPlace.set(position, at);
-        prize += prizes.get(labelAt.get(position) ?? "") ?? 0;
+        const label = labelAt.get(position) ?? "";
+        prize += prizes.get(label) ?? 0;
+        clubShare += clubShares?.get(label) ?? 0;
     }
     if (count === 0) return undefined;
     const mean = parts.map((x) => x / count);
@@ -74,6 +84,7 @@ export const summarizeWhy = (place: ArrayLike<number>, gain: ArrayLike<number>, 
             .sort((a, b) => a[0] - b[0])
             .map(([position, x]) => [labelAt.get(position) ?? String(position), Math.round((x.count / count) * 100) / 100, Math.round(x.points / x.count)]),
         prize: Math.round(prize / count),
+        ...(clubShare > 0 ? { clubShare: Math.round(clubShare / count) } : {}),
     };
 };
 

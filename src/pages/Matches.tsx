@@ -173,14 +173,7 @@ export const Matches = () => {
 
     return (
         <div className="space-y-10">
-            <PageHeader
-                title={view === "upcoming" ? "Matches / Upcoming" : "Matches / Recent"}
-                subtitle={
-                    view === "upcoming"
-                        ? `Pre-series Elo odds through ${data.asOf}${data.upcomingFetched ? ` / schedule fetched ${data.upcomingFetched}` : ""}`
-                        : `Pre-series Elo predictions and results over the last 14 days through ${data.asOf}`
-                }
-            />
+            <PageHeader title={view === "upcoming" ? "Matches / Upcoming" : "Matches / Recent"} />
 
             <Toolbar>
                 <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-end flex-wrap">

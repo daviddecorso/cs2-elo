@@ -162,7 +162,7 @@ const matchesPath = (pathname: string, base: string) => pathname === base || pat
 
 const SiteFreshness = ({ pathname }: { pathname: string }) => {
     if (pathname === "/" || matchesPath(pathname, "/vrs") || matchesPath(pathname, "/standings")) return <VrsFreshness />;
-    if (matchesPath(pathname, "/vrs-sim")) return <SeasonSimFreshness />;
+    if (pathname === "/events" || matchesPath(pathname, "/vrs-sim")) return <SeasonSimFreshness />;
     if (matchesPath(pathname, "/matches")) return <MatchesFreshness />;
     if (matchesPath(pathname, "/players")) return <PlayersFreshness />;
     if (matchesPath(pathname, "/positions")) return <PositionsFreshness />;

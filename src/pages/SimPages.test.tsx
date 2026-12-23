@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -8,6 +8,7 @@ import { EventList, EventOdds } from "./EventOdds.tsx";
 import { Major } from "./Major.tsx";
 import { MajorHistory } from "./MajorHistory.tsx";
 import { VrsSim } from "./VrsSim.tsx";
+import { movedToEvents } from "../sim/legacyLinks.ts";
 import type {
     EventOdds as EventOddsData,
     EventWhy,
@@ -636,9 +637,19 @@ describe("simulator pages", () => {
         ],
     };
 
-    it("renders the season calendar with one status chip per event and the favourites", () => {
-        const html = render("/vrs-sim", "/vrs-sim", <VrsSim />, [["sim", "season", "index"], seasonIndex]);
+    const eventList = (path: string, index: SeasonIndex = { ...seasonIndex, fields: seasonIndex.events.map((e) => e.slug) }) => {
+        vi.useFakeTimers({ now: new Date(`${seasonIndex.asOf}T12:00:00Z`), toFake: ["Date"] });
+        try {
+            return render(path, "/events", <EventList />, [["sim", "events"], []], [["sim", "season", "index"], index]);
+        } finally {
+            vi.useRealTimers();
+        }
+    };
+
+    it("lists upcoming events with one status chip each and the favourites", () => {
+        const html = eventList("/events");
         expect(html).toContain("PGL Łódź 2027");
+        expect(html).toContain("March 2027");
         expect(html).toContain(">estimated<");
         expect(html).toContain(">not simulated<");
         expect(html).not.toMatch(/assumed (<!-- -->)?field/);
@@ -649,16 +660,26 @@ describe("simulator pages", () => {
         expect(html).not.toContain("CCT Europe 2026 Series #17");
     });
 
-    it("links calendar events to their event page when one exists, else to Liquipedia", () => {
-        const withPage = render("/vrs-sim", "/vrs-sim", <VrsSim />, [["sim", "season", "index"], { ...seasonIndex, fields: ["lodz"] }]);
-        expect(withPage).toContain('href="/events/lodz"');
-        const without = render("/vrs-sim", "/vrs-sim", <VrsSim />, [["sim", "season", "index"], seasonIndex]);
-        expect(without).not.toContain('href="/events/lodz"');
-        expect(without).toContain("liquipedia.net");
+    it("shows ten teams per event and links the rest to the event page", () => {
+        const field = Array.from({ length: 12 }, (_, i) => ({ team: `Team ${i}`, attend: 1, source: "vrs" as const, win: (12 - i) / 100 }));
+        const html = eventList("/events", { ...seasonIndex, events: [{ ...seasonIndex.events[0], field }], fields: ["lodz"] }).replaceAll("<!-- -->", "");
+        expect(html).toContain('aria-label="Team 9"');
+        expect(html).not.toContain('aria-label="Team 10"');
+        expect(html).toMatch(/aria-label="2 more teams at PGL Łódź 2027"[^>]*href="\/events\/lodz"/);
     });
 
-    it("shows projected editions under the Projected filter, with their chance and no link to a page that doesn't exist", () => {
-        const html = render("/vrs-sim?kind=projected", "/vrs-sim", <VrsSim />, [["sim", "season", "index"], seasonIndex]);
+    it("sends old calendar links to the events page and leaves the rest alone", () => {
+        const moved = (query: string) => movedToEvents(new URLSearchParams(query));
+        expect(moved("view=events")).toBe("/events");
+        expect(moved("view=calendar&kind=projected")).toBe("/events?show=projected");
+        expect(moved("kind=lan")).toBe("/events?show=lan");
+        expect(moved("kind=all&tier=3")).toBe("/events?show=all");
+        expect(moved("kind=bogus")).toBe("/events");
+        for (const kept of ["", "view=teams&team=MOUZ", "view=plan", "view=schedules", "view=projections", "view=standings"]) expect(moved(kept)).toBeNull();
+    });
+
+    it("shows projected editions under the Projected filter, with their chance and a link to the last edition", () => {
+        const html = eventList("/events?show=projected");
         expect(html).toContain("CCT Europe 2026 Series #17");
         expect(html).toMatch(/projected (<!-- -->)?58%/);
         expect(html).toContain("Europe%2FSeries_16");
@@ -679,6 +700,24 @@ describe("simulator pages", () => {
         expect(html).toContain("FURIA");
         expect(html).not.toContain("torzsi");
         expect(html).toContain("95%");
+    });
+
+    it("sorts season projections by column, keeping rosters without a value last", () => {
+        const order = (params: string) => {
+            const html = render(
+                `/vrs-sim?view=standings${params}`,
+                "/vrs-sim",
+                <VrsSim />,
+                [["sim", "season", "index"], seasonIndex],
+                [["sim", "season", "standings"], seasonStandings]
+            );
+            return html.indexOf("yuurih") < html.indexOf("torzsi") ? ["FURIA", "MOUZ"] : ["MOUZ", "FURIA"];
+        };
+        expect(order("")).toEqual(["MOUZ", "FURIA"]);
+        expect(order("&rev=1")).toEqual(["FURIA", "MOUZ"]);
+        expect(order("&sort=team")).toEqual(["FURIA", "MOUZ"]);
+        expect(order("&sort=change")).toEqual(["MOUZ", "FURIA"]);
+        expect(order("&sort=change&rev=1")).toEqual(["MOUZ", "FURIA"]);
     });
 
     it("renders one route per team: the borderline default, other goals and LAN counts, and a custom schedule", () => {
@@ -744,7 +783,9 @@ describe("simulator pages", () => {
         expect(moved).toContain('aria-label="Remove PGL Łódź 2027"');
         expect(moved).toContain('aria-label="Swap in Cup 9"');
         expect(moved).toContain("clashes with IEM United States 2027");
-        expect(moved).toContain("ESL Pro League Season 25</span> via ECL S52 Europe: qualifies in 18% of runs when entered");
+        expect(moved).toContain("ESL Pro League Season 25");
+        expect(moved).toContain("via ECL S52 Europe");
+        expect(moved).toContain(">18%</td>");
         expect(moved).toContain("Qualifier Cup");
         expect(moved).toContain("projected 60%");
         expect(moved).toContain("assumed invite");
@@ -783,7 +824,7 @@ describe("simulator pages", () => {
         });
         expect(major).toContain("always attends");
         expect(major).not.toContain('aria-label="Remove PGL Łódź 2027"');
-        expect(major).toContain("likely 3-4");
+        expect(major).toContain(">3-4</td>");
         expect(major).toContain("Points by source (+64 in all)");
         expect(major).toContain("LAN wins");
         expect(major).toContain("Expected prize $42,000");
@@ -813,11 +854,12 @@ describe("simulator pages", () => {
             ),
         });
         expect(viaQualifier).toContain("40% to qualify");
-        expect(viaQualifier).toContain("likely 5-8 if it does");
+        expect(viaQualifier).toMatch(/>5-8<span[^>]*>if it qualifies/);
         expect(viaQualifier).toContain("Only through Łódź Europe Qualifier (Jan 9–Jan 12): can enter in 80% of");
         expect(viaQualifier).toContain("no qual.");
         expect(viaQualifier).toContain("$10k");
-        expect(viaQualifier).toContain("Est. travel $25k");
+        expect(viaQualifier).toContain("Est. travel");
+        expect(viaQualifier).toContain(">$25k<");
     });
 
     const fieldFile: SeasonEventFile = {

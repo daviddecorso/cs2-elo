@@ -64,6 +64,26 @@ export const Row = ({
     <tr className={`${highlighted ? highlightedRowClass : rowClass} ${className}`} {...rest} />
 );
 
+/** Chevron that toggles a row's detail; `label` names what it shows. */
+export const ExpandButton = ({ expanded, label, onToggle }: { expanded: boolean; label: string; onToggle: () => void }) => (
+    <button
+        type="button"
+        aria-expanded={expanded}
+        aria-label={`${expanded ? "Hide" : "Show"} ${label}`}
+        onClick={onToggle}
+        className="group shrink-0 cursor-pointer p-0.5 -m-0.5"
+    >
+        <svg
+            viewBox="0 0 16 16"
+            fill="currentColor"
+            aria-hidden="true"
+            className={`w-3 h-3 text-muted group-hover:text-accent transition-transform ${expanded ? "rotate-90" : ""}`}
+        >
+            <path d="M6 3.5 11 8l-5 4.5z" />
+        </svg>
+    </button>
+);
+
 interface CellProps {
     align?: Align;
     sticky?: boolean;

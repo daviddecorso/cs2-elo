@@ -2,8 +2,8 @@ import path from "node:path";
 import type { Region, Roster } from "../src/vrs/types.ts";
 import { ACTIVITY_PRIOR_DAYS, ACTIVITY_WINDOW_DAYS, fitActivity, type ActivityTeam, type Rates } from "./lib/sim/activity.ts";
 import { BAND_LABELS, BANDS, bandOf, fitFieldModel } from "./lib/sim/fieldModel.ts";
-import { CATEGORIES, HISTORY_FROM, loadHistory, readHistoryRows } from "./lib/sim/history.ts";
-import { AFFINITY_FEATURES, AffinityIndex, affinityLogLikelihood, affinitySamples, fitAffinity, nickCountries, type AffinityFeature } from "./lib/sim/affinity.ts";
+import { CATEGORIES, HISTORY_FROM, loadHistory, nickCountries, readHistoryRows } from "./lib/sim/history.ts";
+import { AFFINITY_FEATURES, AffinityIndex, affinityLogLikelihood, affinitySamples, fitAffinity, type AffinityFeature } from "./lib/sim/affinity.ts";
 import { DEFAULT_TREND, RATE_DAYS, unannouncedCell, unannouncedEvents } from "./lib/sim/unannounced.ts";
 import { clubPartOf, locationOf, parseVrsLabel, qualifierTargets, rankedRules, roleOf } from "./lib/sim/catalog.ts";
 import { qualifierLinks, type LinkEnd } from "./lib/sim/qualifierLinks.ts";
@@ -13,7 +13,8 @@ import { addDays } from "./lib/liquipedia/rawStore.ts";
 import { liveEngine } from "./lib/elo/adjustments.ts";
 import { loadFeed } from "./lib/elo/history.ts";
 import { DEFAULT_PARAMS } from "./lib/elo/params.ts";
-import { acceptanceLogLikelihood, ALL_FEATURES, CHOICE_FEATURES, CHOICE_USE, choiceLogLikelihood, EloTimeline, fitAcceptance, fitChoice, fitTripWeight, HABIT_ONLY, PICK_GAIN, pickSamples, valueSamples } from "./lib/sim/value.ts";
+import { shiftedAcceptance } from "./lib/sim/attendance.ts";
+import { acceptanceLogLikelihood, acceptanceShift, ALL_FEATURES, CHOICE_FEATURES, CHOICE_USE, choiceLogLikelihood, EloTimeline, fitAcceptance, fitChoice, fitTripWeight, HABIT_ONLY, PICK_GAIN, pickSamples, valueSamples } from "./lib/sim/value.ts";
 import { BaseIndex } from "./lib/sim/travel.ts";
 
 /** Leave-future-out gate for the season simulation's field and activity models; see `docs/vrs-simulator.md`, "Field and activity models". */
@@ -320,6 +321,47 @@ const choicePass = improved("choice", 0) * 3 >= tested(0) * 2;
 const offerPass = improved("offer", 1) * 3 >= tested(1) * 2;
 console.log(`  Ships where it passes (strength adds ≥ ${VALUE_GAIN} in 2 of every 3 months): choices ${choicePass ? "yes" : "no"}, offers ${offerPass ? "yes" : "no"}.`);
 
+// --- North and South America lists: the acceptance the simulator draws from (event rates moved by strength), on their own rates and fit against the ones every other list shares; same months and gate
+
+const editionByPage = new Map(editions.map((e) => [e.page, e]));
+const strengthOf = (s: { row: number[] }) => s.row[CHOICE_FEATURES.indexOf("strength")];
+const STRENGTH_EDGES = [-0.5, 0.5, 1.5, 2.5, Infinity];
+const STRENGTH_LABELS = ["below -0.5", "-0.5 to 0.5", "0.5 to 1.5", "1.5 to 2.5", "above 2.5"];
+const subregionTests = months.flatMap((month) => {
+    const from = `${month}-01`;
+    const inTrain = (s: { date: string }) => s.date >= addDays(from, -365) && s.date < from;
+    const test = valueAll.subregionOffers.filter((s) => s.date.startsWith(month));
+    if (test.length === 0) return [];
+    const [shared, own] = [valueAll.offers, valueAll.subregionOffers].map((offers) => fitAcceptance(offers.filter(inTrain)));
+    const fields = fitFieldModel(editions, lists, { asOf: from });
+    const predicted = test.map((s) => {
+        const e = editionByPage.get(s.page!)!;
+        const rates = fields.forEvent(e, e.teams);
+        return [
+            shiftedAcceptance(rates.acceptance[s.band], acceptanceShift(shared, s.band, s.row)),
+            shiftedAcceptance(rates.subregionAcceptance[s.band], acceptanceShift(own, s.band, s.row)),
+        ];
+    });
+    const ll = [0, 1].map((i) => test.reduce((sum, s, j) => sum + Math.log(s.accepted ? predicted[j][i] : 1 - predicted[j][i]), 0) / test.length);
+    return [{ month, test, ll, predicted }];
+});
+const subregionN = subregionTests.reduce((n, m) => n + m.test.length, 0);
+const subregionLl = [0, 1].map((i) => subregionTests.reduce((s, m) => s + m.ll[i] * m.test.length, 0) / Math.max(1, subregionN));
+const subregionUp = subregionTests.filter((m) => m.ll[1] - m.ll[0] >= VALUE_GAIN).length;
+const subregionPass = subregionTests.length > 0 && subregionUp * 3 >= subregionTests.length * 2;
+console.log(`\nInvites from North and South America lists, held out by month (${subregionN}), mean log-likelihood, shared fit → their own:`);
+console.log(`  ${subregionLl.map((x) => x.toFixed(4)).join(" → ")}; up ≥ ${VALUE_GAIN} in ${subregionUp} of ${subregionTests.length} months`);
+console.log(`  by month (invites): ${subregionTests.map((m) => `${m.month} ${m.ll.map((x) => x.toFixed(3)).join(" → ")} (${m.test.length})`).join(", ")}`);
+const subregionRows = subregionTests.flatMap((m) => m.test.map((s, i) => ({ s, p: m.predicted[i] })));
+STRENGTH_LABELS.forEach((label, b) => {
+    const inBucket = subregionRows.filter(({ s }) => STRENGTH_EDGES.findIndex((edge) => strengthOf(s) <= edge) === b);
+    if (inBucket.length === 0) return;
+    const share = (of: (x: (typeof inBucket)[number]) => number) => (inBucket.reduce((n, x) => n + of(x), 0) / inBucket.length).toFixed(2);
+    console.log(`  strength ${label.padEnd(11)} accepted ${share((x) => Number(x.s.accepted))}, shared ${share((x) => x.p[0])}, own ${share((x) => x.p[1])} (${inBucket.length})`);
+});
+const subregionBeta = fitAcceptance(valueAll.subregionOffers.filter((s) => s.date >= addDays(lastDay, -365))).beta;
+console.log(`  Coefficients on the last year: ${subregionBeta.map((b) => b.toFixed(2)).join(", ")}. Own fit ships: ${subregionPass ? "yes" : "no"}.`);
+
 // --- Travel: does trip cost from the inferred base explain free choices beyond habit? Same months and gate as strength
 
 const travelSets: Array<[string, number[]]> = [
@@ -476,7 +518,6 @@ const ends: LinkEnd[] = linkPages.map((r) => {
         labels: [...labels].map(([label, count]) => ({ label, count })),
     };
 });
-const editionByPage = new Map(editions.map((e) => [e.page, e]));
 const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
 const linkStats = new Map<
     string,
@@ -538,7 +579,7 @@ for (const [rule, s] of [...linkStats].sort()) {
 
 console.log(`\nBands: ${BAND_LABELS.join(", ")}.`);
 console.log(
-    `Gate: fields ${fieldPass ? "PASS" : "FAIL"} (model < fallback < uniform, model < best remaining); activity ${activityPass ? "PASS" : "FAIL"} (deviance below the band mean in both half years); value in offers ${offerPass ? "PASS" : "FAIL"} (strength adds ≥ ${VALUE_GAIN} log-likelihood in 2 of every 3 months).`
+    `Gate: fields ${fieldPass ? "PASS" : "FAIL"} (model < fallback < uniform, model < best remaining); activity ${activityPass ? "PASS" : "FAIL"} (deviance below the band mean in both half years); value in offers ${offerPass ? "PASS" : "FAIL"} (strength adds ≥ ${VALUE_GAIN} log-likelihood in 2 of every 3 months); own fit for North and South America lists ${subregionPass ? "PASS" : "FAIL"} (same bar over the shared fit).`
 );
 console.log(`Done in ${((Date.now() - started) / 1000).toFixed(1)} s.`);
 if (!fieldPass || !activityPass) process.exit(1);

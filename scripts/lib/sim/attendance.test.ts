@@ -96,6 +96,7 @@ describe("resolveField with a sampler", () => {
         subregion: null,
         sameRegion: null,
         acceptance: new Array<number>(BANDS).fill(1),
+        subregionAcceptance: new Array<number>(BANDS).fill(1),
         learnedRule: null,
         seriesWeight: 0,
         ...overrides,
@@ -121,6 +122,27 @@ describe("resolveField with a sampler", () => {
         expect(resolve(event({}), declines).field.map((f) => f.team)).toEqual(["T3", "T4", "T5", "T6"]);
         expect(shiftedAcceptance(1, -20)).toBe(1);
         expect(shiftedAcceptance(0.5, Math.log(3))).toBeCloseTo(0.75, 12);
+    });
+
+    it("uses North and South America rates and shifts on those lists only", () => {
+        const americas = Array.from({ length: 20 }, (_, i) => entry(`N${i + 1}`, i + 1, "Americas", i + 1, "North America"));
+        const subregionAcceptance = new Array<number>(BANDS).fill(0.5);
+        subregionAcceptance[0] = 0;
+        const s = sampler(model({ subregionAcceptance }), {
+            acceptShift: (team, _, list) => (list === "North America" ? (team === "N11" ? -20 : 20) : -20),
+        });
+        const e = event({
+            teams: 4,
+            invites: {
+                slots: [
+                    { list: "Americas", month: "2026-12", count: 2 },
+                    { list: "North America", month: "2026-12", count: 2 },
+                ],
+                qualifiers: [],
+                verified: false,
+            },
+        });
+        expect(resolve(e, s, americas).field.map((f) => f.team)).toEqual(["N1", "N2", "N12", "N13"]);
     });
 
     it("lets a forced team take an offer that reaches it even if its band declines", () => {
@@ -227,6 +249,7 @@ describe("canEnterEvent", () => {
         subregion: null,
         sameRegion: 0.975,
         acceptance: new Array<number>(BANDS).fill(1),
+        subregionAcceptance: new Array<number>(BANDS).fill(1),
         learnedRule: null,
         seriesWeight: 0,
         ...overrides,

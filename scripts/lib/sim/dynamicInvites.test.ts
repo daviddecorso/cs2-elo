@@ -5,7 +5,7 @@ import type { Region, Roster } from "../../../src/vrs/types.ts";
 import type { Matchdata } from "../vrs/buildMatchdata.ts";
 import { freeze } from "../vrs/oneTeam.ts";
 import { loadWorld, rerun, type RerunResult } from "../vrs/valveWorld.ts";
-import type { FieldEntry, FieldEvent, FieldSampler, ListEntry, Subregion } from "./attendance.ts";
+import { resolveField, type FieldEntry, type FieldEvent, type FieldSampler, type ListEntry } from "./attendance.ts";
 import type { EventConfig } from "./config.ts";
 import {
     exactChronologicalRescore,
@@ -20,6 +20,7 @@ import { buildOptions } from "./plan/options.ts";
 import { planRun, scoreSchedule } from "./plan/planShard.ts";
 import type { SeriesModel } from "./predict.ts";
 import { runSeason, type SeasonEvent, type SeasonInput } from "./season.ts";
+import type { Subregion } from "./subregion.ts";
 import { latestLineups, simulationDelta } from "./vrsProjection.ts";
 
 const makeList = (rows: Array<[string, number, number, Region?, Subregion?]>): ListEntry[] =>
@@ -162,6 +163,52 @@ describe("extractInviteGates", () => {
         expect(saGates[0].minPoints).toBe(1600);
     });
 
+    it("offers a North America slot at the same odds as resolveField", () => {
+        const list = makeList(Array.from({ length: 30 }, (_, i) => [`N${i + 1}`, i + 1, 2000 - i * 20, "Americas", "North America"]));
+        const flat = new Array<number>(BANDS).fill(1 / BANDS);
+        const model: EventFieldModel = {
+            region: "Americas",
+            subregion: "North America",
+            sameRegion: 1,
+            acceptance: flat.map(() => 1),
+            subregionAcceptance: flat.map(() => 0.4),
+            qualifier: flat,
+            open: flat,
+            learnedRule: null,
+            seriesWeight: 1,
+        };
+        const event: FieldEvent = {
+            slug: "na",
+            region: "Americas",
+            tier: 1,
+            teams: 4,
+            announced: [],
+            announcedVia: {},
+            invites: { slots: [{ list: "North America", month: "2027-02", count: 4 }], qualifiers: [], verified: true },
+        };
+        for (const seed of [1, 2, 3, 4, 5]) {
+            const sampler: FieldSampler = { seed, model, unranked: [], pace: () => 1, acceptShift: (team, _, on) => (on === "North America" && Number(team.slice(1)) % 2 ? -1 : 1) };
+            const { field } = resolveField(event, () => list, list, () => false, sampler);
+            const gates = extractInviteGates({
+                event,
+                listFor: () => list,
+                checkpointForMonth: () => 0,
+                seedList: list,
+                latestCheckpoint: 0,
+                declines: () => false,
+                sampler,
+                actualField: field,
+                reachField: () => null,
+                team: "Focal",
+                region: "Americas",
+                subregion: "North America",
+            });
+            const lastIn = list.filter((e) => field.some((f) => f.team === e.team)).at(-1)!;
+            expect(lastIn.team).not.toBe("N4");
+            expect(gates[0]).toMatchObject({ checkpoint: 0, minPoints: lastIn.points, viaOpen: false });
+        }
+    });
+
     it("converts open-slot welcomes band into a checkpoint points threshold", () => {
         const list = makeList(Array.from({ length: 25 }, (_, i) => [`T${i + 1}`, i + 1, 2000 - i * 30]));
         const openBands = new Array<number>(BANDS).fill(0);
@@ -173,6 +220,7 @@ describe("extractInviteGates", () => {
             subregion: null,
             sameRegion: null,
             acceptance: new Array<number>(BANDS).fill(1),
+            subregionAcceptance: new Array<number>(BANDS).fill(1),
             qualifier: new Array<number>(BANDS).fill(0),
             open: openBands,
             learnedRule: null,

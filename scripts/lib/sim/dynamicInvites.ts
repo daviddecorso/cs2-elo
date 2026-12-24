@@ -5,27 +5,27 @@ import type { FrozenWorld } from "../vrs/oneTeam.ts";
 import { computeStandings } from "../vrs/valveModel.ts";
 import { rerun } from "../vrs/valveWorld.ts";
 import {
+    acceptanceOn,
     isLowerTier,
     LOWER_TIER_TOP_RANK,
     onList,
     ordered,
     rankOn,
-    shiftedAcceptance,
     welcomes,
     type FieldEntry,
     type FieldEvent,
     type FieldSampler,
     type LinkedSlots,
     type ListEntry,
-    type Subregion,
 } from "./attendance.ts";
 import { slotKey } from "./catalog.ts";
 import type { VrsList } from "./config.ts";
-import { BAND_EDGES, BANDS, bandOf } from "./fieldModel.ts";
+import { BAND_EDGES, BANDS } from "./fieldModel.ts";
 import type { StageSlots } from "./invites.ts";
 import { cutFragment, ledgerFragment, rescoreOne, type Delta, type Fragment, type OptimizerSetup, type OptimizerTeam } from "./optimizer.ts";
 import { makeRng, subSeed } from "./rng.ts";
 import type { SeasonInput } from "./season.ts";
+import type { Subregion } from "./subregion.ts";
 import type { TeamId } from "./types.ts";
 import { applyDelta } from "./vrsProjection.ts";
 
@@ -189,9 +189,7 @@ export const extractInviteGates = (args: ExtractGateInput): InviteGate[] => {
             if (!eligibleRival(e) || (sampler?.drawable && !sampler.drawable.has(e.team))) continue;
             if (sampler) {
                 const u = uniform(sampler, key, e.team);
-                const band = bandOf(e.globalRank);
-                const accept = sampler.acceptShift ? shiftedAcceptance(sampler.model.acceptance[band], sampler.acceptShift(e.team, band)) : sampler.model.acceptance[band];
-                if (u >= Math.min(1, accept * sampler.pace(e.team))) continue;
+                if (u >= Math.min(1, acceptanceOn(sampler, e, slot.list) * sampler.pace(e.team))) continue;
             }
             taken.set(e.team, "vrs");
             accepted.push(e);

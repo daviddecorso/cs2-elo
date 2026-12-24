@@ -470,9 +470,10 @@ const genericFormat = (page: string, teams: number, tier: number | null, kind: E
     ];
 };
 
-/** Liquipedia's `participantsnumber` counts participant rows and TBD prize rows together; prefer the participant count when the prize table covers exactly that many places. */
+/** Liquipedia's `participantsnumber` is -1 on many open qualifiers, and elsewhere can count participant rows and TBD prize rows together; prefer the participant count when the prize table covers exactly that many places. */
 export const listedTeamCount = (rows: RawRow[], page: string, listedTeams: number): number => {
     const participants = participantRows(rows, page).length;
+    if (participants > 0 && !(listedTeams > 0)) return participants;
     if (participants === 0 || listedTeams <= participants) return listedTeams;
     const table = tableFor(rows, page);
     if (!table) return listedTeams;

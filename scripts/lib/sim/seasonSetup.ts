@@ -8,18 +8,18 @@ import { addDays } from "../liquipedia/rawStore.ts";
 import { readUpcoming, UPCOMING_DAYS } from "../liquipedia/upcoming.ts";
 import type { Matchdata, Overrides, ValvePlayer } from "../vrs/buildMatchdata.ts";
 import { isMajorTier } from "../vrs/majorStages.ts";
-import { publishedSnapshotDates, readPriorRegionalRosters, readPublishedSnapshot } from "../vrs/publishedStandings.ts";
+import { findLatestSnapshot, publishedSnapshotDates, readPriorRegionalRosters, readPublishedSnapshot } from "../vrs/publishedStandings.ts";
 import { loadValveCjs } from "../vrs/valveModel.ts";
 import { lineupKeepsLinks, loadWorld } from "../vrs/valveWorld.ts";
 import { capsFor, fitActivity, lanHabit } from "./activity.ts";
-import { canEnterEvent, type ListEntry, type Subregion } from "./attendance.ts";
+import { canEnterEvent, type AcceptShift, type ListEntry } from "./attendance.ts";
 import { BANDS, bandOf, fitFieldModel, type EventFieldModel } from "./fieldModel.ts";
-import { categoryOf, HISTORY_FROM, lineupRegion, pastEditions, readAttendance, readHistoryRows, readMatchHistory, type PastEdition } from "./history.ts";
+import { categoryOf, HISTORY_FROM, lineupRegion, nickCountries, pastEditions, readAttendance, readHistoryRows, readMatchHistory, type PastEdition } from "./history.ts";
 import { buildCatalog, fitPrizeSplits, kindOf, rankedRules, slotKey, type CatalogEvent, type CatalogScope, type CountryRegion, type RankedRules } from "./catalog.ts";
 import { backtestProjections, projectEditions, projectionCategory, projectionChances, seriesKey } from "./series.ts";
 import { unannouncedEvents } from "./unannounced.ts";
 import { qualifierLinks, type LinkEnd } from "./qualifierLinks.ts";
-import { AffinityIndex, nickCountries } from "./affinity.ts";
+import { AffinityIndex } from "./affinity.ts";
 import { acceptanceShift, CHOICE_USE, choiceRow, EloTimeline, fitAcceptance, fitChoice, fitTripWeight, HABIT_ONLY, pickSamples, valueSamples } from "./value.ts";
 import { BaseIndex, daysBetween, tripCost } from "./travel.ts";
 import { EVENTS_DIR, loadEventConfigs, type EventConfig } from "./config.ts";
@@ -30,6 +30,7 @@ import { teamUniverse, type OptimizeRunContext, type OptimizerSetup, type Optimi
 import { resolveParticipants, templatePages } from "./participants.ts";
 import { DRIFT_PER_DAY, Predictor } from "./predict.ts";
 import { volumeBaselines, type Caps, type VolumeBaselines } from "./schedule.ts";
+import { isSubregionList, subregionOfCountries, type Subregion } from "./subregion.ts";
 import type { TeamId } from "./types.ts";
 import { entryStages, publicationDates, type SeasonEvent, type SeasonFields, type SeasonInput } from "./season.ts";
 import { addAnnouncedLineups, canonicalEventId, canonicalTeamId,latestLineups, preferSquads, simulationDelta, type ProjectedRoster } from "./vrsProjection.ts";
@@ -43,7 +44,6 @@ const MIN_SHARED_PLAYERS = 3;
 /** An unranked team is drawable into open slots when it played this many matches in the last `ACTIVE_DAYS`. */
 const MIN_ACTIVE_MATCHES = 5;
 const ACTIVE_DAYS = 120;
-const SOUTH_AMERICA = new Set(["ar", "bo", "br", "cl", "co", "ec", "gy", "pe", "py", "sr", "uy", "ve"]);
 
 const dayOf = (t: number) => new Date(t * 1000).toISOString().slice(0, 10);
 
@@ -206,10 +206,15 @@ export const loadSeasonSetup = ({
             return null;
         }
     };
+    let latestSnapshot: ReturnType<typeof snapshot> | undefined;
+    const latest = () => {
+        if (latestSnapshot === undefined) latestSnapshot = snapshot(findLatestSnapshot(VALVE_ROOT));
+        return latestSnapshot;
+    };
     const previousNames = new Map<string, string[]>();
     // Hand-written configs carry fields keyed after the fact, so a hindcast plays every event generically.
     const configs = (hindcast ? [] : loadEventConfigs()).map((c) => {
-        const resolved = resolveParticipants(c, { matchRows, placementRows, invites: inviteConfigs, snapshot });
+        const resolved = resolveParticipants(c, { matchRows, placementRows, invites: inviteConfigs, snapshot, latest });
         for (const [team, names] of resolved.previousNames) previousNames.set(team, [...new Set([...(previousNames.get(team) ?? []), ...names])]);
         return resolved.config;
     });
@@ -332,9 +337,7 @@ export const loadSeasonSetup = ({
     };
     const subregionOf = (team: string): Subregion | null => {
         const players: ValvePlayer[] = lineups.get(resolveTeamId(team))?.players ?? [];
-        if (players.length === 0) return null;
-        const south = players.filter((p) => SOUTH_AMERICA.has(String(p.countryIso ?? "").toLowerCase())).length;
-        return south * 2 > players.length ? "South America" : "North America";
+        return subregionOfCountries(players.map((p) => str(p.countryIso)));
     };
     const listEntries = (rosters: Roster[]): ListEntry[] => {
         const seen = new Set<string>();
@@ -607,7 +610,7 @@ export const loadSeasonSetup = ({
         }
     }
     const affinity = new Map<string, (team: string) => number>();
-    const acceptance = new Map<string, (team: string, band: number) => number>();
+    const acceptance = new Map<string, AcceptShift>();
     let trips: SeasonSetup["trips"] = null;
     if (learned) {
         const index = new AffinityIndex(editions);
@@ -624,7 +627,7 @@ export const loadSeasonSetup = ({
         const timeline = new EloTimeline(predictions, (link) => nickOf(link) ?? link);
         const samples = valueSamples(editions, allLists, index, countries, timeline, { from: addDays(asOf, -365), to: tomorrow });
         const beta = fitChoice(samples.choices, value ? CHOICE_USE : HABIT_ONLY);
-        const offers = value ? fitAcceptance(samples.offers) : null;
+        const offers = value ? { shared: fitAcceptance(samples.offers), subregion: fitAcceptance(samples.subregionOffers) } : null;
         timeline.advanceTo(addDays(asOf, 1));
         const ratings = new Map<string, number | null>();
         const ratingOf = (team: string) => {
@@ -677,7 +680,7 @@ export const loadSeasonSetup = ({
                 if (w === undefined) weights.set(team, (w = Math.exp(rowOf(team).reduce((s, x, i) => s + x * beta[i], 0))));
                 return w;
             });
-            if (offers) acceptance.set(e.config.slug, (team, band) => acceptanceShift(offers, band, rowOf(team)));
+            if (offers) acceptance.set(e.config.slug, (team, band, list) => acceptanceShift(isSubregionList(list) ? offers.subregion : offers.shared, band, rowOf(team)));
         }
     }
     const capCache = new Map<string, Caps>();

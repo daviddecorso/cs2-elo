@@ -312,6 +312,11 @@ describe("genericEvent", () => {
         expect(withBracket.config.assumed).toEqual([]);
     });
 
+    it("counts participant rows when participantsnumber is -1", () => {
+        const rows = repeat(8, () => slot("X", ""));
+        expect(genericEvent(tournament("X", { participantsnumber: -1 }), ctxOf(rows)).teams).toBe(8);
+    });
+
     it("keeps participantsnumber when TBD slots remain or the prize table spans the larger field", () => {
         const withTbd = [
             ...repeat(4, (i) => slot("X", `Open Qualifier #${i + 1}`, `T${i}`)),

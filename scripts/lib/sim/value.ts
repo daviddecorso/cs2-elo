@@ -2,9 +2,9 @@ import type { Roster } from "../../../src/vrs/types.ts";
 import type { SeriesPrediction } from "../elo/engine.ts";
 import { addDays } from "../liquipedia/rawStore.ts";
 import { AffinityIndex, busyAt, type AffinityEvent } from "./affinity.ts";
-import { LOWER_TIER_TOP_RANK } from "./attendance.ts";
-import { bandOf, BANDS } from "./fieldModel.ts";
+import { bandOf, BANDS, vrsOffers } from "./fieldModel.ts";
 import type { PastEdition } from "./history.ts";
+import { isSubregionList } from "./subregion.ts";
 import { daysBetween, tripCost, type BaseIndex } from "./travel.ts";
 
 /** Strength against an event's field joins habit in who attends and who accepts a VRS invite; see `docs/vrs-simulator.md`, "Value in attendance". */
@@ -103,7 +103,7 @@ export interface OfferSample {
     players?: string[];
 }
 
-/** Free choices within band and region cells (as `affinitySamples`) and VRS offers (as `fitFieldModel` derives them) of labelled editions in [from, to), with strength from `timeline`. */
+/** Free choices within band and region cells (as `affinitySamples`) and VRS offers (`vrsOffers`, North and South America lists apart) of labelled editions in [from, to), with strength from `timeline`. */
 export const valueSamples = (
     editions: PastEdition[],
     lists: Array<{ date: string; rosters: Roster[] }>,
@@ -112,11 +112,12 @@ export const valueSamples = (
     timeline: EloTimeline,
     range: { from: string; to: string },
     bases?: BaseIndex
-): { choices: ChoiceSample[]; offers: OfferSample[] } => {
+): { choices: ChoiceSample[]; offers: OfferSample[]; subregionOffers: OfferSample[] } => {
     const listByDate = new Map(lists.map((l) => [l.date, l.rosters]));
     const busy = busyAt(editions);
     const choices: ChoiceSample[] = [];
     const offers: OfferSample[] = [];
+    const subregionOffers: OfferSample[] = [];
     for (const e of [...editions].sort((a, b) => a.startDate.localeCompare(b.startDate))) {
         if (e.startDate < range.from || e.startDate >= range.to || !e.listDate || !e.labeled) continue;
         const rosters = listByDate.get(e.listDate);
@@ -167,28 +168,13 @@ export const valueSamples = (
             choices.push({ date: e.startDate, chosen: cell.indexOf(r), rows: cell.map(rowOf) });
         }
 
-        const attending = new Set(e.attendees.flatMap((a) => (a.globalRank === null ? [] : [a.globalRank])));
-        const lowerTier = /^Tier 2/.test(e.publisherTier);
-        const byList = new Map<string, number[]>();
-        for (const a of e.attendees) {
-            const list = a.vrs?.list;
-            if (a.label !== "vrs" || !list || list === "North America" || list === "South America" || a.globalRank === null) continue;
-            const rank = list === "Global" ? a.globalRank : a.region === list ? a.regionalRank : null;
-            if (rank !== null) byList.set(list, [...(byList.get(list) ?? []), rank]);
-        }
-        for (const [list, ranks] of byList) {
-            const cutoff = Math.max(...ranks);
-            for (const r of rosters) {
-                const rank = list === "Global" ? r.globalRank : r.region === list ? r.regionalRank : null;
-                if (rank === null || rank > cutoff || r.globalRank === null) continue;
-                const accepted = attending.has(r.globalRank);
-                if (accepted && !ranks.includes(rank)) continue;
-                if (!accepted && ((lowerTier && r.globalRank <= LOWER_TIER_TOP_RANK) || isBusy(r))) continue;
-                offers.push({ date: e.startDate, band: bandOf(r.globalRank), accepted, row: rowOf(r), page: e.page, players: r.players });
-            }
+        for (const { list, roster, accepted } of vrsOffers(e, rosters, countries)) {
+            if (!accepted && isBusy(roster)) continue;
+            const into = isSubregionList(list) ? subregionOffers : offers;
+            into.push({ date: e.startDate, band: bandOf(roster.globalRank), accepted, row: rowOf(roster), page: e.page, players: roster.players });
         }
     }
-    return { choices, offers };
+    return { choices, offers, subregionOffers };
 };
 
 /** Gaussian elimination with partial pivoting for a small positive-definite system. */
@@ -355,11 +341,13 @@ export const fitAcceptance = (samples: OfferSample[], use: number[] = ALL_FEATUR
     return { intercepts: theta.slice(0, BANDS), beta, center };
 };
 
+const acceptanceChance =(model: AcceptanceModel, s: Pick<OfferSample, "band" | "row">) =>
+    1 / (1 + Math.exp(-(model.intercepts[s.band] + dot(model.beta, s.row))));
+
 export const acceptanceLogLikelihood = (model: AcceptanceModel, samples: OfferSample[]) => {
     let ll = 0;
     for (const s of samples) {
-        const p = 1 / (1 + Math.exp(-(model.intercepts[s.band] + dot(model.beta, s.row))));
-        const c = Math.min(1 - 1e-6, Math.max(1e-6, p));
+        const c = Math.min(1 - 1e-6, Math.max(1e-6, acceptanceChance(model, s)));
         ll += s.accepted ? Math.log(c) : Math.log(1 - c);
     }
     return samples.length ? ll / samples.length : 0;

@@ -5,7 +5,7 @@ import type { Region, Roster } from "../../../src/vrs/types.ts";
 import type { RawRow } from "../elo/normalize.ts";
 import type { EventConfig, StageConfig } from "./config.ts";
 import type { InviteConfig } from "./invites.ts";
-import { drawSeeds, previousNames, resolveParticipants, vrsStages } from "./participants.ts";
+import { drawSeeds, previousNames, resolveParticipants, swissField, vrsStages } from "./participants.ts";
 
 const opp = (page: string) => ({ template: page.toLowerCase(), teamtemplate: { template: page.toLowerCase(), page } });
 const match = (id: string, a: string, b: string, page = "Ev", section = "Group A"): RawRow => ({
@@ -107,6 +107,24 @@ describe("previousNames", () => {
     });
 });
 
+describe("swissField", () => {
+    const stage: StageConfig = { id: "swiss", name: "Swiss stage", page: "Major", format: "swiss", bestOf: { default: 3 }, invited: [], advance: 2, exits: {} };
+
+    it("seeds the announced teams by global VRS rank", () => {
+        expect(swissField(stage, "Major", rows, standings, new Map())).toEqual(["D", "B", "C", "E"]);
+    });
+
+    it("waits for the whole field", () => {
+        expect(swissField(stage, "Major", rows.slice(1), standings, new Map())).toBe("3 of 4 teams announced");
+        expect(swissField(stage, "Major", [], standings, new Map())).toBe("no teams announced yet");
+    });
+
+    it("stays pending when a team has no ranked roster", () => {
+        const stray = participant("Z", "Asia", "z");
+        expect(swissField(stage, "Major", [...rows.slice(0, 3), stray], standings, new Map())).toBe("no ranked roster for Z");
+    });
+});
+
 describe("resolveParticipants", () => {
     it("keeps a config list and leaves Major stages pending without a snapshot", () => {
         const config: EventConfig = {
@@ -121,7 +139,7 @@ describe("resolveParticipants", () => {
                 { ...group, id: "g", invited: ["P", "Q", "R", "S"] },
             ],
         };
-        const out = resolveParticipants(config, { matchRows: [], placementRows: rows, invites: [invite], snapshot: () => null });
+        const out = resolveParticipants(config, { matchRows: [], placementRows: rows, invites: [invite], snapshot: () => null, latest: () => null });
         expect(out.sources).toEqual({ g: "config" });
         expect(out.unresolved).toEqual(["Stage 1: Valve snapshot 2026-11-02 not published locally"]);
     });
@@ -135,7 +153,7 @@ describe("resolveParticipants", () => {
             ...draw("Group B", [["MOUZ", "TYLOO"], ["9z Team", "BetBoom Team"], ["Aurora Gaming", "Team Liquid"], ["PARIVISION", "G2 Esports"], ["TYLOO", "9z Team"], ["Aurora Gaming", "G2 Esports"]]),
         ];
         const blank = { ...beijing, stages: beijing.stages.map((s) => (s.invited ? { ...s, invited: [] } : s)) };
-        const out = resolveParticipants(blank, { matchRows, placementRows: [], invites: [], snapshot: () => null });
+        const out = resolveParticipants(blank, { matchRows, placementRows: [], invites: [], snapshot: () => null, latest: () => null });
         expect(out.unresolved).toEqual([]);
         expect(out.config.stages.map((s) => s.invited)).toEqual(beijing.stages.map((s) => s.invited));
     });

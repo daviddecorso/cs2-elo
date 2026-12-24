@@ -83,15 +83,6 @@ export interface AffinitySample {
 
 export const emptyCell = () => new Array<number>(PATTERNS).fill(0);
 
-/** Each player's latest country among past attendees, for lineups known only by nick. */
-export const nickCountries = (editions: PastEdition[]): Map<string, string> => {
-    const out = new Map<string, string>();
-    for (const e of [...editions].sort((a, b) => a.startDate.localeCompare(b.startDate))) {
-        for (const a of e.attendees) for (const p of a.players ?? []) if (p.country) out.set(p.nick, p.country);
-    }
-    return out;
-};
-
 /** Nicks at editions overlapping `e` where either is a LAN, which the simulation treats as a clash (online events never clash with each other). */
 export const busyAt = (editions: PastEdition[]) => {
     const byStart = [...editions].sort((a, b) => a.startDate.localeCompare(b.startDate));

@@ -61,6 +61,14 @@ export interface PastEdition {
     labeled: boolean;
 }
 
+/** Each player's latest country among past attendees by lowercase nick, for lineups known only by nick. */
+export const nickCountries = (editions: PastEdition[]): Map<string, string> => {
+    const out = new Map<string, string>();
+    for (const e of [...editions].sort((a, b) => a.startDate.localeCompare(b.startDate))) {
+        for (const a of e.attendees) for (const p of a.players ?? []) if (p.country) out.set(p.nick, p.country);
+    }
+    return out;
+};
 
 /** Per event id, each team with an unforfeited match there and the first lineup it fielded. */
 export type Attendance = Map<string, Map<string, ValvePlayer[]>>;

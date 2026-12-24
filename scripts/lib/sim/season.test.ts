@@ -199,7 +199,7 @@ describe("runSeason", () => {
         const flat = new Array<number>(BANDS).fill(1 / BANDS);
         const fields: SeasonFields = {
             models: new Map([
-                ["drawn", { open: flat, qualifier: flat, region: null, subregion: null, sameRegion: null, acceptance: flat.map(() => 1), learnedRule: null, seriesWeight: 0 }],
+                ["drawn", { open: flat, qualifier: flat, region: null, subregion: null, sameRegion: null, acceptance: flat.map(() => 1), subregionAcceptance: flat.map(() => 1), learnedRule: null, seriesWeight: 0 }],
             ]),
             unranked: [],
             drawable: new Set(pool.slice(0, 6)),

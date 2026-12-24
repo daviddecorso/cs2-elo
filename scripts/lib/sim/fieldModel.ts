@@ -1,8 +1,8 @@
 import type { Region, Roster } from "../../../src/vrs/types.ts";
-import type { Subregion } from "./attendance.ts";
 import type { InviteRule, VrsList } from "./config.ts";
-import type { ActivityCategory, PastEdition } from "./history.ts";
+import { nickCountries, type ActivityCategory, type PastEdition } from "./history.ts";
 import { seriesKey } from "./series.ts";
+import { isSubregionList, subregionOfCountries, type Subregion } from "./subregion.ts";
 
 /** Upper global rank of each band; past the last edge, and unranked teams, fall in the last band. */
 export const BAND_EDGES = [10, 20, 35, 60, 100, 150, 250];
@@ -38,6 +38,8 @@ export interface EventFieldModel {
     sameRegion: number | null;
     /** Chance a team in each band takes a VRS invite it is offered. */
     acceptance: number[];
+    /** The same for invites from the North or South America list, learned from those invites alone. */
+    subregionAcceptance: number[];
     /** Slot mix of the series' latest labeled edition, sized to this event, when it invited from a VRS list. */
     learnedRule: InviteRule | null;
     /** Weighted attendees behind the series level, 0 when the event has no past editions. */
@@ -90,6 +92,44 @@ const shrink = (c: Counts | undefined, prior: number[], kappa: number): number[]
     prior.map((p, b) => ((c?.bands[b] ?? 0) + kappa * p) / ((c?.n ?? 0) + kappa));
 
 const shrinkShare = (hits: number, n: number, prior: number, kappa: number) => (hits + kappa * prior) / (n + kappa);
+
+/** One VRS invite that reached a roster. */
+export interface VrsOffer {
+    list: VrsList;
+    roster: Roster;
+    accepted: boolean;
+}
+
+/** The VRS invites behind a labelled edition's field: on each list it invited from, every team above the last one to accept was offered first. Teams that came another way or that a Tier 2 event can't invite are left out; whether a decliner was busy elsewhere is the caller's to judge. */
+export const vrsOffers = (e: PastEdition, rosters: Roster[], countries: Map<string, string>): VrsOffer[] => {
+    const attending = new Set(e.attendees.flatMap((a) => (a.globalRank === null ? [] : [a.globalRank])));
+    const lowerTier = /^Tier 2/.test(e.publisherTier);
+    const invited = new Map<VrsList, Set<number>>();
+    for (const a of e.attendees) {
+        const list = a.vrs?.list;
+        if (a.label !== "vrs" || !list || a.globalRank === null) continue;
+        invited.set(list, (invited.get(list) ?? new Set()).add(a.globalRank));
+    }
+    const rankOn = (r: Roster, list: VrsList): number | null => {
+        if (list === "Global") return r.globalRank;
+        if (!isSubregionList(list)) return r.region === list ? r.regionalRank : null;
+        if (r.region !== "Americas") return null;
+        return subregionOfCountries(r.players.map((nick) => countries.get(nick.toLowerCase()))) === list ? r.globalRank : null;
+    };
+    return [...invited].flatMap(([list, invitees]) => {
+        const listed = rosters.flatMap((roster) => {
+            const rank = rankOn(roster, list);
+            return rank === null || roster.globalRank === null ? [] : [{ roster, rank, globalRank: roster.globalRank }];
+        });
+        const cutoff = Math.max(...listed.filter((x) => invitees.has(x.globalRank)).map((x) => x.rank));
+        return listed.flatMap(({ roster, rank, globalRank }): VrsOffer[] => {
+            if (rank > cutoff) return [];
+            if (invitees.has(globalRank)) return [{ list, roster, accepted: true }];
+            if (attending.has(globalRank) || (lowerTier && globalRank <= LOWER_TIER_TOP_RANK)) return [];
+            return [{ list, roster, accepted: false }];
+        });
+    });
+};
 
 /** Fits band histograms, region affinity and VRS acceptance from past editions; `lists` are the published lists editions were ranked on. */
 export const fitFieldModel = (editions: PastEdition[], lists: Array<{ date: string; rosters: Roster[] }>, opts: FieldModelOptions): FieldModel => {
@@ -144,7 +184,7 @@ export const fitFieldModel = (editions: PastEdition[], lists: Array<{ date: stri
         }
     }
 
-    // --- VRS acceptance: on the list an edition was ranked on, every team above the last one to accept was offered first.
+    // --- VRS acceptance, with North and South America lists tallied apart from the rest
     const accepted = new Map<string, number[]>();
     const declined = new Map<string, number[]>();
     const bump = (into: Map<string, number[]>, key: string, band: number) => {
@@ -159,41 +199,21 @@ export const fitFieldModel = (editions: PastEdition[], lists: Array<{ date: stri
         const ranks = new Set(e.attendees.flatMap((a) => (a.globalRank === null ? [] : [a.globalRank])));
         busy.set(e.listDate, [...(busy.get(e.listDate) ?? []), { page: e.page, start: e.startDate, end: e.endDate, ranks }]);
     }
-    const onListRank = (r: Roster, list: VrsList): number | null =>
-        list === "Global" ? r.globalRank : r.region === list ? r.regionalRank : null;
+    const acceptanceKeys = (category: ActivityCategory, series: string, subregion: boolean) =>
+        ["all", category, `series:${series}`].map((k) => (subregion ? `subregion|${k}` : k));
+    const countries = nickCountries(past);
     for (const e of past) {
         const rosters = e.listDate ? listByDate.get(e.listDate) : undefined;
         if (!rosters || !e.labeled) continue;
-        const attending = new Set(e.attendees.flatMap((a) => (a.globalRank === null ? [] : [a.globalRank])));
-        const lowerTier = /^Tier 2/.test(e.publisherTier);
         const overlapping = (busy.get(e.listDate!) ?? []).filter((o) => o.start <= e.endDate && o.end >= e.startDate && o.page !== e.page);
-        const byList = new Map<VrsList, number[]>();
-        for (const a of e.attendees) {
-            const list = a.vrs?.list;
-            if (a.label !== "vrs" || !list || list === "North America" || list === "South America" || a.globalRank === null) continue;
-            const rank = list === "Global" ? a.globalRank : a.region === list ? a.regionalRank : null;
-            if (rank !== null) byList.set(list, [...(byList.get(list) ?? []), rank]);
-        }
-        for (const [list, ranks] of byList) {
-            const cutoff = Math.max(...ranks);
-            for (const r of rosters) {
-                const rank = onListRank(r, list);
-                if (rank === null || rank > cutoff || r.globalRank === null) continue;
-                const band = bandOf(r.globalRank);
-                const groupKeys = [e.category, `series:${e.series}`];
-                if (attending.has(r.globalRank)) {
-                    if (ranks.includes(rank)) for (const k of ["all", ...groupKeys]) bump(accepted, k, band);
-                    continue;
-                }
-                if (lowerTier && r.globalRank <= LOWER_TIER_TOP_RANK) continue;
-                if (overlapping.some((o) => o.ranks.has(r.globalRank!))) continue;
-                for (const k of ["all", ...groupKeys]) bump(declined, k, band);
-            }
+        for (const { list, roster, accepted: took } of vrsOffers(e, rosters, countries)) {
+            if (!took && overlapping.some((o) => o.ranks.has(roster.globalRank!))) continue;
+            for (const k of acceptanceKeys(e.category, e.series, isSubregionList(list))) bump(took ? accepted : declined, k, bandOf(roster.globalRank));
         }
     }
-    const acceptanceFor = (category: ActivityCategory, series: string): number[] => {
+    const acceptanceFor = (category: ActivityCategory, series: string, subregion: boolean): number[] => {
         let prior = new Array<number>(BANDS).fill(0.5);
-        for (const key of ["all", category, `series:${series}`]) {
+        for (const key of acceptanceKeys(category, series, subregion)) {
             const acc = accepted.get(key);
             const dec = declined.get(key);
             prior = prior.map((p, b) => shrinkShare(acc?.[b] ?? 0, (acc?.[b] ?? 0) + (dec?.[b] ?? 0), p, acceptanceKappa));
@@ -259,7 +279,8 @@ export const fitFieldModel = (editions: PastEdition[], lists: Array<{ date: stri
                 region,
                 subregion: subregionFromName(`${event.page} ${event.name}`),
                 sameRegion: region ? same : null,
-                acceptance: acceptanceFor(event.category, seriesKey(event.page)),
+                acceptance: acceptanceFor(event.category, seriesKey(event.page), false),
+                subregionAcceptance: acceptanceFor(event.category, seriesKey(event.page), true),
                 learnedRule: opts.series === false ? null : learnedRule(event, teams),
                 seriesWeight: k[3] ? (open.get(k[3])?.n ?? 0) : 0,
             };

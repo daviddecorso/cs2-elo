@@ -220,7 +220,7 @@ Who fills an event's open slots, and how much each team plays, learned from past
 
 - **Band histogram.** Shrunk level by level (κ = 16 attendees each): uniform → category → category × region → category × region × prize band (under $10k, $50k, $250k, above) → series. A second histogram counts only attendees labeled `qualifier`, shrunk from the open one.
 - **Region.** An event's region is its location's, else its series' if 70% of past attendees came from one region. The share of attendees from that region is learned the same way; a global event has none.
-- **VRS acceptance.** For each labeled edition and each Valve list it invited from, the cutoff is the worst list rank that accepted. Every team above it on the list that didn't attend declined, unless the top-12 rule barred it or it played an overlapping event (both are hard declines in the simulation). Acceptance by band is shrunk series → category → all, with a prior of 4 offers at 0.5.
+- **VRS acceptance.** For each labeled edition and each Valve list it invited from, the cutoff is the worst list rank that accepted. Every team above it on the list that didn't attend declined, unless the top-12 rule barred it or it played an overlapping event (both are hard declines in the simulation). Acceptance by band is shrunk series → category → all, with a prior of 4 offers at 0.5. North and South America lists are tallied together and apart from the rest (`subregionAcceptance`), walking the Americas rosters of that half by global rank; a roster is South American when most of its players are, by their latest known country (`subregion.ts`). See [North and South America lists](#north-and-south-america-lists).
 - **Slot mix** (`learnedRule`). For an event with no rule from Liquipedia or a config, its series' latest labeled edition within 400 days: VRS slots by list, with the same month offset from the start (at most the start month), plus qualifier slots, scaled to the event's team count.
 
 Precedence: announced teams, then the event's own rule, then the learned slot mix, then open draws for whatever is left.
@@ -229,7 +229,7 @@ Precedence: announced teams, then the event's own rule, then the learned slot mi
 
 **Draws** (`resolveField` with a `FieldSampler`):
 
-- A VRS slot walks its list as before, but each eligible team accepts with probability `acceptance[band] × pace`, capped at 1. `cutoffs` records the last list rank that accepted.
+- A VRS slot walks its list as before, but each eligible team accepts with probability `acceptanceOn × pace`, capped at 1: its band's rate, moved by its [value](#value-in-attendance), both from the North and South America fit when the slot invites from one of those lists. `cutoffs` records the last list rank that accepted.
 - Qualifier slots and slots no rule explains are drawn from the latest list plus active unranked teams (5+ matches in 120 days, region from players), in two steps. First each place goes to a band and side (own region or not) by the band's probability times the side's region share, from its own stream (`quota|purpose`). Then each cell takes its places without replacement (Efraimidis–Spirakis) among its eligible teams, weighted by [affinity](#rival-affinity) times pace. A cell short of free teams passes its places to lower bands (same side, then the other side), and up only into bands with at least 2% of the event's past attendees (`SPILL_UP_MIN_SHARE`). With no such team left the event is short. Drawn teams have source `open`. See [who attends](#who-attends) for why the places are split before teams are picked.
 - Conflicts, caps and the top-12 rule stay hard declines.
 - Draws are only from `drawable` teams. Valve names a roster after its newest lineup, so a simulated match by a lineup that shares 3 players with another roster's history, or fewer than 3 with some of its own, relinks rosters and forces a full rerun at every later checkpoint. `lineupKeepsLinks` checks each lineup against every checkpoint world at setup, and of two teams sharing 3 players only the one that played last stays. Today's top 80 and announced teams always stay. On 2026-11-12 data 87 of about 660 teams are kept out.
@@ -408,6 +408,28 @@ Tier 1 LANs are left out of the fit, and the route ignores what a trip to one co
 
 Strength ships where it adds at least 0.01 in two of every three months: **offers yes, free choices no.** With each attendee counted in its own field, free choices first showed +0.025 in 8 of 11 months; that was the artifact above. Fit on the last year, offers: strength −0.50, strength² −0.27, unrated −2.24, repeat +0.91, home +1.30. A team declines an invite more often the further it stands above the field, about −0.5 log-odds per 100 Elo: that's the rational part of who shows up. Which events a team *chooses* is habit as far as the data can tell.
 
+#### North and South America lists
+
+Invites from the North America and South America lists have their own band rates and their own strength fit, pooled across the two halves (2026-12-23). Both fits used to skip these invites, so the simulation priced them off Global and regional lists, where strong teams mostly decline.
+
+The gate scores the chance the simulator draws from: the event's band rate (series → category → all) moved by strength. Held out by month, 1,499 invites (`npm run backtest-fields`, 2026-12-20 data): −0.7040 with the shared rates and fit, −0.6462 with their own, up ≥ 0.01 in 8 of 12 months, the fewest that pass.
+
+| Strength against the field | Invites | Accepted | Shared | Own |
+| --- | --- | --- | --- | --- |
+| Below −0.5 | 463 | 0.45 | 0.45 | 0.51 |
+| −0.5 to 0.5 | 407 | 0.46 | 0.43 | 0.54 |
+| 0.5 to 1.5 | 274 | 0.58 | 0.40 | 0.66 |
+| 1.5 to 2.5 | 212 | 0.43 | 0.24 | 0.52 |
+| Above 2.5 | 143 | 0.15 | 0.05 | 0.25 |
+
+- **Strength counts for less:** −0.20 on strength and −0.17 on its square, so refusal only sets in well above the field.
+- **Limit:** it's too generous, by 6 to 10 points at every strength (0.52 against 0.45 overall).
+- **Adding them to the shared fit, rejected:** about 13,500 other offers swamp them, and strong teams' predicted acceptance only rose from 8% to 12%.
+- **The fit's own band intercepts in place of the event's rates, not adopted:** −0.6271 and better centered (0.47), but the gain over the event's rates is within noise (+0.019, 95% −0.001 to 0.038 resampling 68 events), with 5 months up and 5 down. Learning the event's rates from the last 365 days only changed nothing.
+- **BLAST Bounty Season 1 2027's NA qualifier** (4 invites, 100 season runs): the median invited team went from #225 to #100, and the share ranked #40–180 from 0.15 to 0.73. Chance per offer, before pace: Wildcard 0.05 → 0.58, NRG 0.03 → 0.50, Voca 0.01 → 0.14. Wildcard and NRG are that high because #36–60 teams accept 0.79 of invites to such events before strength; it rests on 23 held-out qualifier invites to that band (0.70 accepted).
+- **Rolling hindcast** (5 origins, 40 runs): no clear change in any rank group's CRPS (ranks 15–80: −0.25, 95% −0.92 to 0.55). Its gate fails on Spearman and coverage with and without this.
+- The backtest prints this gate, and the season setup uses the own fit whether or not it passes.
+
 ## Qualifier links
 
 Planner phase 4. A main event's qualifier slots used to be drawn from the qualifier histogram, while its simulated qualifiers sent their winners nowhere. Now a qualifier the run plays fills the slot it feeds with its own finishers. A team's path through a qualifier also gets odds in "Build a schedule".
@@ -418,7 +440,7 @@ Planner phase 4. A main event's qualifier slots used to be drawn from the qualif
 2. **`ancestor`.** A qualifier whose `qualifies` target is the event, matched to a label no row claims. The match goes by the label's region (`qualifierList`), else to the only label left.
 3. **`implicit`.** Otherwise the source gets a slot of its own, keyed by its page, with `qualifies.slots` places. That covers PGL Łódź's Qualifier ← Open/1 and Open/2, which has no participant rows.
 
-The bracket's slot count (2026-12-21) changed one link: Stake Ranked Episode 7's closed qualifier sends 2 teams, not 1. Its two open qualifiers have no bracket yet, so they still send 1 each although the event's labels say 2. The other two places are drawn, which understates the odds of coming through the opens.
+The bracket's slot count (2026-12-21) changed one link: Stake Ranked Episode 7's closed qualifier sends 2 teams, not 1. Open qualifiers often have `participantsnumber` -1; their team count comes from the participant rows (2026-12-23), so the posted bracket still matches and its slot count applies.
 
 The labels are those of the event's own invite rule, else its learned slot mix, less slots already announced. On 2026-11-18 data there are 38 links:
 - PGL Cluj-Napoca and Łódź (via a closed qualifier fed by two opens);

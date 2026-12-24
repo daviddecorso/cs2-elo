@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Roster } from "../../../src/vrs/types.ts";
 import type { SeriesPrediction } from "../elo/engine.ts";
 import { AffinityIndex } from "./affinity.ts";
 import type { PastEdition } from "./history.ts";
@@ -17,6 +18,7 @@ import {
     pickSamples,
     type ChoiceSample,
     type OfferSample,
+    valueSamples,
 } from "./value.ts";
 
 const draw = (weights: number[], u: number) => {
@@ -99,6 +101,49 @@ describe("fitTripWeight", () => {
         expect(fitTripWeight(samples(1), "2027-01-01").weight).toBe(0);
         expect(fitTripWeight(samples(1 / 3), "2027-01-01").weight).toBe(0);
         expect(fitTripWeight([], "2027-01-01")).toMatchObject({ weight: 0, months: 0 });
+    });
+});
+
+describe("valueSamples", () => {
+    const nicks = (rank: number) => ["a", "b", "c", "d", "e"].map((p) => `${p}${rank}`);
+    const country = (rank: number) => (rank % 2 === 0 ? "us" : "br");
+    const ranks = [20, 21, 22, 23, 24];
+    const rosters = ranks.map((r) => ({ globalRank: r, regionalRank: r, region: "Americas", players: nicks(r) }) as unknown as Roster);
+    const countries = new Map(ranks.flatMap((r) => nicks(r).map((n): [string, string] => [n, country(r)])));
+    const edition = (page: string, list: string, attending: number[]) =>
+        ({
+            page,
+            series: page,
+            kind: "online",
+            publisherTier: "Tier 2",
+            region: "Americas",
+            startDate: "2026-03-10",
+            endDate: "2026-03-11",
+            listDate: "2026-03-01",
+            labeled: true,
+            attendees: attending.map((r) => ({
+                teamId: `t${r}`,
+                globalRank: r,
+                regionalRank: r,
+                region: "Americas",
+                label: "vrs",
+                vrs: { list, month: null },
+                players: nicks(r).map((nick) => ({ nick, country: country(r) })),
+            })),
+        }) as unknown as PastEdition;
+    const samplesOf = (e: PastEdition) =>
+        valueSamples([e], [{ date: "2026-03-01", rosters }], new AffinityIndex([e]), countries, new EloTimeline([], (link) => link), { from: "2026-01-01", to: "2027-01-01" });
+    const outcomes = (offers: OfferSample[]) => offers.map((o) => [o.players![0], o.accepted]);
+
+    it("keeps offers from North and South America lists apart, with only teams of that half", () => {
+        const north = samplesOf(edition("north", "North America", [22, 24]));
+        expect(north.offers).toEqual([]);
+        expect(outcomes(north.subregionOffers)).toEqual([["a20", false], ["a22", true], ["a24", true]]);
+        const south = samplesOf(edition("south", "South America", [23]));
+        expect(outcomes(south.subregionOffers)).toEqual([["a21", false], ["a23", true]]);
+        const both = samplesOf(edition("both", "Americas", [22]));
+        expect(outcomes(both.offers)).toEqual([["a20", false], ["a21", false], ["a22", true]]);
+        expect(both.subregionOffers).toEqual([]);
     });
 });
 

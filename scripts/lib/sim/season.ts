@@ -8,12 +8,12 @@ import {
     isLowerTier,
     LOWER_TIER_TOP_RANK,
     resolveField,
+    type AcceptShift,
     type FieldEntry,
     type FieldEvent,
     type FieldSampler,
     type LinkedSlots,
     type ListEntry,
-    type Subregion,
 } from "./attendance.ts";
 import type { EventConfig, StageConfig } from "./config.ts";
 import { extractInviteGates, type InviteGate } from "./dynamicInvites.ts";
@@ -24,6 +24,7 @@ import type { SeriesModel } from "./predict.ts";
 import { makeRng, runSeed, subSeed } from "./rng.ts";
 import { fits, type Caps, type Stint } from "./schedule.ts";
 import { runEvent, type EventOutcome } from "./simulate.ts";
+import type { Subregion } from "./subregion.ts";
 import type { TeamId } from "./types.ts";
 import { mergeImpact, type ImpactTally } from "./impact.ts";
 import { applyDelta, type ProjectionEvent } from "./vrsProjection.ts";
@@ -97,7 +98,7 @@ export interface SeasonFields {
     /** Event slug → each team's draw weight within its rank band and region. */
     affinity?: Map<string, (team: TeamId) => number>;
     /** Per event slug, the log-odds a team's value adds to its band's VRS acceptance (`FieldSampler.acceptShift`). */
-    acceptance?: Map<string, (team: TeamId, band: number) => number>;
+    acceptance?: Map<string, AcceptShift>;
 }
 
 const seedCount = (stage: StageConfig) =>

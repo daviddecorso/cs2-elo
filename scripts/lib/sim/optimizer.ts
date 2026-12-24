@@ -4,7 +4,7 @@ import { conflicts, feasibleMasks, indicesOf, maskOf, popcount } from "../../../
 import type { ValveEvent, ValveMatch } from "../vrs/buildMatchdata.ts";
 import { findRoster, freeze, scoreTeam, withEvent, withoutEvents, type FrozenWorld, type Ledger, type LedgerEvent, type LedgerMatch } from "../vrs/oneTeam.ts";
 import type { WorldState } from "../vrs/valveWorld.ts";
-import type { Subregion } from "./attendance.ts";
+import type { Subregion } from "./subregion.ts";
 import {
     hasDynamicGate,
     matchingGate,

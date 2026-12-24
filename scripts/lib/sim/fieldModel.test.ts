@@ -99,6 +99,28 @@ describe("fitFieldModel", () => {
         expect(m.learnedRule).toEqual({ slots: [{ list: "Europe", month: "2026-03", count: 25 }], qualifiers: [], verified: false });
     });
 
+    it("learns North and South America lists apart from the others, from teams of that half only", () => {
+        // Even ranks are North American, odd South American; the North America list always passes ranks 14–34 and takes 36–50.
+        const isNorth = (rank: number) => rank % 2 === 0;
+        const nicks = (rank: number) => Array.from({ length: 5 }, (_, i) => `p${rank}_${i}`);
+        const ranks = Array.from({ length: 50 }, (_, i) => i + 1);
+        const americas = [{ date: LIST_DATE, rosters: ranks.map((r) => ({ ...roster(r, "Americas"), players: nicks(r) })) }];
+        const american = (r: number, extra: Partial<PastAttendee> = {}) =>
+            attendee(r, { region: "Americas", players: nicks(r).map((nick) => ({ nick, country: isNorth(r) ? "us" : "br" })), ...extra });
+        const everyone = edition("Seen/1", "2026-01-06", ranks.map((r) => american(r)));
+        const invited = Array.from({ length: 4 }, (_, k) =>
+            edition(
+                `Inv/Series_${k + 1}`,
+                `2026-01-${String(10 + k).padStart(2, "0")}`,
+                ranks.filter((r) => r >= 36 && isNorth(r)).map((r) => american(r, { label: "vrs", vrs: { list: "North America", month: "2026-01" } }))
+            )
+        );
+        const m = fitFieldModel([everyone, ...invited], americas, { asOf: "2026-02-01" }).forEvent(event("Inv/Series_5"), 8);
+        expect(m.subregionAcceptance[bandOf(25)]).toBeLessThan(0.1);
+        expect(m.subregionAcceptance[bandOf(50)]).toBeGreaterThan(0.9);
+        expect(m.acceptance).toEqual(new Array(m.acceptance.length).fill(0.5));
+    });
+
     it("sizes the learned slot mix to the event and keeps its qualifier share", () => {
         const mixed = edition("Mix/1", "2026-01-12", [
             ...Array.from({ length: 6 }, (_, i) => attendee(30 + i, { label: "vrs", vrs: { list: "Europe", month: null } })),

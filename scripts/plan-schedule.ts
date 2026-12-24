@@ -13,7 +13,7 @@ import type { PlanRunInfo } from "./lib/sim/plan/planShard.ts";
 import { feasibleSchedules, keyOf, ScoreCache, searchSchedules, type SearchProblem } from "./lib/sim/plan/search.ts";
 import type { Caps } from "./lib/sim/schedule.ts";
 import { loadSeasonSetup } from "./lib/sim/seasonSetup.ts";
-import { nickCountries } from "./lib/sim/affinity.ts";
+import { nickCountries } from "./lib/sim/history.ts";
 import { BaseIndex } from "./lib/sim/travel.ts";
 import { COST_MODELS, DEFAULT_COST, objectiveFor, optionCosts, teamLambda, type CostModel, type CostParams } from "./lib/sim/plan/travelCost.ts";
 import { saveJson } from "./lib/writeJson.ts";

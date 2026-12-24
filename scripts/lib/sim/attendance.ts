@@ -4,9 +4,8 @@ import { slotKey } from "./catalog.ts";
 import type { InviteRule, VrsList } from "./config.ts";
 import { BANDS, bandOf, type EventFieldModel } from "./fieldModel.ts";
 import { makeRng, subSeed } from "./rng.ts";
+import { isSubregionList, type Subregion } from "./subregion.ts";
 import type { TeamId } from "./types.ts";
-
-export type Subregion = "North America" | "South America";
 
 /** One roster on a VRS list, as the team page the simulator plays it under. */
 export interface ListEntry {
@@ -61,14 +60,24 @@ export interface FieldSampler {
     drawable?: Set<TeamId>;
     /** A team's draw weight relative to others in its rank band and region (`affinityWeight`); 1 for all when unset. */
     affinity?: (team: TeamId) => number;
-    /** Log-odds added to the band's VRS acceptance for a team, centered per band (`acceptanceShift`); 0 when unset. */
-    acceptShift?: (team: TeamId, band: number) => number;
+    /** 0 when unset. */
+    acceptShift?: AcceptShift;
 }
+
+/** Log-odds a team adds to its band's acceptance of an invite from `list`, centered per band (`acceptanceShift`). */
+export type AcceptShift = (team: TeamId, band: number, list: VrsList) => number;
 
 /** `base` moved by `shift` log-odds; 0 and 1 stay put. */
 export const shiftedAcceptance = (base: number, shift: number) => {
     if (base <= 0 || base >= 1 || shift === 0) return base;
     return 1 / (1 + Math.exp(-(Math.log(base / (1 - base)) + shift)));
+};
+
+/** Chance a team takes an invite from `list`, before its pace. */
+export const acceptanceOn = (s: FieldSampler, e: ListEntry, list: VrsList): number => {
+    const band = bandOf(e.globalRank);
+    const rates = isSubregionList(list) ? s.model.subregionAcceptance : s.model.acceptance;
+    return shiftedAcceptance(rates[band], s.acceptShift?.(e.team, band, list) ?? 0);
 };
 
 /** Qualifier slots tied to simulated events that feed them (`qualifierLinks`). */
@@ -191,9 +200,7 @@ export const resolveField = (
             if (left <= 0) break;
             if (!eligible(e) || (s.drawable && !s.drawable.has(e.team))) continue;
             const u = uniform(s, key, e.team);
-            const band = bandOf(e.globalRank);
-            const accept = s.acceptShift ? shiftedAcceptance(s.model.acceptance[band], s.acceptShift(e.team, band)) : s.model.acceptance[band];
-            if (e.team !== s.forced && u >= Math.min(1, accept * s.pace(e.team))) continue;
+            if (e.team !== s.forced && u >= Math.min(1, acceptanceOn(s, e, list) * s.pace(e.team))) continue;
             taken.set(e.team, "vrs");
             last = rankOn(e, list);
             left--;

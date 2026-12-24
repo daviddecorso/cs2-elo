@@ -9,11 +9,13 @@ export interface ResolveContext {
     invites: InviteConfig[];
     /** Valve's published standings at a snapshot date, or null when it isn't in the vendored repo. */
     snapshot: (date: string) => Roster[] | null;
+    /** Valve's most recent published standings, which seed announced Swiss fields. */
+    latest: () => Roster[] | null;
 }
 
 export interface ResolvedEvent {
     config: EventConfig;
-    /** Stage id → `config`, `draw` or `vrs <date>`. */
+    /** Stage id → `config`, `draw`, `announced` or `vrs <date>`. */
     sources: Record<string, string>;
     /** Why stages left pending couldn't be filled. */
     unresolved: string[];
@@ -94,6 +96,50 @@ const playersOf = (row: RawRow): Set<string> => {
     return out;
 };
 
+/** Each team named on the event page's participant list, once. */
+const listedTeams = (placementRows: RawRow[], liquipedia: string, pages: Map<string, string>): Array<{ team: string; row: RawRow }> => {
+    const teams = new Map<string, RawRow>();
+    for (const row of placementRows) {
+        if (row.parent !== liquipedia || row.pagename !== liquipedia) continue;
+        if (!row.opponentname || row.opponentname === "TBD" || row.opponenttype !== "team") continue;
+        const team = pages.get(String(row.opponenttemplate ?? "").toLowerCase()) ?? String(row.opponentname);
+        if (!teams.has(team)) teams.set(team, row);
+    }
+    return [...teams].map(([team, row]) => ({ team, row }));
+};
+
+/** The participant's best global rank among rosters keeping `minRetained` of its players. */
+const globalRankOf = (row: RawRow, standings: Roster[], minRetained: number): number | null => {
+    const players = playersOf(row);
+    const ranks = standings
+        .filter((r) => r.players.filter((p) => players.has(p.toLowerCase())).length >= minRetained)
+        .flatMap((r) => (r.globalRank === null ? [] : [r.globalRank]));
+    return ranks.length ? Math.min(...ranks) : null;
+};
+
+const CORE_PLAYERS = 3;
+
+/** A Swiss stage that is the event's only way in takes the whole participant list, seeded by VRS rank; a posted round 1 overrides our pairings. */
+export const swissField = (
+    stage: StageConfig,
+    liquipedia: string,
+    placementRows: RawRow[],
+    standings: Roster[] | null,
+    pages: Map<string, string>
+): string[] | string => {
+    if ((stage.wins ?? 3) !== (stage.losses ?? 3)) return "field has to be entered by hand";
+    const size = stage.advance * 2;
+    const listed = listedTeams(placementRows, liquipedia, pages);
+    if (listed.length === 0) return "no teams announced yet";
+    if (listed.length < size) return `${listed.length} of ${size} teams announced`;
+    if (listed.length > size) return `${listed.length} teams listed for ${size} places`;
+    if (!standings) return "no published Valve standings to seed from";
+    const ranked = listed.map(({ team, row }) => ({ team, rank: globalRankOf(row, standings, CORE_PLAYERS) }));
+    const unranked = ranked.filter((t) => t.rank === null).map((t) => t.team);
+    if (unranked.length) return `no ranked roster for ${unranked.join(", ")}`;
+    return ranked.sort((a, b) => a.rank! - b.rank!).map((t) => t.team);
+};
+
 /** Major stage lists from Liquipedia's participants, ordered by Valve's published standings at the invite snapshot. */
 export const vrsStages = (
     invite: InviteConfig,
@@ -105,30 +151,20 @@ export const vrsStages = (
     if (!("slots" in previous)) return `${previous.event} slots not fixed yet`;
     const slots: Record<InviteStage, Record<Region, number>> = { 3: previous.slots.stage3, 2: previous.slots.stage2, 1: invite.stage1 };
 
-    const seen = new Set<string>();
     const participants: Array<{ team: string; region: Region; rank: number }> = [];
     const problems: string[] = [];
-    for (const row of placementRows) {
-        if (row.parent !== invite.liquipedia || row.pagename !== invite.liquipedia) continue;
-        if (!row.opponentname || row.opponentname === "TBD" || row.opponenttype !== "team") continue;
-        const team = pages.get(String(row.opponenttemplate ?? "").toLowerCase()) ?? String(row.opponentname);
-        if (seen.has(team)) continue;
-        seen.add(team);
+    for (const { team, row } of listedTeams(placementRows, invite.liquipedia, pages)) {
         const region = regionOf(row.qualifier);
         if (!region) {
             problems.push(`${team} has no VRS qualifier`);
             continue;
         }
-        const players = playersOf(row);
-        const roster = standings
-            .filter((r): r is Roster & { globalRank: number } => r.globalRank !== null)
-            .filter((r) => r.players.filter((p) => players.has(p.toLowerCase())).length >= invite.minRetained)
-            .sort((a, b) => a.globalRank - b.globalRank)[0];
-        if (!roster) {
+        const rank = globalRankOf(row, standings, invite.minRetained);
+        if (rank === null) {
             problems.push(`${team} matches no ranked roster`);
             continue;
         }
-        participants.push({ team, region, rank: roster.globalRank });
+        participants.push({ team, region, rank });
     }
     if (problems.length) return problems.join("; ");
 
@@ -145,7 +181,7 @@ export const vrsStages = (
     return { 3: ordered(3), 2: ordered(2), 1: ordered(1) };
 };
 
-/** Fills each stage whose `invited` is `[]` from a posted draw or, for Major stages, Valve's invite snapshot; a non-empty list in the config wins. */
+/** Fills each stage whose `invited` is `[]` from a posted draw, the announced participants or, for Major stages, Valve's invite snapshot; a non-empty list in the config wins. */
 export const resolveParticipants = (config: EventConfig, ctx: ResolveContext): ResolvedEvent => {
     const sources: Record<string, string> = {};
     const unresolved: string[] = [];
@@ -159,6 +195,8 @@ export const resolveParticipants = (config: EventConfig, ctx: ResolveContext): R
         }
         return vrs;
     };
+
+    const entryStages = config.stages.filter((s) => s.invited !== undefined).length;
 
     const stages = config.stages.map((stage) => {
         if (stage.invited === undefined) return stage;
@@ -184,7 +222,16 @@ export const resolveParticipants = (config: EventConfig, ctx: ResolveContext): R
             unresolved.push(`${stage.name}: ${result}`);
             return stage;
         }
-        unresolved.push(`${stage.name}: no draw or invite source for ${stage.format}`);
+        if (stage.format === "swiss" && !stage.vrsStage && !stage.from && entryStages === 1) {
+            const field = swissField(stage, config.liquipedia, ctx.placementRows, ctx.latest(), pages);
+            if (typeof field !== "string") {
+                sources[stage.id] = "announced";
+                return { ...stage, invited: field };
+            }
+            unresolved.push(`${stage.name}: ${field}`);
+            return stage;
+        }
+        unresolved.push(`${stage.name}: field has to be entered by hand`);
         return stage;
     });
     return { config: { ...config, stages }, sources, unresolved, previousNames: previousNames(ctx.placementRows, config.liquipedia, pages) };

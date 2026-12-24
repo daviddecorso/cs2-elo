@@ -60,7 +60,7 @@ The Swiss pairing rules live in `src/sim/swissPairing.ts`, shared by `formats/sw
 
 `/major` (and `/major/:slug`) shows the current or upcoming Major. That's the earliest event in `events/index.json` with `major: true` (any stage with `vrsStage`) that hasn't ended; with none, it's the soonest invite projection. When there are several (Singapore plus Buenos Aires' invites), a switch picks one.
 
-- **Field not set:** the invite odds (`MajorInvites`).
+- **Field not set:** the invite odds (`MajorInvites`). Finished events aren't listed, since their results are already in the match data. When no event is left to simulate, every run is identical, so the page shows projected ranks and no probabilities; Rankings and team pages hide their invite odds too (`hasSimulatedEvents`).
 - **Field set:** the event file carries a `pickem` block, and the page becomes a click-through simulator:
   - The `pickem` block holds each stage's seeds (`invited` in seed order), its played Liquipedia results, the playoff `matches`, and pairwise Bo1/Bo3/Bo5 series odds from today's Elo without drift.
   - `src/sim/pickem.ts` replays the stages with Valve's pairing. Played results lock, and a changed pick re-pairs every later round.
@@ -213,9 +213,10 @@ For each config:
    - Each row is matched to a roster in Valve's published snapshot (`vendor/counter-strike_regional_standings`) by at least `minRetained` shared players.
    - Per region, teams in global-rank order fill Stage 3, then 2, then 1. Each stage is then seeded in global order.
    - The snapshot only exists after the nightly job's submodule update.
-4. Otherwise the event is skipped and listed as "participants not announced". The log names the reason (draw not posted, unmatched team, region count off, snapshot missing).
+4. **Announced field** (`swiss` stages that are an event's only entry, outside Majors). Once Liquipedia's participant list names exactly `2 × advance` teams, they're seeded by global rank in Valve's latest published standings. The seeding is our assumption; a posted round's pairings override ours.
+5. Otherwise the event is skipped, and the invite page shows why (e.g. "4 of 16 teams announced", "draw not posted", unmatched team, snapshot missing).
 
-Swiss and round-robin draws outside Majors aren't resolved; key those by hand. The Buenos Aires projection waits until Singapore can be simulated.
+Round-robin and multi-entry fields outside Majors aren't resolved; key those by hand. The Buenos Aires projection waits until Singapore can be simulated.
 
 **Renamed teams.** A sim team id is the current Liquipedia page, so played results lock correctly. Liquipedia's `opponentaliases` on participant rows give each team's earlier pages, and the predictor falls back to those for Elo (PVISION → PARIVISION, GOSH → BC.Game Esports).
 

@@ -36,7 +36,7 @@ import {
 import { readSquadRows, squadSets, squadsByTeamId, teamIdResolver } from "./lib/sim/inputs.ts";
 import { knownMatches } from "./lib/sim/locks.ts";
 import { resolveParticipants, templatePages } from "./lib/sim/participants.ts";
-import { readPriorRegionalRosters, readPublishedSnapshot } from "./lib/vrs/publishedStandings.ts";
+import { findLatestSnapshot, readPriorRegionalRosters, readPublishedSnapshot } from "./lib/vrs/publishedStandings.ts";
 import { DRIFT_PER_DAY, Predictor } from "./lib/sim/predict.ts";
 import { simulateEvents, type EventInput, type EventSummary } from "./lib/sim/simulate.ts";
 import { loadVetoModel, VETO_MODEL, VetoModel } from "./lib/sim/veto.ts";
@@ -102,7 +102,12 @@ const snapshot = (date: string) => {
         return null;
     }
 };
-const resolveContext = { matchRows, placementRows, invites: loadInviteConfigs(CONFIG_DIR), snapshot };
+let latestSnapshot: ReturnType<typeof snapshot> | undefined;
+const latest = () => {
+    if (latestSnapshot === undefined) latestSnapshot = snapshot(findLatestSnapshot(valveRoot));
+    return latestSnapshot;
+};
+const resolveContext = { matchRows, placementRows, invites: loadInviteConfigs(CONFIG_DIR), snapshot, latest };
 const pendingReasons = new Map<string, string>();
 const previousNames = new Map<string, string[]>();
 const selected = loadEventConfigs(CONFIG_DIR)
@@ -117,7 +122,7 @@ const selected = loadEventConfigs(CONFIG_DIR)
         const tier = tierOf(tournamentRows.findLast((t) => t.pagename === c.liquipedia));
         return tier !== null && config.tier === undefined ? { ...config, tier } : config;
     });
-// A stage with an empty `invited` list is waiting on Liquipedia's participant list.
+// A stage with an empty `invited` list couldn't be resolved; `pendingReasons` says why.
 const isPending = (c: EventConfig) => c.stages.some((s) => s.invited !== undefined && s.invited.length === 0);
 const pending = selected.filter(isPending);
 const configs = selected.filter((c) => !isPending(c));
@@ -282,6 +287,8 @@ const projectInvites = async (invite: InviteConfig): Promise<InviteOdds | null> 
         const eventId = canonicalEventId(overrides, config.liquipedia);
         const allKnownPlayed = [...inputs[index].known.values()].every((ks) => ks.length > 0 && ks.every((k) => k.winner !== null));
         const inBaseFinished = baseEvents.get(eventId)?.finished === true;
+        // Its results are already in the match data, so there's nothing to simulate or report.
+        if (config.endDate <= asOf && summaries[index].divergedRuns === 0 && allKnownPlayed && inBaseFinished) return;
         let reason: string | undefined;
         if (config.endDate > invite.snapshotDate) reason = "Ends after the snapshot";
         else if (!prizes) reason = "No prize distribution on Liquipedia yet";
@@ -290,7 +297,6 @@ const projectInvites = async (invite: InviteConfig): Promise<InviteOdds | null> 
         else if (missingLineups.length) reason = `No match history for ${missingLineups.join(", ")}`;
         eventStatus.push({ ...entry, included: !reason, ...(reason ? { reason } : {}) });
         if (reason) return;
-        if (config.endDate <= asOf && summaries[index].divergedRuns === 0 && allKnownPlayed && inBaseFinished) return;
         const tournament = tournamentRows.find((t) => t.pagename === config.liquipedia);
         included.push({
             index,
@@ -305,7 +311,9 @@ const projectInvites = async (invite: InviteConfig): Promise<InviteOdds | null> 
     });
 
     for (const c of pending) {
-        eventStatus.push({ slug: c.slug, name: c.name, liquipedia: c.liquipedia, included: false, reason: "Participants not announced yet" });
+        if (c.endDate <= asOf && baseEvents.get(canonicalEventId(overrides, c.liquipedia))?.finished) continue;
+        const reason = c.endDate > invite.snapshotDate ? "Ends after the snapshot" : pendingReasons.get(c.slug);
+        eventStatus.push({ slug: c.slug, name: c.name, liquipedia: c.liquipedia, included: false, reason });
     }
     const previous = invite.previousMajor;
     const majorIndex = configs.findIndex((c) => c.slug === previous.event);

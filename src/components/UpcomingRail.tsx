@@ -1,9 +1,9 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { eloMatchesQuery } from "../data/queries.ts";
 import type { MatchSide, ScheduledMatch } from "../elo/types.ts";
-import { compactProjection, sortMatches } from "../utils/matches.ts";
+import { compactProjection, isStillUpcoming, sortMatches } from "../utils/matches.ts";
 import { useFavorites, useIsFavorite } from "../store/favorites.ts";
 import { TeamLogo } from "./TeamLogo.tsx";
 import { Label } from "./ui.tsx";
@@ -123,10 +123,12 @@ export const UpcomingRail = () => {
 
     const favorites = useFavorites();
 
-    const upcoming = useMemo(
-        () => (data ? pickMatches(data.upcoming, favorites, "asc", data.topRating, MAX_UPCOMING) : []),
-        [data, favorites]
-    );
+    const [now] = useState(() => Date.now());
+    const upcoming = useMemo(() => {
+        if (!data) return [];
+        const open = data.upcoming.filter((m) => isStillUpcoming(m, now));
+        return pickMatches(open, favorites, "asc", data.topRating, MAX_UPCOMING);
+    }, [data, favorites, now]);
     const recent = useMemo(
         () => (data ? pickMatches(data.recent, favorites, "desc", data.topRating, MAX_RECENT) : []),
         [data, favorites]

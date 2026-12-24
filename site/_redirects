@@ -2,3 +2,22 @@
 # Keep in sync with the routes in src/App.tsx.
 / /cs2/ 302
 /cs2 /cs2/ 301
+/cs2/vrs /cs2/ 200
+/cs2/standings /cs2/ 200
+/cs2/rankings /cs2/ 200
+/cs2/elo /cs2/ 200
+/cs2/matches /cs2/ 200
+/cs2/teams/* /cs2/ 200
+/cs2/events /cs2/ 200
+/cs2/events/* /cs2/ 200
+/cs2/major /cs2/ 200
+/cs2/major/* /cs2/ 200
+/cs2/major-invites /cs2/ 200
+/cs2/vrs-sim /cs2/ 200
+/cs2/players /cs2/ 200
+/cs2/players/* /cs2/ 200
+/cs2/positions /cs2/ 200
+/cs2/war /cs2/ 200
+/cs2/model /cs2/ 200
+/cs2/methodology /cs2/ 200
+/cs2/compare/* /cs2/ 200

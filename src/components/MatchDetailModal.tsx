@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Link } from "react-router-dom";
 import type { MatchSide, ScheduledMatch } from "../elo/types.ts";
 import { useEventPages } from "../hooks/useEventPages.ts";
+import { comparePath } from "../utils/compare.ts";
 import { liquipediaUrl } from "../utils/liquipedia.ts";
 import { formatMatchTime, isUpset, likeliestSeriesScore, projectedScore } from "../utils/matches.ts";
 import { teamPath } from "../utils/teams.ts";
@@ -233,6 +234,15 @@ export const MatchDetailModal = ({ match, onClose, onPrev, onNext }: MatchDetail
                 </div>
 
                 <ProbBar leftName={a.team} rightName={b.team} leftProb={match.p} />
+                {a.rated && b.rated && (
+                    <Link
+                        to={comparePath("team", a.profileTeam ?? a.team, b.profileTeam ?? b.team)}
+                        onClick={onClose}
+                        className="block text-center text-xs font-mono text-accent hover:underline"
+                    >
+                        Compare teams →
+                    </Link>
+                )}
 
                 {!isCompleted && match.seriesOdds && (
                     <Inset className="grid grid-cols-3 gap-3 text-center font-mono">

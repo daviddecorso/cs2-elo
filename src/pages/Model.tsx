@@ -4,6 +4,7 @@ import { CalibrationChart, type CalibrationSeries } from "../components/charts/C
 import { DataTable, Row, TableBody, TableHead, Td, Th } from "../components/DataTable.tsx";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
 import { EmptyState,LoadingBar, PageHeader, Section, Segmented, StatTile, Tooltip } from "../components/ui.tsx";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import type { EloCalibration, EloCalibrationSplit, EloScore } from "../elo/types.ts";
 
 const fetchCalibration = async (): Promise<EloCalibration> => {
@@ -137,6 +138,7 @@ const AccuracySplits = ({ splits }: { splits: NonNullable<EloCalibration["splits
 };
 
 export const Model = () => {
+    usePageTitle("Model accuracy");
     const { data, isLoading, error } = useQuery({
         queryKey: ["elo", "calibration"],
         queryFn: fetchCalibration,

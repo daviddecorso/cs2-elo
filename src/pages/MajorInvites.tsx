@@ -14,6 +14,7 @@ import { useVrsTeamPage } from "../hooks/useVrsTeamPage.ts";
 import { liquipediaUrl } from "../utils/liquipedia.ts";
 import { percent } from "../utils/format.ts";
 import { fetchSimJson } from "../sim/fetch.ts";
+import { hasSimulatedEvents } from "../sim/inviteMatch.ts";
 import type { InviteOdds, InviteOddsRoster } from "../sim/types.ts";
 import type { Region } from "../vrs/types.ts";
 
@@ -28,8 +29,9 @@ const Pct = ({ p, strong = false }: { p: number; strong?: boolean }) => (
     <span className={p === 0 ? "text-muted/50" : strong ? "text-fg" : "text-muted"}>{percent(p)}</span>
 );
 
-const RankRange = ({ rank }: { rank: InviteOddsRoster["rank"] }) => {
+const RankRange = ({ rank, simulated }: { rank: InviteOddsRoster["rank"]; simulated: boolean }) => {
     const fmt = (n: number) => (n >= 999 ? "unranked" : String(n));
+    if (!simulated) return <span className="text-fg">{fmt(rank.p50)}</span>;
     return (
         <Tooltip content="Median projected regional rank, with the 10th–90th percentile range">
             <span>
@@ -102,13 +104,14 @@ export const MajorInvites = ({ slug, switcher }: { slug: string; switcher?: Reac
 
     const included = data.events.filter((e) => e.included);
     const blocked = data.events.filter((e) => !e.included);
+    const simulated = hasSimulatedEvents(data);
     const slots = (r: Region) => `${data.slots.stage3[r]} / ${data.slots.stage2[r]} / ${data.slots.stage1[r]}`;
 
     return (
         <div className="space-y-10">
             <PageHeader
                 eyebrow="Announced events only"
-                title={`${data.name} invite odds`}
+                title={`${data.name} ${simulated ? "invite odds" : "invites"}`}
                 actions={
                     <div className="flex flex-wrap gap-2">
                         <TextInput
@@ -130,11 +133,18 @@ export const MajorInvites = ({ slug, switcher }: { slug: string; switcher?: Reac
             />
 
             <Inset className="text-xs space-y-2">
-                <p>
-                    Each simulation plays out the announced events below, adds their results and prize money to the match data, and
-                    runs Valve's Regional Standings model at the snapshot date. Events added later aren't counted, and our VRS
-                    reproduction isn't exact yet, so treat close calls as close.
-                </p>
+                {simulated ? (
+                    <p>
+                        Each simulation plays out the announced events below, adds their results and prize money to the match data, and
+                        runs Valve's Regional Standings model at the snapshot date. Events added later aren't counted, and our VRS
+                        reproduction isn't exact yet, so treat close calls as close.
+                    </p>
+                ) : (
+                    <p className="text-fg">
+                        No odds yet. No announced event ending by the {data.snapshotDate} snapshot is left to simulate, so every run
+                        would give the same invites. Ranks below are Valve's model at that date using only results through {data.asOf}.
+                    </p>
+                )}
                 <p>
                     {region} slots (Stage 3 / 2 / 1): {slots(region)}. Stage 3 and Stage 2 follow the regions of the previous
                     Major's playoff teams and its 9th–16th places, averaged over simulations; Stage 1 is fixed. This split is{" "}
@@ -171,7 +181,7 @@ export const MajorInvites = ({ slug, switcher }: { slug: string; switcher?: Reac
             </Inset>
 
             <Section
-                title={`${region} invites`}
+                title={simulated ? `${region} invites` : `${region} projected ranks`}
                 actions={
                     <span className="text-xs font-mono text-muted">
                         {query.trim()
@@ -188,26 +198,30 @@ export const MajorInvites = ({ slug, switcher }: { slug: string; switcher?: Reac
                         <SortHeader sortKey="team" sort={sort} onSort={onSort} ascending align="left">
                             Team
                         </SortHeader>
-                        <SortHeader sortKey="invited" sort={sort} onSort={onSort}>
-                            Invited
-                        </SortHeader>
-                        <SortHeader sortKey="stage3" sort={sort} onSort={onSort}>
-                            Stage 3
-                        </SortHeader>
-                        <SortHeader sortKey="stage2" sort={sort} onSort={onSort}>
-                            Stage 2
-                        </SortHeader>
-                        <SortHeader sortKey="stage1" sort={sort} onSort={onSort}>
-                            Stage 1
-                        </SortHeader>
-                        <SortHeader sortKey="miss" sort={sort} onSort={onSort} ascending className="hidden sm:table-cell">
-                            Miss
-                        </SortHeader>
+                        {simulated && (
+                            <>
+                                <SortHeader sortKey="invited" sort={sort} onSort={onSort}>
+                                    Invited
+                                </SortHeader>
+                                <SortHeader sortKey="stage3" sort={sort} onSort={onSort}>
+                                    Stage 3
+                                </SortHeader>
+                                <SortHeader sortKey="stage2" sort={sort} onSort={onSort}>
+                                    Stage 2
+                                </SortHeader>
+                                <SortHeader sortKey="stage1" sort={sort} onSort={onSort}>
+                                    Stage 1
+                                </SortHeader>
+                                <SortHeader sortKey="miss" sort={sort} onSort={onSort} ascending className="hidden sm:table-cell">
+                                    Miss
+                                </SortHeader>
+                            </>
+                        )}
                     </TableHead>
                     <TableBody>
                         {rosters.length === 0 ? (
                             <tr>
-                                <td colSpan={7}>
+                                <td colSpan={simulated ? 7 : 2}>
                                     <EmptyState>
                                         {query.trim() ? `No rosters match “${query.trim()}”` : "No rosters found"}
                                     </EmptyState>
@@ -217,7 +231,7 @@ export const MajorInvites = ({ slug, switcher }: { slug: string; switcher?: Reac
                             rosters.map((r) => (
                                 <Row key={r.rosterKey}>
                                     <Td align="right" className="font-mono">
-                                        <RankRange rank={r.rank} />
+                                        <RankRange rank={r.rank} simulated={simulated} />
                                     </Td>
                                     <Td className="font-sans">
                                         <TeamLink team={teamPageOf(r)} label={r.teamName} />
@@ -239,21 +253,25 @@ export const MajorInvites = ({ slug, switcher }: { slug: string; switcher?: Reac
                                             <RosterPlayers players={r.players.map((nick) => ({ nick }))} />
                                         </span>
                                     </Td>
-                                    <Td align="right">
-                                        <Pct p={invited(r)} strong />
-                                    </Td>
-                                    <Td align="right">
-                                        <Pct p={r.stage3} />
-                                    </Td>
-                                    <Td align="right">
-                                        <Pct p={r.stage2} />
-                                    </Td>
-                                    <Td align="right">
-                                        <Pct p={r.stage1} />
-                                    </Td>
-                                    <Td align="right" className="hidden sm:table-cell">
-                                        <Pct p={r.miss} />
-                                    </Td>
+                                    {simulated && (
+                                        <>
+                                            <Td align="right">
+                                                <Pct p={invited(r)} strong />
+                                            </Td>
+                                            <Td align="right">
+                                                <Pct p={r.stage3} />
+                                            </Td>
+                                            <Td align="right">
+                                                <Pct p={r.stage2} />
+                                            </Td>
+                                            <Td align="right">
+                                                <Pct p={r.stage1} />
+                                            </Td>
+                                            <Td align="right" className="hidden sm:table-cell">
+                                                <Pct p={r.miss} />
+                                            </Td>
+                                        </>
+                                    )}
                                 </Row>
                             ))
                         )}

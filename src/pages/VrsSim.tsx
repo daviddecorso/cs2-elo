@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate } from "react-router-dom";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { useTableSort } from "../hooks/useTableSort.ts";
 import { rosterMatches } from "../utils/search.ts";
@@ -228,6 +229,7 @@ const Projections = ({ index, standings }: { index: SeasonIndex; standings: Seas
 };
 
 export const VrsSim = () => {
+    usePageTitle("Season simulator");
     const [queryParams, setQueryParams] = useQueryParams();
     const requestedView = queryParams.get("view");
     // "projections" is this tab's old name, kept for shared links.

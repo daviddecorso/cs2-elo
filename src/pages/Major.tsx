@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { Button, EmptyState, LoadingBar, PageHeader, Section, Segmented } from "../components/ui.tsx";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
@@ -134,6 +135,7 @@ export const Major = () => {
     }, [eventsQuery.data, invitesQuery.data]);
 
     const major = majors.find((m) => m.slug === slug) ?? majors[0];
+    usePageTitle(major?.name ?? "Major");
     const eventQuery = useQuery({
         queryKey: ["sim", "event", major?.slug],
         queryFn: () => fetchSimJson<EventOdds>(`events/${major!.slug}.json`),

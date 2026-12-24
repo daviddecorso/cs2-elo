@@ -305,7 +305,10 @@ describe("simulator pages", () => {
             generatedAt: "",
             asOf: "2026-10-19",
             n: 1000,
-            events: [{ slug: "x", name: "Small LAN", liquipedia: "X", included: false, reason: "No prize distribution on Liquipedia yet" }],
+            events: [
+                { slug: "y", name: "Big LAN", liquipedia: "Y", included: true },
+                { slug: "x", name: "Small LAN", liquipedia: "X", included: false, reason: "No prize distribution on Liquipedia yet" },
+            ],
             slots: {
                 stage3: { Europe: 6, Americas: 1.5, Asia: 0.5 },
                 stage2: { Europe: 5, Americas: 2, Asia: 1 },
@@ -348,6 +351,53 @@ describe("simulator pages", () => {
         expect(html).toContain("not intact");
         expect(html).toContain("region locked");
         expect(html).toContain("90%");
+    });
+
+    it("hides invite odds when no event is left to simulate", () => {
+        const invites: InviteOdds = {
+            slug: "ba",
+            name: "FiRe Major Buenos Aires 2027",
+            liquipedia: "",
+            snapshotDate: "2027-04-05",
+            snapshotEstimated: true,
+            generatedAt: "",
+            asOf: "2026-12-20",
+            n: 5000,
+            events: [{ slug: "l", name: "PGL Łódź 2027", liquipedia: "PGL/2027/Łódź", included: false, reason: "Swiss stage: no teams announced yet" }],
+            slots: {
+                stage3: { Europe: 7, Americas: 1, Asia: 0 },
+                stage2: { Europe: 7, Americas: 1, Asia: 0 },
+                stage1: { Europe: 6, Americas: 6, Asia: 4 },
+                source: "rulebook",
+                verified: true,
+            },
+            rosters: [
+                {
+                    rosterKey: "a",
+                    teamName: "Team Vitality",
+                    region: "Europe",
+                    players: ["apEX"],
+                    stage3: 1,
+                    stage2: 0,
+                    stage1: 0,
+                    miss: 0,
+                    rank: { p10: 1, p50: 1, p90: 1 },
+                    intact: true,
+                },
+            ],
+        };
+        const html = render(
+            "/major/ba",
+            "/major/:slug",
+            <Major />,
+            [["sim", "events"], []],
+            [["sim", "invites"], [{ slug: "ba", name: invites.name, snapshotDate: invites.snapshotDate }]],
+            [["sim", "invites", "ba"], invites]
+        );
+        expect(html).toContain("No odds yet");
+        expect(html).toContain("Swiss stage: no teams announced yet");
+        expect(html).toContain("Team Vitality");
+        expect(html).not.toContain("100%");
     });
 
     it("filters event odds teams by search query", () => {
@@ -474,7 +524,7 @@ describe("simulator pages", () => {
             generatedAt: "",
             asOf: "2026-10-19",
             n: 1000,
-            events: [],
+            events: [{ slug: "y", name: "Big LAN", liquipedia: "Y", included: true }],
             slots: {
                 stage3: { Europe: 6, Americas: 1.5, Asia: 0.5 },
                 stage2: { Europe: 5, Americas: 2, Asia: 1 },

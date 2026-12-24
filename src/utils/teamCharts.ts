@@ -14,5 +14,14 @@ export const monthStarts = (labels: string[]) =>
 export const halfYearStarts = (labels: string[]) =>
     monthStarts(labels).filter((label, i) => i === 0 || ["01", "07"].includes(label.slice(5, 7)));
 
+/** Two teams' weekly ratings as series `a` and `b` on one date axis. */
+export const mergedRatingHistory = (a?: EloGameLog | null, b?: EloGameLog | null): SeriesPoint[] => {
+    const points = new Map<string, SeriesPoint>();
+    for (const [key, log] of [["a", a], ["b", b]] as const) {
+        for (const [date, elo] of log?.history ?? []) points.set(date, { ...points.get(date), label: date, [key]: elo });
+    }
+    return [...points.values()].sort((x, y) => x.label.localeCompare(y.label));
+};
+
 export const weeklyRatingHistory = (log: EloGameLog): SeriesPoint[] =>
     (log.history ?? []).map(([date, elo]) => ({ label: date, elo }));

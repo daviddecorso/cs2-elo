@@ -38,7 +38,8 @@ The nightly `Update data` workflow runs steps 1, 2, 5, 7, 8 (without tuning), 9,
 | `/`, `/vrs` | VRS standings reproduced from Valve's model (`/standings` redirects here) |
 | `/rankings` | Team tables in tabs (`?view=`): Elo, Duels (`team-duels.json`), Rounds (`team-stats.json`), Tactics (`tactics.json`). `/elo` redirects here |
 | `/matches` | Upcoming and recent matches with Elo odds (`?view=`, `?show=`, `?q=`). `?match=` opens one, with map odds and, if upcoming, its predicted veto |
-| `/teams/:team` | Everything on one team, keyed by Liquipedia page name with spaces as underscores: Elo rosters and map offsets, VRS rank, event and Major invite odds, stats per IGL stint, and its players by shrunk WAA. Invite odds join through the Elo roster's player key, because VRS team names differ from Liquipedia's |
+| `/teams/:team` | Everything on one team, keyed by Liquipedia page name with spaces as underscores: recent form, next match and map record (from the game log and scheduled matches), Elo rosters and map offsets, VRS rank, event and Major invite odds for unfinished events, stats per IGL stint, and its players by shrunk WAA. Invite odds join through the Elo roster's player key, because VRS team names differ from Liquipedia's |
+| `/compare/teams`, `/compare/players` | Two teams or players side by side (`?a=`, `?b=`). Teams: ratings, the next scheduled meeting, past meetings and map edges since the game log starts, Elo history and team estimates. A pair with nothing scheduled gets no win chance, so the site never recomputes the model's odds. Players: WAA ranked within IGL or non-IGL, box stats, resources, CT positions and style percentiles |
 | `/events`, `/events/:slug`, `/major`, `/major/:slug` | Simulator output (`/major-invites` redirects to `/major`). `/events` lists bracket events and the season simulation's calendar by month, with each upcoming event's likely teams (`?view=past`, `?show=lan\|projected\|all`, `?q=`). An upcoming event with no bracket config shows its likely field from the season simulation, and every upcoming event shows who should go by the schedule search |
 | `/major/history` | Past Majors from `backtest-majors --write`: Elo against VRS, a coin and the Supercomputer, per stage, and Elo's stage forecasts (`?major=`, `?stage=`) |
 | `/vrs-sim` | Season simulation in tabs (`?view=`): Teams, the default (`?team=`), one LAN route per team, by default the best Major odds at its usual number of LANs, with a goal (`?goal=`), a LAN count (`?lans=`) and edits in place (`?picks=`); Standings, projected VRS at each publication date (`?at=`, `?region=`, `?sort=`, first 100 rows). Old `schedules`, `plan` and `projections` views open these, and old `events` and `calendar` links redirect to `/events` (`src/sim/legacyLinks.ts`) |
@@ -46,7 +47,7 @@ The nightly `Update data` workflow runs steps 1, 2, 5, 7, 8 (without tuning), 9,
 | `/players/:player` | Everything on one player, keyed by in-game name: WAA with its rank, roles, CT positions, duels, resources, clutch conversion and teammates |
 | `/model`, `/methodology` | Elo calibration and method notes |
 
-Team names in every table link to `/teams/:team`, and player names to `/players/:player`. Fetchers shared across pages live in `src/data/queries.ts`, so the team page reuses the tables' query cache.
+Team names in every table link to `/teams/:team`, and player names to `/players/:player`. The search box finds teams, players and events with a page. Every route needs a rewrite in `site/_redirects`, or a direct visit gets the 404 page (`src/redirects.test.ts`). Fetchers shared across pages live in `src/data/queries.ts`, so the team page reuses the tables' query cache.
 
 ## Docs
 

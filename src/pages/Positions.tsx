@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { useTableSort } from "../hooks/useTableSort.ts";
 import { columnOrder } from "../utils/tableSort.ts";
@@ -176,6 +177,7 @@ const baselineCount = (shown: number, total: number) => (
 );
 
 export const Positions = () => {
+    usePageTitle("Positions");
     const [queryParams, setQueryParams] = useQueryParams();
     const { sort, onSort } = useTableSort<SortKey>(SORT_KEYS);
 

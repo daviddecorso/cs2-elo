@@ -4,14 +4,17 @@ import { Link, useParams } from "react-router-dom";
 import { DataTable, Row, TableBody, TableHead, Td, Th } from "../components/DataTable.tsx";
 import { Badge, DataRow, EmptyState, Label, LoadingBar, PageHeader, Section, Segmented, StatTile, Toolbar, Tooltip } from "../components/ui.tsx";
 import { buttonClasses } from "../components/buttonStyles.ts";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
 import { TeamLogo } from "../components/TeamLogo.tsx";
+import { TeamForm } from "../components/TeamForm.tsx";
 import { FavoriteStar } from "../components/FavoriteStar.tsx";
 import { StintTable } from "../components/StintTable.tsx";
 import { PlayerLink, WaaRateValue } from "../components/WarValues.tsx";
 import { waaRate } from "../war/players.ts";
-import { liquipediaUrl } from "../utils/liquipedia.ts";
+import { liquipediaUrl, readablePageName } from "../utils/liquipedia.ts";
+import { comparePath } from "../utils/compare.ts";
 import { teamFromParam } from "../utils/teams.ts";
 import { percent } from "../utils/format.ts";
 import { fetchSimJson } from "../sim/fetch.ts";
@@ -36,7 +39,7 @@ import { RosterPlayers } from "../components/RosterPlayers.tsx";
 import { VrsRosterDetails } from "../components/VrsRosterDetails.tsx";
 import { matchEloRoster, standingsQuery } from "../data/standings.ts";
 import type { EventIndexEntry, EventOdds, InviteIndexEntry, InviteOdds, InviteOddsRoster, SeasonIndex } from "../sim/types.ts";
-import { inviteRostersFor } from "../sim/inviteMatch.ts";
+import { hasSimulatedEvents, inviteRostersFor } from "../sim/inviteMatch.ts";
 import type { WarPlayer } from "../war/types.ts";
 
 const TeamProtocols = lazy(() => import("../components/protocols/TeamProtocols.tsx"));
@@ -132,8 +135,6 @@ const RosterCard = ({ roster }: { roster: EloRoster }) => {
     );
 };
 
-const eventName = (page: string) => page.replace(/_/g, " ").split("/").join(" ");
-
 const shortDate = (date: string) => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
 
 const GameLogSection = ({ log }: { log: EloGameLog }) => {
@@ -165,7 +166,7 @@ const GameLogSection = ({ log }: { log: EloGameLog }) => {
                             </Td>
                             <Td align="left" className="hidden md:table-cell text-muted">
                                 <a href={liquipediaUrl(g.event)} target="_blank" rel="noopener noreferrer" className="hover:text-accent hover:underline">
-                                    {eventName(g.event)}
+                                    {readablePageName(g.event)}
                                 </a>
                                 <span className="text-muted/60"> T{g.tier}</span>
                             </Td>
@@ -250,7 +251,7 @@ const EventOddsSection = ({ team, events }: { team: string; events: EventOdds[] 
 };
 
 const InviteSection = ({ team, rosterKeys, invites }: { team: string; rosterKeys: Set<string>; invites: InviteOdds[] }) => {
-    const rows = invites.flatMap((inv) => inviteRostersFor(inv, team, rosterKeys).map((r) => ({ invite: inv, roster: r })));
+    const rows = invites.filter(hasSimulatedEvents).flatMap((inv) => inviteRostersFor(inv, team, rosterKeys).map((r) => ({ invite: inv, roster: r })));
     if (rows.length === 0) return null;
     const fmt = (n: number) => (n >= 999 ? "unranked" : String(n));
     return (
@@ -375,6 +376,7 @@ const PlayersSection = ({ players }: { players: WarPlayer[] }) => {
 export const TeamPage = () => {
     const { team: param = "" } = useParams();
     const team = teamFromParam(param);
+    usePageTitle(team);
     const [queryParams, setQueryParams] = useQueryParams();
 
     const elo = useQuery(eloRankingsQuery);
@@ -397,8 +399,10 @@ export const TeamPage = () => {
         queryFn: () => fetchSimJson<SeasonIndex>("season/index.json"),
     });
     const hasSchedule = !!seasonIndex.data?.schedules?.some((s) => s.team === team);
+    const today = new Date().toISOString().slice(0, 10);
+    const openEvents = (eventIndex.data ?? []).filter((e) => e.endDate >= today);
     const events = useQueries({
-        queries: (eventIndex.data ?? []).map((e) => ({
+        queries: openEvents.map((e) => ({
             queryKey: ["sim", "event", e.slug],
             queryFn: () => fetchSimJson<EventOdds>(`events/${e.slug}.json`),
         })),
@@ -462,11 +466,16 @@ export const TeamPage = () => {
     return (
         <div className="space-y-10">
             <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                     <Link to="/rankings" className={buttonClasses({ variant: "ghost", size: "sm", className: "-ml-3" })}>
                         ← Back to Rankings
                     </Link>
                     <div className="flex items-center gap-2">
+                        {top && (
+                            <Link to={comparePath("team", team)} className={buttonClasses({ size: "sm" })}>
+                                Compare
+                            </Link>
+                        )}
                         {hasSchedule && (
                             <Link to={seasonSimPath} className={buttonClasses({ size: "sm" })}>
                                 Season route
@@ -507,6 +516,8 @@ export const TeamPage = () => {
 
             {activeTab === "overview" && (
                 <>
+                    <TeamForm team={team} log={games.data} />
+
                     {rosters.length > 0 && (
                         <Section
                             title={rosters.length > 1 ? "Elo rosters" : "Elo roster"}

@@ -1,9 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { EloMatchesData } from "../elo/types.ts";
 import { Matches } from "./Matches.tsx";
+
+beforeAll(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-19T12:00:00Z"));
+});
+afterAll(() => {
+    vi.useRealTimers();
+});
 
 const sampleData: EloMatchesData = {
     generatedAt: "2026-11-22T00:00:00Z",

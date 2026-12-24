@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import { DataTable, Row, TableBody, TableHead, Td, Th } from "../components/DataTable.tsx";
 import { Badge, EmptyState, LoadingBar, PageHeader, Section, Segmented, Tooltip } from "../components/ui.tsx";
 import { LiveBracket } from "../components/Bracket.tsx";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { LiquipediaCredit } from "../components/LiquipediaCredit.tsx";
 import { TeamLogo } from "../components/TeamLogo.tsx";
 import { EventTitle } from "../components/EventLogo.tsx";
@@ -172,6 +173,7 @@ const LiveBracketSection = ({ stages }: { stages: LiveBracketStage[] }) => {
 export const SeasonEventPage = ({ slug }: { slug: string }) => {
     const { data, isLoading, error } = useQuery(seasonEventQuery(slug));
     const liveBracket = useQuery(eventBracketQuery(slug));
+    usePageTitle(data?.event.name);
     if (isLoading) return <LoadingBar label="Loading event…" />;
     if (data === null) return <EmptyState>This event hasn't been simulated yet.</EmptyState>;
     if (error || !data) return <EmptyState className="text-down">Error loading event: {error instanceof Error ? error.message : "Unknown error"}</EmptyState>;

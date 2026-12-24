@@ -47,6 +47,15 @@ export const isUpset = (match: ScheduledMatch): boolean => {
     return match.winner !== favorite;
 };
 
+const SERIES_HOURS: Record<number, number> = { 1: 2, 3: 4, 5: 6 };
+
+/** False once a scheduled match should be over; the feed only refreshes nightly. `now` is in ms. */
+export const isStillUpcoming = (match: Pick<ScheduledMatch, "t" | "dateExact" | "bestOf">, now: number): boolean => {
+    if (match.t === null) return true;
+    const hours = match.dateExact ? (SERIES_HOURS[match.bestOf] ?? SERIES_HOURS[3]) : 24;
+    return now < (match.t + hours * 3600) * 1000;
+};
+
 export interface DayGroup<T = ScheduledMatch> {
     key: string;
     date?: Date;

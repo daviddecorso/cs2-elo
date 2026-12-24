@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "react-router-dom";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { useMediaQuery } from "../hooks/useMediaQuery.ts";
 import { useTableSort } from "../hooks/useTableSort.ts";
@@ -76,6 +77,7 @@ export const EventOdds = () => {
         queryFn: () => fetchSimJson<EventOddsData>(`events/${slug}.json`),
     });
     const liveBracket = useQuery(eventBracketQuery(slug));
+    usePageTitle(data?.name);
     const later = useMemo(() => data?.stages ?? [], [data]);
     const sortKeys = useMemo(() => ["win", "team", "rating", "final", ...later.map((s) => s.id)], [later]);
     const { sort, onSort } = useTableSort<string>(sortKeys);
@@ -493,6 +495,7 @@ const EventTableRow = ({ event: e, showTeams, teamsColumn, elo }: EventTableRowP
 };
 
 export const EventList = () => {
+    usePageTitle("Events");
     const [searchParams, setParams] = useQueryParams();
     const { data, isLoading, error } = useQuery({
         queryKey: ["sim", "events"],

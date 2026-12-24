@@ -18,13 +18,13 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-    { path: "/rankings", label: "Rankings", alsoActive: ["/teams"] },
+    { path: "/rankings", label: "Rankings", alsoActive: ["/teams", "/compare/teams"] },
     { path: "/matches", label: "Matches" },
     { path: "/", label: "VRS", alsoActive: ["/vrs", "/standings"] },
     { path: "/events", label: "Events" },
     { path: "/major", label: "Major" },
     { path: "/vrs-sim", label: "Season sim" },
-    { path: "/players", label: "Players" },
+    { path: "/players", label: "Players", alsoActive: ["/compare/players"] },
     { path: "/positions", label: "Positions" },
     { path: "/model", label: "Model" },
     { path: "/methodology", label: "Methodology" },
@@ -164,7 +164,7 @@ const SiteFreshness = ({ pathname }: { pathname: string }) => {
     if (pathname === "/" || matchesPath(pathname, "/vrs") || matchesPath(pathname, "/standings")) return <VrsFreshness />;
     if (pathname === "/events" || matchesPath(pathname, "/vrs-sim")) return <SeasonSimFreshness />;
     if (matchesPath(pathname, "/matches")) return <MatchesFreshness />;
-    if (matchesPath(pathname, "/players")) return <PlayersFreshness />;
+    if (matchesPath(pathname, "/players") || matchesPath(pathname, "/compare/players")) return <PlayersFreshness />;
     if (matchesPath(pathname, "/positions")) return <PositionsFreshness />;
     return <EloFreshness />;
 };

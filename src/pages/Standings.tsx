@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { useTableSort } from "../hooks/useTableSort.ts";
 import { columnOrder, rankOrder } from "../utils/tableSort.ts";
@@ -69,6 +70,7 @@ const RankChange = ({ now, before }: { now: number | null; before: number | null
 };
 
 export const Standings = () => {
+    usePageTitle("VRS standings");
     const [queryParams, setQueryParams] = useQueryParams();
     const currentRegion = (queryParams.get("region") as "Global" | Region) || "Global";
     const selectedRegion = REGIONS.includes(currentRegion) ? currentRegion : "Global";

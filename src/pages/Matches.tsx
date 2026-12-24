@@ -7,10 +7,12 @@ import { MatchDetailModal } from "../components/MatchDetailModal.tsx";
 import { Button, EmptyState, Label, LoadingBar, PageHeader, Segmented, Select, TextInput, Toolbar } from "../components/ui.tsx";
 import { eloMatchesQuery } from "../data/queries.ts";
 import type { ScheduledMatch } from "../elo/types.ts";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import {
     formatDayHeading,
     groupByDay,
+    isStillUpcoming,
     isUpset,
     matchAnchor,
     sortMatches,
@@ -44,6 +46,7 @@ export const Matches = () => {
 
     const requestedView = searchParams.get("view");
     const view: MatchView = requestedView === "recent" ? "recent" : "upcoming";
+    usePageTitle(view === "upcoming" ? "Matches" : "Results");
 
     const requestedFilter = searchParams.get("show");
     const filter: MatchFilter =
@@ -67,10 +70,11 @@ export const Matches = () => {
         setParams({ q: q || null });
     };
 
+    const [now] = useState(() => Date.now());
     const sourceMatches = useMemo(() => {
         if (!data) return [];
-        return view === "recent" ? data.recent : data.upcoming;
-    }, [data, view]);
+        return view === "recent" ? data.recent : data.upcoming.filter((m) => isStillUpcoming(m, now));
+    }, [data, view, now]);
 
     const events = useMemo(() => {
         const byEvent = new Map<string, string>();

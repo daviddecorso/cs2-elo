@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { useTableSort } from "../hooks/useTableSort.ts";
 import { columnOrder, rankOrder } from "../utils/tableSort.ts";
@@ -286,6 +287,7 @@ const WarTables = ({ data, role, query }: { data: PlayerWarData; role: RoleFilte
 };
 
 export const Players = () => {
+    usePageTitle("Players");
     const [queryParams, setQueryParams] = useQueryParams();
     const requestedView = queryParams.get("view") as View | null;
     const view: View = requestedView && VIEWS.includes(requestedView) ? requestedView : "war";

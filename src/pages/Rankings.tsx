@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Sparkline } from "../components/charts/Sparkline.tsx";
 import { fetchSimJson } from "../sim/fetch.ts";
-import { inviteRostersFor } from "../sim/inviteMatch.ts";
+import { hasSimulatedEvents, inviteRostersFor } from "../sim/inviteMatch.ts";
 import type { InviteIndexEntry, InviteOdds, InviteOddsRoster } from "../sim/types.ts";
 import { getRosterKey } from "../vrs/types.ts";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { useTableSort } from "../hooks/useTableSort.ts";
 import { columnOrder, rankOrder } from "../utils/tableSort.ts";
@@ -76,7 +77,7 @@ const useInviteOdds = (rosters: readonly EloRoster[]) => {
         enabled: !!slug,
     });
     return useMemo(() => {
-        if (!invite.data) return null;
+        if (!invite.data || !hasSimulatedEvents(invite.data)) return null;
         const byTeam = new Map<string, InviteOddsRoster>();
         for (const r of rosters) {
             const [match] = inviteRostersFor(invite.data, r.team, new Set([getRosterKey(r.players.map((p) => p.nick))]));
@@ -302,6 +303,7 @@ const EloTable = ({ data, region, query }: { data: EloRankingsData; region: Regi
 };
 
 export const Rankings = () => {
+    usePageTitle("Rankings");
     const [queryParams, setQueryParams] = useQueryParams();
     const requestedRegion = (queryParams.get("region") as RegionFilter) || "Global";
     const region = REGIONS.includes(requestedRegion) ? requestedRegion : "Global";

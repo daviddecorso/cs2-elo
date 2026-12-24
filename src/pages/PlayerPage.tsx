@@ -10,20 +10,16 @@ import { PercentileRow } from "../components/PercentileRow.tsx";
 import { RateCell } from "../components/RateCell.tsx";
 import { TeamLink } from "../components/TeamLink.tsx";
 import { HltvGapValue, MapWinsValue, PlayerLink, RateValue, WaaRateValue } from "../components/WarValues.tsx";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { formatMapName } from "../war/heatmap.ts";
-import { WAA_CREDIT, rankPlayers, signed } from "../war/players.ts";
+import { WAA_CREDIT, findPlayer, pct, rankIn, rankPlayers, signed, styleValue } from "../war/players.ts";
 import { STAT_HINTS, STYLE_HINTS } from "../war/statHints.ts";
 import { clutchQuery, heatmapIndexQuery, playerWarQuery, styleQuery } from "../data/queries.ts";
+import { comparePath } from "../utils/compare.ts";
 import { liquipediaUrl } from "../utils/liquipedia.ts";
+import { buttonClasses } from "../components/buttonStyles.ts";
 import type { PlayerWarData, StyleComp, StyleData, StyleMetric, StylePlayer, WarPlayer } from "../war/types.ts";
-
-const pct = (n: number | null) => (n === null ? "–" : `${Math.round(n * 100)}%`);
-
-const findPlayer = (players: WarPlayer[], param: string) =>
-    players.find((p) => p.name === param) ??
-    players.find((p) => p.name.toLowerCase() === param.toLowerCase()) ??
-    players.find((p) => p.steamid === param);
 
 const ProfileRow = ({ label, hint, children }: { label: React.ReactNode; hint?: string; children: React.ReactNode }) => (
     <div className="flex items-baseline justify-between gap-3 py-1">
@@ -38,18 +34,6 @@ const BreakdownCell = ({ label, hint, value }: { label: string; hint: string; va
         <div className="text-sm font-mono font-semibold tabular-nums text-fg mt-0.5">{value}</div>
     </div>
 );
-
-const rankIn = <T,>(items: T[], target: T | undefined, getValue: (item: T) => number | null) => {
-    if (!target || getValue(target) === null) return undefined;
-    const scored = items
-        .flatMap((item) => {
-            const value = getValue(item);
-            return value !== null ? [{ item, value }] : [];
-        })
-        .sort((a, b) => b.value - a.value);
-    const index = scored.findIndex((entry) => entry.item === target);
-    return index >= 0 ? { rank: index + 1, of: scored.length } : undefined;
-};
 
 const HeroStrip = ({
     player,
@@ -139,13 +123,6 @@ const MetricsSection = ({ player, data }: { player: WarPlayer; data: PlayerWarDa
             </div>
         </Section>
     );
-};
-
-const SIGNED_STYLE = new Set(["firepower", "openingWin", "clutch"]);
-
-const styleValue = (key: string, v: number) => {
-    const digits = Math.abs(v) >= 100 ? 0 : Math.abs(v) >= 10 ? 1 : 2;
-    return SIGNED_STYLE.has(key) ? signed(v, digits) : v.toFixed(digits);
 };
 
 const CompList = ({
@@ -411,6 +388,7 @@ export const PlayerPage = () => {
     const { data, isLoading, error } = useQuery(playerWarQuery);
     const { data: styleData } = useQuery(styleQuery);
     const player = useMemo(() => (data ? findPlayer(data.players, param) : undefined), [data, param]);
+    usePageTitle(player?.name ?? param);
 
     const { data: heatmapIndex } = useQuery({
         ...heatmapIndexQuery(player?.steamid ?? ""),
@@ -469,7 +447,14 @@ export const PlayerPage = () => {
                 >
                     ← Players
                 </Link>
-                <PageHeader title={player.name} />
+                <PageHeader
+                    title={player.name}
+                    actions={
+                        <Link to={comparePath("player", player.name)} className={buttonClasses({ size: "sm" })}>
+                            Compare
+                        </Link>
+                    }
+                />
                 <div className="flex flex-wrap items-center gap-2">
                     {player.lpTeam ? (
                         <div className="flex items-center gap-1.5 text-xs text-muted">

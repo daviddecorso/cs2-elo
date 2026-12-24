@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ScheduledMatch } from "../elo/types.ts";
-import { compactProjection, computeExcitement, getExcitementTier, groupByDay, isUpset, projectedScore, sortMatches } from "./matches.ts";
+import { compactProjection, computeExcitement, getExcitementTier, groupByDay, isStillUpcoming, isUpset, projectedScore, sortMatches } from "./matches.ts";
 
 const makeMatch = (overrides: Partial<ScheduledMatch> = {}): ScheduledMatch => ({
     id: "m1",
@@ -129,5 +129,24 @@ describe("score projections", () => {
         expect(compactProjection(makeMatch({ ...bo1, maps: [{ map: "Nuke", p: 0.51, margin: 1.4 }] }))).toBe("Even");
         expect(compactProjection(makeMatch({ ...bo1, maps: [{ map: "Nuke", p: 0.51, margin: 0.1 }] }))).toBe("Even");
         expect(compactProjection(makeMatch({ ...bo1, maps: [] }))).toBeNull();
+    });
+});
+
+describe("isStillUpcoming", () => {
+    const start = Date.parse("2026-11-24T12:00:00Z");
+    const after = (hours: number) => start + hours * 3600_000;
+
+    it("drops a match once its series should be over", () => {
+        for (const [bestOf, hours] of [[1, 2], [3, 4], [5, 6], [0, 4]]) {
+            const match = makeMatch({ bestOf });
+            expect(isStillUpcoming(match, after(hours - 0.1))).toBe(true);
+            expect(isStillUpcoming(match, after(hours))).toBe(false);
+        }
+    });
+
+    it("keeps a date-only match for a day and an unscheduled one forever", () => {
+        expect(isStillUpcoming(makeMatch({ dateExact: false, bestOf: 1 }), after(23))).toBe(true);
+        expect(isStillUpcoming(makeMatch({ dateExact: false }), after(24))).toBe(false);
+        expect(isStillUpcoming(makeMatch({ t: null }), after(1000))).toBe(true);
     });
 });

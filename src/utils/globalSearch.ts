@@ -1,3 +1,4 @@
+import type { EventIndexEntry, SeasonIndex } from "../sim/types.ts";
 import type { Region } from "../vrs/types.ts";
 import { normalize, textMatches } from "./search.ts";
 
@@ -14,7 +15,39 @@ export interface PlayerSearchEntry {
     team: string | null;
 }
 
-export type SearchEntry = TeamSearchEntry | PlayerSearchEntry;
+export interface EventSearchEntry {
+    kind: "event";
+    slug: string;
+    name: string;
+    past: boolean;
+}
+
+export type SearchEntry = TeamSearchEntry | PlayerSearchEntry | EventSearchEntry;
+
+export type SearchKind = SearchEntry["kind"];
+
+const KIND_RANK: Record<SearchKind, number> = { team: 0, player: 1, event: 2 };
+
+export const entryName = (entry: SearchEntry): string => (entry.kind === "team" ? entry.team : entry.name);
+
+/** Events `/events/:slug` can render, current and upcoming ones first. `today` is `YYYY-MM-DD`. */
+export const eventSearchEntries = (
+    brackets: readonly EventIndexEntry[],
+    season: Pick<SeasonIndex, "events" | "fields"> | null | undefined,
+    today: string
+): EventSearchEntry[] => {
+    const fields = new Set(season?.fields ?? []);
+    const bySlug = new Map(
+        [...(season?.events ?? []).filter((e) => fields.has(e.slug)), ...brackets].map((e) => [e.slug, e])
+    );
+    const all = [...bySlug.values()];
+    const current = all.filter((e) => e.endDate >= today).sort((a, b) => a.startDate.localeCompare(b.startDate));
+    const past = all.filter((e) => e.endDate < today).sort((a, b) => b.endDate.localeCompare(a.endDate));
+    const toEntry =
+        (isPast: boolean) =>
+        (e: { slug: string; name: string }): EventSearchEntry => ({ kind: "event", slug: e.slug, name: e.name, past: isPast });
+    return [...current.map(toEntry(false)), ...past.map(toEntry(true))];
+};
 
 /** Lower is better: 0 exact, 1 prefix, 2 word prefix, 3 any other `textMatches` hit; null when it doesn't match. */
 export const matchScore = (text: string, query: string): number | null => {
@@ -27,7 +60,7 @@ export const matchScore = (text: string, query: string): number | null => {
     return textMatches(text, query) ? 3 : null;
 };
 
-/** An empty query lists teams in the order given. Favorite teams come first among equal matches. */
+/** An empty query lists teams in the order given, or every entry when there are no teams. Favorite teams come first among equal matches. */
 export const searchEntries = (
     entries: readonly SearchEntry[],
     query: string,
@@ -36,22 +69,21 @@ export const searchEntries = (
 ): SearchEntry[] => {
     const favoriteRank = (e: SearchEntry) => (e.kind === "team" && favorites.includes(e.team) ? 0 : 1);
     if (!normalize(query)) {
-        return entries
-            .filter((e) => e.kind === "team")
+        const teams = entries.filter((e) => e.kind === "team");
+        return (teams.length > 0 ? teams : [...entries])
             .sort((a, b) => favoriteRank(a) - favoriteRank(b))
             .slice(0, limit);
     }
-    const kindRank = (e: SearchEntry) => (e.kind === "team" ? 0 : 1);
     return entries
         .flatMap((entry, order) => {
-            const score = matchScore(entry.kind === "team" ? entry.team : entry.name, query);
+            const score = matchScore(entryName(entry), query);
             return score === null ? [] : [{ entry, score, order }];
         })
         .sort(
             (a, b) =>
                 a.score - b.score ||
                 favoriteRank(a.entry) - favoriteRank(b.entry) ||
-                kindRank(a.entry) - kindRank(b.entry) ||
+                KIND_RANK[a.entry.kind] - KIND_RANK[b.entry.kind] ||
                 a.order - b.order
         )
         .slice(0, limit)

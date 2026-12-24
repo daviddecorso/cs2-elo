@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { usePageTitle } from "../hooks/usePageTitle.ts";
 import { useQueryParams } from "../hooks/useQueryParams.ts";
 import { DataTable, Row, TableBody, TableHead, Td, Th } from "../components/DataTable.tsx";
 import { Badge, EmptyState, Inset, LoadingBar, PageHeader, Section, Segmented } from "../components/ui.tsx";
@@ -258,6 +259,7 @@ const StageTeams = ({ stage, last }: { stage: PastMajorStage; last: boolean }) =
 };
 
 export const MajorHistory = () => {
+    usePageTitle("Past Majors");
     const [queryParams, setQueryParams] = useQueryParams();
     const query = useQuery({ queryKey: ["sim", "past-majors"], queryFn: () => fetchSimJson<MajorHistoryData>("past-majors.json") });
 

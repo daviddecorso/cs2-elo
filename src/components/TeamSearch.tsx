@@ -8,7 +8,7 @@ import { Button } from "./ui.tsx";
 
 const LazySearchMenu = lazy(() => import("./SearchMenu.tsx"));
 
-const LABEL = "Search teams and players";
+const LABEL = "Search teams, players, events";
 
 const isTypingTarget = (target: EventTarget | null) =>
     target instanceof HTMLElement &&
@@ -47,8 +47,11 @@ export const TeamSearch = ({
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [shortcutEnabled]);
 
-    const onSelect = (entry: SearchEntry) =>
-        navigate(entry.kind === "team" ? teamPath(entry.team) : playerPath(entry.name));
+    const onSelect = (entry: SearchEntry) => {
+        if (entry.kind === "team") navigate(teamPath(entry.team));
+        else if (entry.kind === "player") navigate(playerPath(entry.name));
+        else navigate(`/events/${entry.slug}`);
+    };
 
     return (
         <div ref={containerRef} className={variant === "bar" ? "relative w-full" : "sm:relative"}>

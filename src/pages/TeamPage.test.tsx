@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { renderToString } from "react-dom/server";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -36,7 +36,7 @@ const invite: InviteOdds = {
     generatedAt: "2026-11-14T00:00:00Z",
     asOf: "2026-11-13",
     n: 10000,
-    events: [],
+    events: [{ slug: "y", name: "Big LAN", liquipedia: "Y", included: true }],
     slots: {
         stage3: { Europe: 8, Americas: 4, Asia: 4 },
         stage2: { Europe: 8, Americas: 4, Asia: 4 },
@@ -86,6 +86,14 @@ const render = (url: string) => {
 };
 
 describe("TeamPage", () => {
+    beforeAll(() => {
+        vi.useFakeTimers({ toFake: ["Date"] });
+        vi.setSystemTime(new Date("2026-11-14T12:00:00Z"));
+    });
+    afterAll(() => {
+        vi.useRealTimers();
+    });
+
     it("gathers rosters, event and invite odds, stints and players for one team", () => {
         const html = render("/teams/Team_Vitality");
         expect(html).toContain("Team Vitality");

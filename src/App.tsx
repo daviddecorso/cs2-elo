@@ -1,19 +1,28 @@
+import { lazy, type ComponentType } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AppShell } from "./components/AppShell.tsx";
-import { Standings } from "./pages/Standings.tsx";
-import { Rankings } from "./pages/Rankings.tsx";
-import { Matches } from "./pages/Matches.tsx";
-import { TeamPage } from "./pages/TeamPage.tsx";
-import { Model } from "./pages/Model.tsx";
-import { Methodology } from "./pages/Methodology.tsx";
-import { EventList, EventOdds } from "./pages/EventOdds.tsx";
-import { Major } from "./pages/Major.tsx";
-import { MajorHistory } from "./pages/MajorHistory.tsx";
-import { VrsSim } from "./pages/VrsSim.tsx";
-import { Players } from "./pages/Players.tsx";
-import { PlayerPage } from "./pages/PlayerPage.tsx";
-import { Positions } from "./pages/Positions.tsx";
+
+/** Each page ships as its own chunk; `AppShell` holds the Suspense boundary. */
+const lazyPage = <K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) =>
+    lazy(async () => ({ default: (await load())[name] }));
+
+const Standings = lazyPage(() => import("./pages/Standings.tsx"), "Standings");
+const Rankings = lazyPage(() => import("./pages/Rankings.tsx"), "Rankings");
+const Matches = lazyPage(() => import("./pages/Matches.tsx"), "Matches");
+const TeamPage = lazyPage(() => import("./pages/TeamPage.tsx"), "TeamPage");
+const Model = lazyPage(() => import("./pages/Model.tsx"), "Model");
+const Methodology = lazyPage(() => import("./pages/Methodology.tsx"), "Methodology");
+const EventList = lazyPage(() => import("./pages/EventOdds.tsx"), "EventList");
+const EventOdds = lazyPage(() => import("./pages/EventOdds.tsx"), "EventOdds");
+const Major = lazyPage(() => import("./pages/Major.tsx"), "Major");
+const MajorHistory = lazyPage(() => import("./pages/MajorHistory.tsx"), "MajorHistory");
+const VrsSim = lazyPage(() => import("./pages/VrsSim.tsx"), "VrsSim");
+const Players = lazyPage(() => import("./pages/Players.tsx"), "Players");
+const PlayerPage = lazyPage(() => import("./pages/PlayerPage.tsx"), "PlayerPage");
+const Positions = lazyPage(() => import("./pages/Positions.tsx"), "Positions");
+const CompareTeams = lazyPage(() => import("./pages/CompareTeams.tsx"), "CompareTeams");
+const ComparePlayers = lazyPage(() => import("./pages/ComparePlayers.tsx"), "ComparePlayers");
 
 const queryClient = new QueryClient({
     defaultOptions: {
@@ -65,6 +74,8 @@ export const App = () => {
                         <Route path="/players/:player" element={<PlayerPage />} />
                         <Route path="/positions" element={<Positions />} />
                         <Route path="/war" element={<RedirectKeepingQuery to="/players" />} />
+                        <Route path="/compare/teams" element={<CompareTeams />} />
+                        <Route path="/compare/players" element={<ComparePlayers />} />
                         <Route path="/model" element={<Model />} />
                         <Route path="/methodology" element={<Methodology />} />
                     </Route>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchScore, searchEntries, type SearchEntry } from "./globalSearch.ts";
+import { entryName, eventSearchEntries, matchScore, searchEntries, type SearchEntry } from "./globalSearch.ts";
 
 const entries: SearchEntry[] = [
     { kind: "team", team: "Team Vitality", rank: 1, region: "Europe" },
@@ -9,7 +9,39 @@ const entries: SearchEntry[] = [
     { kind: "player", name: "Vini", team: null },
 ];
 
-const label = (e: SearchEntry) => (e.kind === "team" ? e.team : e.name);
+const label = entryName;
+
+const bracket = (slug: string, startDate: string, endDate: string) => ({ slug, name: `Cup ${slug}`, startDate, endDate });
+
+describe("eventSearchEntries", () => {
+    const season = {
+        events: [bracket("season-only", "2027-01-01", "2027-01-05"), bracket("no-page", "2027-01-01", "2027-01-05")],
+        fields: ["season-only"],
+    };
+    const found = eventSearchEntries(
+        [
+            bracket("old", "2026-03-01", "2026-03-05"),
+            bracket("older", "2026-01-01", "2026-01-05"),
+            bracket("next", "2026-12-28", "2027-01-02"),
+        ],
+        season as never,
+        "2026-12-23"
+    );
+
+    it("lists events with a page, open ones soonest first and then past ones newest first", () => {
+        expect(found.map((e) => [e.slug, e.past])).toEqual([
+            ["next", false],
+            ["season-only", false],
+            ["old", true],
+            ["older", true],
+        ]);
+    });
+
+    it("ranks events after teams and players on equal matches", () => {
+        const mixed: SearchEntry[] = [...found, { kind: "team", team: "Cup Team", rank: 1, region: null }];
+        expect(searchEntries(mixed, "cup").map(label).slice(0, 2)).toEqual(["Cup Team", "Cup next"]);
+    });
+});
 
 describe("matchScore", () => {
     it("ranks exact, prefix, word prefix, then other matches", () => {

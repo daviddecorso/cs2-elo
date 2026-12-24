@@ -65,6 +65,9 @@
   "cct-2026-europe-contenders-16": {
     "light": "cct-contenders-icon-allmode"
   },
+  "cct-2026-europe-contenders-17": {
+    "light": "cct-contenders-icon-allmode"
+  },
   "cct-2026-europe-series-17": {
     "light": "cct-2024-europe-icon-allmode"
   },
@@ -119,6 +122,9 @@
   "cct-2026-south-america-challengers-6": {
     "light": "cct-sa-challengers-icon-allmode"
   },
+  "cct-2026-south-america-challengers-7": {
+    "light": "cct-sa-challengers-icon-allmode"
+  },
   "cct-2026-south-america-series-10": {
     "light": "cct-2024-south-america-icon-allmode"
   },
@@ -128,8 +134,14 @@
   "cct-2026-south-america-series-12": {
     "light": "cct-2024-south-america-icon-allmode"
   },
+  "cct-2026-south-america-series-13": {
+    "light": "cct-2024-south-america-icon-allmode"
+  },
   "cct-2026-south-america-series-9": {
     "light": "cct-2024-south-america-icon-allmode"
+  },
+  "circuito-retake-season-14": {
+    "light": "circuito-retake-2026-icon-allmode"
   },
   "cis-lan-championship-10": {
     "light": "cis-lan-championship-9-lightmode",
@@ -171,6 +183,10 @@
     "dark": "draculan-2026-icon-darkmode"
   },
   "elisa-open-suomi-season-14-qualifier-4": {
+    "light": "elisa-esports-icon-lightmode",
+    "dark": "elisa-esports-icon-darkmode"
+  },
+  "elisa-open-suomi-season-15": {
     "light": "elisa-esports-icon-lightmode",
     "dark": "elisa-esports-icon-darkmode"
   },
@@ -289,6 +305,9 @@
   "fiesta-series-10-qualifier": {
     "light": "fiesta-allmode"
   },
+  "fiesta-series-11-qualifier": {
+    "light": "fiesta-allmode"
+  },
   "fiesta-series-5": {
     "light": "fiesta-allmode"
   },
@@ -325,6 +344,10 @@
   "fissure-playground-6": {
     "light": "fissure-2024-icon-lightmode",
     "dark": "fissure-2024-icon-darkmode"
+  },
+  "frag-gg-battle-cup-7": {
+    "light": "frag-gg-battle-cup-6-lightmode",
+    "dark": "frag-gg-battle-cup-6-darkmode"
   },
   "frag-gg-season-19": {
     "light": "frag-gg-season-18-allmode"
@@ -558,6 +581,10 @@
     "dark": "uk-and-ireland-circuit-darkmode"
   },
   "urban-riga-open-8": {
+    "light": "urban-riga-open-icon-lightmode",
+    "dark": "urban-riga-open-icon-darkmode"
+  },
+  "urban-riga-open-9": {
     "light": "urban-riga-open-icon-lightmode",
     "dark": "urban-riga-open-icon-darkmode"
   },

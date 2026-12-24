@@ -16,8 +16,8 @@
     "hasDark": false
   },
   "1w Team": {
-    "slug": "1w-team",
-    "hasDark": false
+    "slug": "the-one",
+    "hasDark": true
   },
   "1win": {
     "slug": "the-one",
@@ -2772,8 +2772,8 @@
     "hasDark": false
   },
   "Team 1w Team": {
-    "slug": "1w-team",
-    "hasDark": false
+    "slug": "the-one",
+    "hasDark": true
   },
   "Team 1win": {
     "slug": "the-one",

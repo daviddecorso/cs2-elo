@@ -1943,6 +1943,10 @@
     "slug": "natus-vincere-junior",
     "hasDark": true
   },
+  "Needachance": {
+    "slug": "needachance",
+    "hasDark": true
+  },
   "Nemesis": {
     "slug": "team-nemesis",
     "hasDark": true
@@ -4717,6 +4721,10 @@
   },
   "Team NAVI Junior": {
     "slug": "natus-vincere-junior",
+    "hasDark": true
+  },
+  "Team Needachance": {
+    "slug": "needachance",
     "hasDark": true
   },
   "team nemesis": {

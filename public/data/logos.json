@@ -2587,6 +2587,10 @@
     "slug": "team-serbia",
     "hasDark": false
   },
+  "Shadowkek": {
+    "slug": "team-shadowkek",
+    "hasDark": false
+  },
   "Shimmer": {
     "slug": "shimmer",
     "hasDark": false
@@ -5369,6 +5373,10 @@
   },
   "Team Serbia": {
     "slug": "team-serbia",
+    "hasDark": false
+  },
+  "Team Shadowkek": {
+    "slug": "team-shadowkek",
     "hasDark": false
   },
   "Team Shimmer": {

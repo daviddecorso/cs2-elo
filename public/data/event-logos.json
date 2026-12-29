@@ -267,6 +267,10 @@
   "esl-pro-league-season-25": {
     "light": "esl-pro-league-2019-new-icon"
   },
+  "esports-world-cup-2027-qualifier": {
+    "light": "esports-world-cup-2026-icon-lightmode",
+    "dark": "esports-world-cup-2026-icon-darkmode"
+  },
   "european-pro-league-series-11": {
     "light": "european-pro-league-2023-icon-lightmode",
     "dark": "european-pro-league-2023-icon-darkmode"
@@ -303,6 +307,9 @@
     "light": "fiesta-allmode"
   },
   "fiesta-series-10-qualifier": {
+    "light": "fiesta-allmode"
+  },
+  "fiesta-series-11": {
     "light": "fiesta-allmode"
   },
   "fiesta-series-11-qualifier": {
@@ -366,6 +373,9 @@
     "light": "gluck-yungstar-icon-allmode"
   },
   "gluck-yungstar-2026-series-5": {
+    "light": "gluck-yungstar-icon-allmode"
+  },
+  "gluck-yungstar-2026-series-5-qualifier": {
     "light": "gluck-yungstar-icon-allmode"
   },
   "hero-esports-asian-champions-league-challenger-2027-season-1": {

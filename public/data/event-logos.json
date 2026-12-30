@@ -1,10 +1,22 @@
 {
+  "1win-private-club-3": {
+    "light": "1win-team-2024-allmode"
+  },
+  "1win-private-club-3-qualifier": {
+    "light": "1win-team-2024-allmode"
+  },
+  "1win-private-club-3-qualifier-open": {
+    "light": "1win-team-2024-allmode"
+  },
   "5eplay-professional-challenge-season-2": {
     "light": "5eplay-pro-challenge-icon-lightmode",
     "dark": "5eplay-pro-challenge-icon-darkmode"
   },
   "anz-circuit-locals-2027-spring": {
     "light": "australia-new-zealand-circuit-allmode"
+  },
+  "basestack-league-online-1": {
+    "light": "basestack-league-icon-allmode"
   },
   "blast-bounty-2027-season-1": {
     "light": "blast-bounty-icon-allmode"
@@ -182,6 +194,9 @@
     "light": "draculan-2026-icon-lightmode",
     "dark": "draculan-2026-icon-darkmode"
   },
+  "dust2-dk-ligaen-season-34": {
+    "light": "power-ligaen-2021-allmode"
+  },
   "elisa-open-suomi-season-14-qualifier-4": {
     "light": "elisa-esports-icon-lightmode",
     "dark": "elisa-esports-icon-darkmode"
@@ -352,11 +367,89 @@
     "light": "fissure-2024-icon-lightmode",
     "dark": "fissure-2024-icon-darkmode"
   },
+  "frag-2027-miami": {
+    "light": "frag-2025-allmode"
+  },
   "frag-gg-battle-cup-7": {
     "light": "frag-gg-battle-cup-6-lightmode",
     "dark": "frag-gg-battle-cup-6-darkmode"
   },
+  "frag-gg-season-18-qualifier-5": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-18-qualifier-6": {
+    "light": "frag-gg-season-18-allmode"
+  },
   "frag-gg-season-19": {
+    "light": "frag-gg-season-19-allmode"
+  },
+  "frag-gg-season-19-qualifier-1": {
+    "light": "frag-gg-season-19-allmode"
+  },
+  "frag-gg-season-19-qualifier-10": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-11": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-12": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-13": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-14": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-15": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-16": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-17": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-18": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-19": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-2": {
+    "light": "frag-gg-season-19-allmode"
+  },
+  "frag-gg-season-19-qualifier-20": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-21": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-22": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-23": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-3": {
+    "light": "frag-gg-season-19-allmode"
+  },
+  "frag-gg-season-19-qualifier-4": {
+    "light": "frag-gg-season-19-allmode"
+  },
+  "frag-gg-season-19-qualifier-5": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-6": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-7": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-8": {
+    "light": "frag-gg-season-18-allmode"
+  },
+  "frag-gg-season-19-qualifier-9": {
     "light": "frag-gg-season-18-allmode"
   },
   "gamebox-2027-masters": {
@@ -463,6 +556,9 @@
   "nodwin-gaming-clutch-series-19-play-in": {
     "light": "nodwin-gaming-icon-allmode"
   },
+  "nodwin-gaming-clutch-series-20-play-in": {
+    "light": "nodwin-gaming-icon-allmode"
+  },
   "perfect-world-national-league-2026-fall": {
     "light": "perfect-world-national-league-pnl-2025-full-lightmode",
     "dark": "perfect-world-national-league-pnl-2025-full-darkmode"
@@ -535,6 +631,12 @@
     "dark": "roman-imperium-cup-2026-icon-darkmode"
   },
   "stake-pulse-beat-iv": {
+    "light": "stake-pulse-icon-allmode"
+  },
+  "stake-pulse-beat-iv-qualifier-1": {
+    "light": "stake-pulse-icon-allmode"
+  },
+  "stake-pulse-beat-iv-qualifier-2": {
     "light": "stake-pulse-icon-allmode"
   },
   "stake-pulse-beat-v": {

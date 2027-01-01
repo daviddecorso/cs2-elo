@@ -2459,6 +2459,10 @@
     "slug": "reveal-german-team",
     "hasDark": false
   },
+  "Revel": {
+    "slug": "revel",
+    "hasDark": true
+  },
   "rhadamanthys": {
     "slug": "rhadamanthys",
     "hasDark": true
@@ -5246,6 +5250,10 @@
   "Team Reveal (German team)": {
     "slug": "reveal-german-team",
     "hasDark": false
+  },
+  "Team Revel": {
+    "slug": "revel",
+    "hasDark": true
   },
   "Team rhadamanthys": {
     "slug": "rhadamanthys",

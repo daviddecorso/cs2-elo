@@ -152,6 +152,54 @@
   "cct-2026-south-america-series-9": {
     "light": "cct-2024-south-america-icon-allmode"
   },
+  "cct-2027-europe-challengers-1": {
+    "light": "cct-eu-challengers-icon-allmode"
+  },
+  "cct-2027-europe-challengers-2": {
+    "light": "cct-eu-challengers-icon-allmode"
+  },
+  "cct-2027-europe-challengers-3": {
+    "light": "cct-eu-challengers-icon-allmode"
+  },
+  "cct-2027-europe-challengers-4": {
+    "light": "cct-eu-challengers-icon-allmode"
+  },
+  "cct-2027-europe-challengers-5": {
+    "light": "cct-eu-challengers-icon-allmode"
+  },
+  "cct-2027-europe-series-1": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2027-europe-series-2": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2027-europe-series-3": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2027-europe-series-4": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2027-europe-series-5": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2027-europe-series-6": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2027-europe-series-7": {
+    "light": "cct-2024-europe-icon-allmode"
+  },
+  "cct-2027-south-america-series-1": {
+    "light": "cct-2024-south-america-icon-allmode"
+  },
+  "cct-2027-south-america-series-2": {
+    "light": "cct-2024-south-america-icon-allmode"
+  },
+  "cct-2027-south-america-series-3": {
+    "light": "cct-2024-south-america-icon-allmode"
+  },
+  "cct-2027-south-america-series-4": {
+    "light": "cct-2024-south-america-icon-allmode"
+  },
   "circuito-retake-season-14": {
     "light": "circuito-retake-2026-icon-allmode"
   },
@@ -235,6 +283,9 @@
   "esea-season-60-open-south-america": {
     "light": "esea-icon-allmode"
   },
+  "esea-season-61-finals-europe": {
+    "light": "esea-icon-allmode"
+  },
   "esea-season-61-open-oceania": {
     "light": "esea-icon-allmode"
   },
@@ -284,6 +335,10 @@
   },
   "esl-pro-league-season-25": {
     "light": "esl-pro-league-2019-new-icon"
+  },
+  "esports-world-cup-2027": {
+    "light": "esports-world-cup-2026-icon-lightmode",
+    "dark": "esports-world-cup-2026-icon-darkmode"
   },
   "esports-world-cup-2027-qualifier": {
     "light": "esports-world-cup-2026-icon-lightmode",
@@ -455,6 +510,9 @@
   "frag-gg-season-19-qualifier-9": {
     "light": "frag-gg-season-18-allmode"
   },
+  "frag-gg-season-20": {
+    "light": "frag-gg-season-18-allmode"
+  },
   "gamebox-2027-masters": {
     "light": "gamebox-festival-lightmode",
     "dark": "gamebox-festival-darkmode"
@@ -578,6 +636,9 @@
   "pgl-2027-september-qualifier": {
     "light": "pgl-allmode"
   },
+  "pgl-2027-singapore-qualifier": {
+    "light": "pgl-allmode"
+  },
   "pgl-2027-ulaanbaatar": {
     "light": "pgl-allmode"
   },
@@ -673,6 +734,10 @@
     "dark": "stake-icon-darkmode"
   },
   "stake-ranked-episode-8-qualifier": {
+    "light": "stake-icon-lightmode",
+    "dark": "stake-icon-darkmode"
+  },
+  "stake-ranked-episode-9": {
     "light": "stake-icon-lightmode",
     "dark": "stake-icon-darkmode"
   },
